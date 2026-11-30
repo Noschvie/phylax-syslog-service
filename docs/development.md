@@ -17,15 +17,12 @@ npm ci
 
 cp .env.example .env
 # set SYSLOG_PORT=5514 (514 needs root outside a container)
+# set SYSLOG_LOG_DIR=./logs
 
 npm run dev       # nodemon, restarts on file changes
 ```
 
-Readable service logs instead of JSON (see the [known issue](roadmap.md#known-issues) about `.env`):
-
-```bash
-NODE_ENV=development LOG_LEVEL=debug npm run dev
-```
+For readable service logs instead of JSON, also set `NODE_ENV=development` and `LOG_LEVEL=debug` in `.env`.
 
 ## Sending Test Messages
 
@@ -60,7 +57,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm start` | Start the service |
 | `npm run dev` | Start with nodemon (auto-restart) |
 | `npm test` | All tests with coverage |
-| `npm run test:unit` | Unit tests (config, logger, parser, work queue) with coverage |
+| `npm run test:unit` | Unit tests (config, `.env` loading, logger, parser, work queue) with coverage |
 | `npm run test:integration` | Integration test: starts the UDP service on port 5514 and sends real messages |
 | `npm run test:watch` | Jest watch mode |
 | `npm run test:coverage` | Coverage as text report |
@@ -88,6 +85,7 @@ phylax-syslog-service/
 │   │   ├── syslogLogger.js      # Buffering, writing, rotation
 │   │   └── logZipper.js         # ZIP compression
 │   └── utils/
+│       ├── env.js               # Loads .env before anything else
 │       ├── logger.js            # pino setup
 │       └── workQueue.js         # Sequential async task queue
 ├── test/                        # Jest tests (*.test.js)

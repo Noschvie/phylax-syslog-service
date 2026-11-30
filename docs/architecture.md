@@ -27,7 +27,8 @@ Messages are handed from component to component by direct method calls; there is
 | Component | File | Responsibility |
 | --- | --- | --- |
 | Entry point | `src/index.js` | Starts all components, periodic flush timer, health server, signal handling and graceful shutdown |
-| Configuration | `src/config.js` | Loads `.env` (dotenv) and environment variables, validates them, creates the log directory |
+| Environment | `src/utils/env.js` | Loads `.env` (dotenv) before any other module reads `process.env` |
+| Configuration | `src/config.js` | Reads and validates the environment variables, creates the log directory |
 | Service logger | `src/utils/logger.js` | pino instance for the service's own logs (JSON to stdout, `pino-pretty` when `NODE_ENV=development`) |
 | `SyslogService` | `src/syslog/syslogService.js` | UDP socket (`udp4`, `0.0.0.0`), sets receive/send buffer sizes, creates a `SyslogMessage` per datagram |
 | `SyslogMessage` | `src/syslog/syslogMessage.js` | Parses a raw message and formats the output line |

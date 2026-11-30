@@ -7,11 +7,9 @@ The service is configured exclusively through environment variables. `.env.examp
 | Run mode | Source |
 | --- | --- |
 | Docker Compose | `.env` is used twice: Compose substitutes `${VAR:-default}` in the `environment:` block, and `env_file: .env` passes all entries into the container. Values in `environment:` take precedence over `env_file`. |
-| Local (`npm start`) | Real environment variables, then `.env` in the current working directory (loaded by dotenv in `src/config.js`). Real environment variables win. |
+| Local (`npm start`) | Real environment variables, then `.env` in the current working directory (loaded by `src/utils/env.js` before any other module reads the environment). Real environment variables win. |
 
 All values are validated at startup. An invalid value (e.g. a port outside 1–65535 or `HEARTBEAT_ENABLED=yes`) stops the service with an error message.
-
-> **Known issue (local runs only):** `LOG_LEVEL` and `NODE_ENV` are read by the service logger before `.env` is loaded, so these two take effect only as real environment variables (`LOG_LEVEL=debug npm start`). In Docker this makes no difference. See [roadmap](roadmap.md#known-issues).
 
 ## Environment Variables
 
@@ -34,7 +32,7 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SYSLOG_LOG_DIR` | `/var/log/syslog` (Compose); without a value: a `logs/` directory *next to* the project directory (see [known issues](roadmap.md#known-issues)) | Directory for the log files. Created at startup if missing; must be writable. **In Docker it must match the container side of the volume mount** (`/var/log/syslog`). |
+| `SYSLOG_LOG_DIR` | `/var/log/syslog` (`.env.example`, Compose); without any value: `logs/` in the project directory | Directory for the log files. Relative paths are resolved against the working directory. Created at startup if missing; must be writable. **In Docker it must match the container side of the volume mount** (`/var/log/syslog`). |
 | `SYSLOG_FILE_SIZE_LIMIT` | `52428800` (50 MB) | Size in bytes at which the active file is rotated. Must be greater than 1 MB. |
 | `SYSLOG_LOG_FORMAT` | `standard` | `standard`: `TIMESTAMP HOSTNAME [TAG] MESSAGE`<br>`extended`: `RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE` |
 | `SYSLOG_FLUSH_INTERVAL` | `5000` | Interval in milliseconds in which buffered lines are written to disk. Lower values mean fresher files and more write operations (relevant for SD cards). |
@@ -103,7 +101,7 @@ TZ=Europe/Vienna
 
 Port 514 needs root privileges outside a container, so use a port above 1023 locally.
 
-> `.env.example` contains `SYSLOG_LOG_DIR=./logs`. Copied unchanged into a Docker setup, the logs end up inside the container (`/app/logs`) instead of the mounted volume and are lost when the container is recreated. Always set `SYSLOG_LOG_DIR=/var/log/syslog` for Docker.
+> `.env.example` is prepared for Docker (`SYSLOG_LOG_DIR=/var/log/syslog`). For local runs change it to a writable directory such as `./logs`, otherwise the service stops with `SYSLOG_LOG_DIR directory is not accessible`. The other way round, `./logs` in a Docker setup writes the files inside the container (`/app/logs`) instead of the volume, and they are lost when the container is recreated.
 
 Several environments can be kept side by side with `--env-file`:
 

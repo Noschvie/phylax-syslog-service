@@ -27,9 +27,7 @@ git clone https://github.com/Noschvie/phylax-syslog-service.git
 cd phylax-syslog-service
 cp .env.example .env
 
-# In .env set at least:
-#   SYSLOG_LOG_DIR=/var/log/syslog
-#   TZ=Europe/Vienna
+# In .env set your time zone, e.g. TZ=Europe/Vienna
 mkdir -p volumes/logs
 
 # Pre-built image (ghcr.io/noschvie/phylax-syslog-service:development)
