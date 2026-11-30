@@ -4,10 +4,19 @@ import { getLogger } from '../utils/logger.js';
 
 const logger = getLogger('SyslogLogger');
 
+// Upper bound for lines kept in memory when writes keep failing (e.g. disk full).
+// Beyond this, the oldest lines are dropped so the process does not run out of memory.
+const MAX_BUFFERED_LINES = 100000;
+
 /**
  * Logger for a specific hostname/facility combination
  * Buffers messages and flushes to file periodically
  * Handles file rotation by date and size
+ *
+ * All file operations (append, rotate) are serialized through a promise chain,
+ * so a rotation can never rename a file while a flush is still writing to it.
+ * The in-memory buffer is swapped out synchronously before any write starts,
+ * so messages arriving during a write are never lost.
  */
 class SyslogLogger {
   constructor(config, name, onRotation) {
@@ -15,13 +24,15 @@ class SyslogLogger {
     this.name = name; // Usually hostname
     this.onRotation = onRotation; // Callback when file rotated
     this.buffer = [];
+    this.bufferBytes = 0;
     this.lastRotationDate = this._getCurrentDate();
-    this.currentFileSize = 0;
     this.logFilePath = this._getLogFilePath();
     this.isStopped = false;
+    this.ioChain = Promise.resolve();
 
-    // Initialize file
+    // Initialize file and pick up the size of an existing file (e.g. after a restart)
     this._ensureFileExists();
+    this.currentFileSize = this._getExistingFileSize();
   }
 
   /**
@@ -33,39 +44,29 @@ class SyslogLogger {
       return;
     }
 
+    // Rotate before buffering, so a message from the new day never ends up
+    // in the previous day's file.
+    this._checkDateRotation();
+
     const formattedLine =
       this.config.syslogLogFormat === 'extended'
         ? message.getExtendedFormattedLine()
         : message.getFormattedLine();
     this.buffer.push(formattedLine);
+    this.bufferBytes += Buffer.byteLength(formattedLine, 'utf-8') + 1; // +1 for newline
 
-    // Check if rotation needed
-    this._checkRotation();
+    this._checkSizeRotation();
   }
 
   /**
    * Flush buffered messages to file
    */
-  async flush() {
-    if (this.buffer.length === 0) {
-      return;
+  flush() {
+    const lines = this._takeBuffer();
+    if (lines.length === 0) {
+      return this.ioChain;
     }
-
-    try {
-      const content = `${this.buffer.join('\n')}\n`;
-
-      // Append to file
-      await fs.promises.appendFile(this.logFilePath, content, 'utf-8');
-
-      // Update file size
-      const stats = await fs.promises.stat(this.logFilePath);
-      this.currentFileSize = stats.size;
-
-      this.buffer = [];
-      logger.debug(`${this.name}: Flushed ${this.buffer.length} messages`);
-    } catch (error) {
-      logger.error(`${this.name}: Failed to flush messages`, { error: error.message });
-    }
+    return this._enqueueIo(() => this._writeLines(lines));
   }
 
   /**
@@ -91,63 +92,135 @@ class SyslogLogger {
   }
 
   /**
-   * Check if rotation is needed (daily or size-based)
+   * Rotate when the calendar day has changed since the last rotation
    */
-  _checkRotation() {
+  _checkDateRotation() {
     const currentDate = this._getCurrentDate();
-
-    // Check for date change (daily rotation)
-    if (currentDate !== this.lastRotationDate) {
-      logger.info(`${this.name}: Date changed, rotating file`);
-      this._rotateFile();
-      this.lastRotationDate = currentDate;
+    if (currentDate === this.lastRotationDate) {
       return;
     }
 
-    // Check for size-based rotation
-    if (this.currentFileSize + this._estimateBufferSize() > this.config.syslogFileSizeLimit) {
+    // The file being rotated contains the previous day's messages
+    const fileDate = this.lastRotationDate;
+    this.lastRotationDate = currentDate;
+    logger.info(`${this.name}: Date changed, rotating file`);
+    this._scheduleRotation(fileDate);
+  }
+
+  /**
+   * Rotate when the file (on disk + buffered) exceeds the size limit
+   */
+  _checkSizeRotation() {
+    if (this.currentFileSize + this.bufferBytes > this.config.syslogFileSizeLimit) {
       logger.info(`${this.name}: File size limit reached, rotating file`);
-      this._rotateFile();
+      this._scheduleRotation(this.lastRotationDate);
     }
   }
 
   /**
-   * Rotate the current log file
+   * Write the current buffer to the active file, then rotate it.
+   * Size accounting is reset synchronously so subsequent messages are
+   * measured against the new (empty) file.
    */
-  _rotateFile() {
-    try {
-      // Flush current buffer first
-      const content = this.buffer.join('\n') + (this.buffer.length > 0 ? '\n' : '');
-      if (content.length > 0) {
-        fs.appendFileSync(this.logFilePath, content, 'utf-8');
-      }
-      this.buffer = [];
+  _scheduleRotation(fileDate) {
+    const lines = this._takeBuffer();
+    this.currentFileSize = 0;
+    this._enqueueIo(async() => {
+      await this._writeLines(lines);
+      await this._rotateFile(fileDate);
+    });
+  }
 
-      // Get current file stats
-      if (!fs.existsSync(this.logFilePath)) {
+  /**
+   * Take all buffered lines out of the buffer (synchronously)
+   */
+  _takeBuffer() {
+    const lines = this.buffer;
+    this.buffer = [];
+    this.bufferBytes = 0;
+    return lines;
+  }
+
+  /**
+   * Run a file operation after all previously queued ones have finished.
+   * Errors are handled inside the operations, so the chain never rejects.
+   */
+  _enqueueIo(operation) {
+    this.ioChain = this.ioChain.then(operation).catch((error) => {
+      logger.error({ err: error }, `${this.name}: File operation failed`);
+    });
+    return this.ioChain;
+  }
+
+  /**
+   * Append lines to the active log file
+   */
+  async _writeLines(lines) {
+    if (lines.length === 0) {
+      return;
+    }
+
+    try {
+      await fs.promises.appendFile(this.logFilePath, `${lines.join('\n')}\n`, 'utf-8');
+      const stats = await fs.promises.stat(this.logFilePath);
+      this.currentFileSize = stats.size;
+      logger.debug(`${this.name}: Flushed ${lines.length} messages`);
+    } catch (error) {
+      // Keep the lines (in front of newer ones) so the next flush retries them
+      this._restoreLines(lines);
+      logger.error({ err: error }, `${this.name}: Failed to flush messages`);
+    }
+  }
+
+  /**
+   * Put lines that could not be written back in front of the buffer
+   */
+  _restoreLines(lines) {
+    let restored = lines.concat(this.buffer);
+    if (restored.length > MAX_BUFFERED_LINES) {
+      const dropped = restored.length - MAX_BUFFERED_LINES;
+      restored = restored.slice(dropped);
+      logger.error(`${this.name}: Write buffer full, dropped ${dropped} oldest messages`);
+    }
+    this.buffer = restored;
+    this.bufferBytes = restored.reduce(
+      (sum, line) => sum + Buffer.byteLength(line, 'utf-8') + 1,
+      0,
+    );
+  }
+
+  /**
+   * Rotate the current log file
+   * @param {string} fileDate - Date (YYYY-MM-DD) of the messages in the file being rotated
+   */
+  async _rotateFile(fileDate) {
+    try {
+      let stats;
+      try {
+        stats = await fs.promises.stat(this.logFilePath);
+      } catch {
         this.currentFileSize = 0;
         return;
       }
 
-      const stats = fs.statSync(this.logFilePath);
-      this.currentFileSize = stats.size;
+      // Nothing to rotate - avoid creating empty archives
+      if (stats.size === 0) {
+        return;
+      }
 
-      // Rename old file with timestamp
-      const rotatedPath = this._getRotatedFilePath();
-      fs.renameSync(this.logFilePath, rotatedPath);
-      this.currentFileSize = 0;
-
+      const rotatedPath = await this._getRotatedFilePath(fileDate);
+      await fs.promises.rename(this.logFilePath, rotatedPath);
       logger.info(`${this.name}: File rotated to ${rotatedPath}`);
 
       // Callback to trigger compression
       if (this.onRotation) {
         this.onRotation(rotatedPath);
       }
-
-      // Create new file
-      this._ensureFileExists();
     } catch (error) {
-      logger.error(`${this.name}: Failed to rotate file`, { error: error.message });
+      logger.error({ err: error }, `${this.name}: Failed to rotate file`);
+    } finally {
+      this._ensureFileExists();
+      this.currentFileSize = this._getExistingFileSize();
     }
   }
 
@@ -162,26 +235,57 @@ class SyslogLogger {
 
     if (!fs.existsSync(this.logFilePath)) {
       fs.writeFileSync(this.logFilePath, '');
-      this.currentFileSize = 0;
     }
+  }
+
+  /**
+   * Size of the active log file on disk (0 if missing)
+   */
+  _getExistingFileSize() {
+    try {
+      return fs.statSync(this.logFilePath).size;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Sanitize hostname to prevent path traversal
+   */
+  _getSanitizedName() {
+    return this.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   }
 
   /**
    * Get the current log file path
    */
   _getLogFilePath() {
-    // Sanitize hostname to prevent path traversal
-    const sanitizedName = this.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    return path.join(this.config.syslogLogDir, `${sanitizedName}.log`);
+    return path.join(this.config.syslogLogDir, `${this._getSanitizedName()}.log`);
   }
 
   /**
-   * Get a rotated file path with a date suffix
+   * Get a rotated file path for the given date that does not collide with an
+   * earlier rotation of the same day (neither as .log nor as compressed .zip).
+   * First rotation: name.YYYY-MM-DD.log, further ones: name.YYYY-MM-DD.1.log, ...
    */
-  _getRotatedFilePath() {
-    const sanitizedName = this.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const date = this._getCurrentDate();
-    return path.join(this.config.syslogLogDir, `${sanitizedName}.${date}.log`);
+  async _getRotatedFilePath(fileDate) {
+    const base = path.join(this.config.syslogLogDir, `${this._getSanitizedName()}.${fileDate}`);
+    for (let index = 0; ; index += 1) {
+      const candidate = index === 0 ? `${base}.log` : `${base}.${index}.log`;
+       
+      if (!(await this._exists(candidate)) && !(await this._exists(`${candidate}.zip`))) {
+        return candidate;
+      }
+    }
+  }
+
+  async _exists(filePath) {
+    try {
+      await fs.promises.access(filePath);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -193,13 +297,6 @@ class SyslogLogger {
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
-  }
-
-  /**
-   * Estimate buffer size in bytes
-   */
-  _estimateBufferSize() {
-    return this.buffer.reduce((sum, line) => sum + line.length + 1, 0); // +1 for newline
   }
 }
 
