@@ -15,10 +15,10 @@ None at the moment. Please report problems as GitHub issues.
 
 ### Web GUI
 
-Read-only web GUI in its own container, in the look and feel of TasmoFleet and the PMSS API Tester. Design and phases: [design/gui-design-v0.1.md](design/gui-design-v0.1.md) (draft).
+Read-only web GUI in its own container, in the look and feel of TasmoFleet and the PMSS API Tester. Design and phases: [design/viewer-design-v0.2.md](design/viewer-design-v0.2.md).
 
 - [ ] Phase 1: SQLite database writer in the service, in addition to the files
-- [ ] Phase 2: GUI skeleton in `gui/` (Go, templ, HTMX), overview and message list
+- [ ] Phase 2: Phylax Syslog Viewer skeleton in `viewer/` (Go, templ, HTMX), overview and message list
 - [ ] Phase 3: message detail, live view (SSE), host list
 - [ ] Phase 4: Keycloak sign-in, security headers, browser tests
 
