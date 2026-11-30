@@ -36,7 +36,7 @@ describe('SyslogManager logger management', () => {
     logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-manager-'));
   });
 
-  afterEach(async() => {
+  afterEach(async () => {
     if (manager) {
       await manager.logZipper.stop();
       manager = null;
@@ -44,7 +44,7 @@ describe('SyslogManager logger management', () => {
     fs.rmSync(logDir, { recursive: true, force: true });
   });
 
-  test('routes new hosts to the overflow file when the limit is reached', async() => {
+  test('routes new hosts to the overflow file when the limit is reached', async () => {
     manager = createManager({ syslogMaxLoggers: 2 });
 
     ['host1', 'host2', 'host3', 'host4', 'host1'].forEach((host) =>
@@ -65,7 +65,7 @@ describe('SyslogManager logger management', () => {
     expect(manager.getStatus().loggerLimit).toEqual({ active: 2, max: 2, overflowMessages: 2 });
   });
 
-  test('releases idle loggers after a flush and frees their slot', async() => {
+  test('releases idle loggers after a flush and frees their slot', async () => {
     manager = createManager({ syslogMaxLoggers: 2, syslogLoggerIdleTimeout: 1000 });
 
     manager._onSyslogMessage(message('host1', 'first'));
@@ -80,9 +80,7 @@ describe('SyslogManager logger management', () => {
     await manager.periodicFlush();
     expect(Array.from(manager.loggers.keys())).toEqual(['host2', 'host3']);
     expect(manager.overflowLogger).toBeNull();
-    expect(readLines(path.join(logDir, 'host1.log'))).toEqual([
-      expect.stringMatching(/first$/),
-    ]);
+    expect(readLines(path.join(logDir, 'host1.log'))).toEqual([expect.stringMatching(/first$/)]);
   });
 
   test('keeps loggers with unflushed messages even when idle', () => {
@@ -95,7 +93,7 @@ describe('SyslogManager logger management', () => {
     expect(manager.loggers.has('host1')).toBe(true);
   });
 
-  test('never releases loggers when the idle timeout is 0', async() => {
+  test('never releases loggers when the idle timeout is 0', async () => {
     manager = createManager({ syslogLoggerIdleTimeout: 0 });
 
     manager._onSyslogMessage(message('host1'));
@@ -105,7 +103,7 @@ describe('SyslogManager logger management', () => {
     expect(manager.loggers.has('host1')).toBe(true);
   });
 
-  test('uses one logger per file name for hostnames that sanitize to the same name', async() => {
+  test('uses one logger per file name for hostnames that sanitize to the same name', async () => {
     manager = createManager();
 
     manager._onSyslogMessage(new SyslogMessage('raw a', new Date(), 'a/b'));

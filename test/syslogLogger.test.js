@@ -75,9 +75,7 @@ describe('SyslogLogger', () => {
     const previousDayFile = path.join(logDir, 'host1.2026-11-30.log');
     expect(rotated).toEqual([previousDayFile]);
     expect(readLines(previousDayFile)).toHaveLength(3);
-    expect(readLines(path.join(logDir, 'host1.log'))).toEqual([
-      expect.stringMatching(/msg 3$/),
-    ]);
+    expect(readLines(path.join(logDir, 'host1.log'))).toEqual([expect.stringMatching(/msg 3$/)]);
   });
 
   test('messages buffered before midnight stay in the previous day file', async () => {

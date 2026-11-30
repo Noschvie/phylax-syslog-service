@@ -40,7 +40,7 @@ const startService = ({ preload } = {}) => {
     child.on('exit', (code) => resolve(code));
   });
 
-  const waitFor = async(text, timeoutMs = 10000) => {
+  const waitFor = async (text, timeoutMs = 10000) => {
     const start = Date.now();
     while (!output.includes(text)) {
       if (Date.now() - start > timeoutMs) {
@@ -64,7 +64,7 @@ const startService = ({ preload } = {}) => {
 const count = (text, part) => text.split(part).length - 1;
 
 describe('Service shutdown', () => {
-  test('SIGTERM stops with exit code 0', async() => {
+  test('SIGTERM stops with exit code 0', async () => {
     const service = startService();
     try {
       await service.waitFor('Application fully started');
@@ -77,7 +77,7 @@ describe('Service shutdown', () => {
     }
   });
 
-  test('a second signal during shutdown does not start a second shutdown', async() => {
+  test('a second signal during shutdown does not start a second shutdown', async () => {
     const service = startService();
     try {
       await service.waitFor('Application fully started');
@@ -94,7 +94,7 @@ describe('Service shutdown', () => {
     }
   });
 
-  test('an uncaught exception exits with code 1', async() => {
+  test('an uncaught exception exits with code 1', async () => {
     const service = startService({
       preload: 'setTimeout(() => { throw new Error("boom"); }, 1000);',
     });
@@ -107,7 +107,7 @@ describe('Service shutdown', () => {
     }
   });
 
-  test('an unhandled rejection exits with code 1', async() => {
+  test('an unhandled rejection exits with code 1', async () => {
     const service = startService({
       preload: 'setTimeout(() => { Promise.reject(new Error("boom")); }, 1000);',
     });
@@ -119,7 +119,7 @@ describe('Service shutdown', () => {
     }
   });
 
-  test('buffered messages are written on shutdown', async() => {
+  test('buffered messages are written on shutdown', async () => {
     const service = startService();
     try {
       await service.waitFor('Application fully started');
