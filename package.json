@@ -35,7 +35,7 @@
     "format:check": "prettier --check ."
   },
   "author": "Noschvie",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "dependencies": {
     "archiver": "^8.0.0",
     "dotenv": "^18.0.10",

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import dgram from 'dgram';
 import { getLogger } from '../utils/logger.js';
 import SyslogMessage from './syslogMessage.js';
