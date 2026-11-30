@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import SyslogMessage, { SyslogFacility, SyslogLevel } from '../src/syslog/syslogMessage.js';
 
 describe('SyslogMessage', () => {
@@ -85,6 +88,74 @@ describe('SyslogMessage', () => {
       expect(msg.tag).toBeNull();
       expect(msg.message).toBe('Raw message');
     });
+
+    test('should parse UTC timestamps with "Z"', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - utc message');
+
+      expect(msg.parseError).toBeNull();
+      expect(msg.timestamp.toISOString()).toBe('2026-11-30T20:00:00.000Z');
+      expect(msg.hostname).toBe('host1');
+      expect(msg.message).toBe('utc message');
+    });
+
+    test('should convert offsets with minutes correctly', () => {
+      const negative = new SyslogMessage('<134>1 2026-11-30T20:00:00.1-03:30 host1 app - - - msg');
+      const positive = new SyslogMessage('<134>1 2026-11-30T20:00:00+05:45 host1 app - - - msg');
+
+      expect(negative.timestamp.toISOString()).toBe('2026-11-30T23:30:00.100Z');
+      expect(positive.timestamp.toISOString()).toBe('2026-11-30T14:15:00.000Z');
+    });
+
+    test('should keep fractions of any length', () => {
+      const msg = new SyslogMessage('<134>1 2026-07-24T20:17:27.953000+01:00 host1 app - - - msg');
+
+      expect(msg.timestamp.toISOString()).toBe('2026-07-24T19:17:27.953Z');
+    });
+
+    test('should skip structured data containing spaces and escaped characters', () => {
+      const msg = new SyslogMessage(
+        '<134>1 2026-11-30T20:00:00Z host1 app 12 ID47 [ex@1 a="1" b="x y"][b@2 c="q\\"] [z"] real message',
+      );
+
+      expect(msg.structuredData).toBe('[ex@1 a="1" b="x y"][b@2 c="q\\"] [z"]');
+      expect(msg.message).toBe('real message');
+    });
+
+    test('should parse the RFC 5424 example with structured data and BOM', () => {
+      const msg = new SyslogMessage(
+        '<165>1 2003-10-11T22:14:15.003Z mymachine.example.com evntslog - ID47 [exampleSDID@32473 iut="3" eventSource="Application" eventID="1011"] ﻿An application event log entry...',
+      );
+
+      expect(msg.facilityName).toBe('LOCAL4');
+      expect(msg.levelName).toBe('NOTICE');
+      expect(msg.timestamp.toISOString()).toBe('2003-10-11T22:14:15.003Z');
+      expect(msg.hostname).toBe('mymachine.example.com');
+      expect(msg.tag).toBe('evntslog');
+      expect(msg.message).toBe('An application event log entry...');
+    });
+
+    test('should preserve multiple spaces in the message', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - a  b   c');
+
+      expect(msg.message).toBe('a  b   c');
+    });
+
+    test('should use reception time and sender address for NILVALUE fields', () => {
+      const receptionTime = new Date('2026-12-01T00:00:00Z');
+      const msg = new SyslogMessage('<134>1 - - - - - - nil fields', receptionTime, '10.0.0.9');
+
+      expect(msg.parseError).toBeNull();
+      expect(msg.timestamp).toBe(receptionTime);
+      expect(msg.hostname).toBe('10.0.0.9');
+      expect(msg.tag).toBeNull();
+      expect(msg.message).toBe('nil fields');
+    });
+
+    test('should fall back for unterminated structured data', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - [broken a="1" rest');
+
+      expect(msg.parseError).not.toBeNull();
+    });
   });
 
   describe('Phylax Extended Format Parsing', () => {
@@ -118,6 +189,50 @@ describe('SyslogMessage', () => {
       expect(msg.message).toBe('Some raw message without priority');
       expect(msg.facility).toBe(SyslogFacility.USER);
       expect(msg.level).toBe(SyslogLevel.INFO);
+    });
+  });
+
+  describe('Line terminators and control characters', () => {
+    test('should strip trailing newlines, carriage returns and NUL bytes', () => {
+      for (const ending of ['\n', '\r\n', '\0', '\n\0', '\r\n\r\n']) {
+        const msg = new SyslogMessage(`<14>Nov 30 21:00:00 server01 MyApp: Hello${ending}`);
+        expect(msg.message).toBe('Hello');
+      }
+    });
+
+    test('should strip trailing newlines from RFC 5424 messages', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - Hello\n');
+
+      expect(msg.message).toBe('Hello');
+    });
+
+    test('should keep trailing spaces and tabs inside the message', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - a\tb\n');
+
+      expect(msg.message).toBe('a\tb');
+    });
+
+    test('should write a multi-line message as a single escaped line', () => {
+      const msg = new SyslogMessage('<14>Nov 30 21:00:00 server01 MyApp: line1\nline2\r\nline3');
+
+      expect(msg.message).toBe('line1\nline2\r\nline3'); // parsed value unchanged
+      for (const line of [msg.getFormattedLine(), msg.getExtendedFormattedLine()]) {
+        expect(line).not.toMatch(/[\r\n]/);
+        expect(line).toContain('line1#012line2#015#012line3');
+      }
+    });
+
+    test('should escape other control characters but keep tabs', () => {
+      const msg = new SyslogMessage('<14>Nov 30 21:00:00 server01 MyApp: a\x1bb\x7fc\td');
+
+      expect(msg.getFormattedLine()).toContain('a#033b#177c\td');
+    });
+
+    test('should escape control characters in the fallback hostname path', () => {
+      const msg = new SyslogMessage('raw\nmessage\n', new Date(), '10.0.0.1');
+
+      expect(msg.message).toBe('raw\nmessage');
+      expect(msg.getFormattedLine()).toMatch(/ 10\.0\.0\.1 raw#012message$/);
     });
   });
 

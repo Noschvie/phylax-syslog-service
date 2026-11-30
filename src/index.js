@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import http from 'node:http';
 
 import logger from './utils/logger.js';
@@ -24,45 +27,73 @@ const healthServer = http.createServer((req, res) => {
   }
 });
 
+let shutdownPromise = null;
+
 /**
- * Handle a graceful shutdown
+ * Shut down gracefully and exit.
+ *
+ * Runs only once: further signals or errors during the shutdown are logged,
+ * an error still turns the final exit code into 1.
+ *
+ * @param {string} reason - Signal or error type that triggered the shutdown
+ * @param {number} exitCode - 0 for a regular stop, 1 after a fatal error
  */
-async function gracefulShutdown(signal) {
-  logger.info(`Received ${signal}, starting graceful shutdown`);
-
-  // Clear flush interval
-  if (flushInterval) {
-    clearInterval(flushInterval);
+function gracefulShutdown(reason, exitCode = 0) {
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
   }
 
-  // Stop heartbeat sender
-  if (heartbeatSender) {
-    await heartbeatSender.stop();
+  if (shutdownPromise) {
+    logger.warn({ reason }, 'Shutdown already in progress');
+    return shutdownPromise;
   }
 
-  // Stop manager
-  if (manager) {
-    await manager.stop();
-  }
+  shutdownPromise = (async () => {
+    logger.info({ reason, exitCode }, `Received ${reason}, starting graceful shutdown`);
 
-  logger.info('Application shutdown complete');
-  process.exit(0);
+    try {
+      if (flushInterval) {
+        clearInterval(flushInterval);
+      }
+
+      if (heartbeatSender) {
+        await heartbeatSender.stop();
+      }
+
+      if (healthServer.listening) {
+        healthServer.close();
+      }
+
+      // Stops receiving, flushes all loggers, waits for compression
+      if (manager) {
+        await manager.stop();
+      }
+    } catch (error) {
+      logger.error({ err: error }, 'Error during shutdown');
+      process.exitCode = 1;
+    }
+
+    logger.info({ exitCode: process.exitCode ?? 0 }, 'Application shutdown complete');
+    process.exit();
+  })();
+
+  return shutdownPromise;
 }
 
 /**
  * Handle uncaught exceptions
  */
 process.on('uncaughtException', (error) => {
-  logger.fatal('Uncaught exception', { error: error.message, stack: error.stack });
-  gracefulShutdown('uncaughtException');
+  logger.fatal({ err: error }, 'Uncaught exception');
+  gracefulShutdown('uncaughtException', 1);
 });
 
 /**
  * Handle unhandled promise rejections
  */
-process.on('unhandledRejection', (reason, promise) => {
-  logger.fatal('Unhandled rejection', { promise: promise.toString(), reason });
-  gracefulShutdown('unhandledRejection');
+process.on('unhandledRejection', (reason) => {
+  logger.fatal({ err: reason }, 'Unhandled rejection');
+  gracefulShutdown('unhandledRejection', 1);
 });
 
 /**
@@ -89,10 +120,15 @@ async function main() {
     await heartbeatSender.start();
 
     // Set up periodic flush interval
-    flushInterval = setInterval(async() => {
+    flushInterval = setInterval(async () => {
       await manager.periodicFlush();
     }, config.syslogFlushInterval);
 
+    // A failing health endpoint (e.g. port already in use) must not take down
+    // the syslog receiver - Docker will report the container as unhealthy instead.
+    healthServer.on('error', (error) => {
+      logger.error({ err: error }, 'Health server error');
+    });
     healthServer.listen(8080, '127.0.0.1');
 
     logger.info('Application fully started and ready to receive syslog messages');
@@ -101,7 +137,7 @@ async function main() {
     logger.info(`Flush interval: ${config.syslogFlushInterval}ms`);
     logger.info('='.repeat(60));
   } catch (error) {
-    logger.fatal('Failed to start application', { error: error.message, stack: error.stack });
+    logger.fatal({ err: error }, 'Failed to start application');
     process.exit(1);
   }
 }

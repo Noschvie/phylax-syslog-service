@@ -6,8 +6,7 @@ logs/
 *.yml
 *.md
 .prettierrc
-.eslintignore
-eslint.config.js
-jest.config.js
+package-lock.json
+volumes/
 Dockerfile
 docker-compose*.yml

@@ -30,6 +30,9 @@ jobs:
       - name: Lint code
         run: npm run lint
 
+      - name: Check formatting
+        run: npm run format:check
+
       - name: Run unit tests
         run: npm run test:unit
 

@@ -1,0 +1,151 @@
+# Configuration
+
+The service is configured exclusively through environment variables. `.env.example` is the template for all of them.
+
+## Where values come from
+
+| Run mode | Source |
+| --- | --- |
+| Docker Compose | `.env` is used twice: Compose substitutes `${VAR:-default}` in the `environment:` block, and `env_file: .env` passes all entries into the container. Values in `environment:` take precedence over `env_file`. |
+| Local (`npm start`) | Real environment variables, then `.env` in the current working directory (loaded by `src/utils/env.js` before any other module reads the environment). Real environment variables win. |
+
+All values are validated at startup. An invalid value (e.g. a port outside 1–65535 or `HEARTBEAT_ENABLED=yes`) stops the service with an error message.
+
+## Environment Variables
+
+### General
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | `development` enables human-readable service logs (pino-pretty); any other value logs JSON. The Compose files set `production` / `development`. |
+| `LOG_LEVEL` | `info` | Level of the service's own logs: `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
+| `TZ` | `Europe/Berlin` (Compose) | Time zone for timestamps in the log files, see [Time Zone](#time-zone) |
+
+### Receiver
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_PORT` | `514` | UDP port to listen on (1–65535) |
+| `SYSLOG_UDP_BUFFER_SIZE` | `81920` | Requested socket receive and send buffer size in bytes. The kernel may cap the value (`net.core.rmem_max`); the actual value is logged at `debug` level. |
+
+### Log files
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_LOG_DIR` | `/var/log/syslog` (`.env.example`, Compose); without any value: `logs/` in the project directory | Directory for the log files. Relative paths are resolved against the working directory. Created at startup if missing; must be writable. **In Docker it must match the container side of the volume mount** (`/var/log/syslog`). |
+| `SYSLOG_FILE_SIZE_LIMIT` | `52428800` (50 MB) | Size in bytes at which the active file is rotated. Must be greater than 1 MB. |
+| `SYSLOG_LOG_FORMAT` | `standard` | `standard`: `TIMESTAMP HOSTNAME [TAG] MESSAGE`<br>`extended`: `RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE` |
+| `SYSLOG_FLUSH_INTERVAL` | `5000` | Interval in milliseconds in which buffered lines are written to disk. Lower values mean fresher files and more write operations (relevant for SD cards). |
+
+### Retention
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
+
+### Logger limits
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_MAX_LOGGERS` | `1000` | Maximum number of hosts with their own log file in memory. Further hosts are written to `_overflow.log`. Must be greater than 0. |
+| `SYSLOG_LOGGER_IDLE_TIMEOUT` | `3600000` (1 h) | Milliseconds without messages after which a host's logger is released from memory (the file stays). `0` = never release. |
+
+Details: [architecture.md](architecture.md#logger-limit-and-idle-release)
+
+### Heartbeat (optional)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `HEARTBEAT_ENABLED` | `false` | `true` or `false` |
+| `HEARTBEAT_DESTINATION` | `127.0.0.1` | Host or IP the heartbeat is sent to |
+| `HEARTBEAT_PORT` | `11514` | UDP port of the receiver |
+| `HEARTBEAT_INTERVAL` | `5000` | Interval in milliseconds |
+
+Payload: `HEARTBEAT|<counter>|<ISO 8601 UTC time>|phylax-syslog-service`
+
+### Docker Compose only
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `USER_ID` / `GROUP_ID` | `1000` / `1000` | User the container runs as. The host directory `volumes/logs` must be writable for this user. |
+
+## Typical `.env` Files
+
+**Docker (production)**
+
+```ini
+NODE_ENV=production
+LOG_LEVEL=info
+SYSLOG_PORT=514
+SYSLOG_LOG_DIR=/var/log/syslog
+TZ=Europe/Vienna
+HEARTBEAT_ENABLED=false
+```
+
+**Docker (development)**
+
+```ini
+NODE_ENV=development
+LOG_LEVEL=debug
+SYSLOG_LOG_DIR=/var/log/syslog
+SYSLOG_LOG_FORMAT=extended
+TZ=Europe/Vienna
+```
+
+**Local (`npm start`)**
+
+```ini
+SYSLOG_PORT=5514
+SYSLOG_LOG_DIR=./logs
+TZ=Europe/Vienna
+```
+
+Port 514 needs root privileges outside a container, so use a port above 1023 locally.
+
+> `.env.example` is prepared for Docker (`SYSLOG_LOG_DIR=/var/log/syslog`). For local runs change it to a writable directory such as `./logs`, otherwise the service stops with `SYSLOG_LOG_DIR directory is not accessible`. The other way round, `./logs` in a Docker setup writes the files inside the container (`/app/logs`) instead of the volume, and they are lost when the container is recreated.
+
+Several environments can be kept side by side with `--env-file`:
+
+```bash
+docker compose --env-file .env.prod up -d
+```
+
+`.env` files are listed in `.gitignore`. Do not commit them.
+
+## Time Zone
+
+Timestamps in the log files are written in the **local time of the process**. In Docker this is controlled with `TZ`; the image contains `tzdata`, so any IANA time zone name works (`Europe/Vienna`, `Europe/Berlin`, `UTC`, ...).
+
+```yaml
+environment:
+  - TZ=${TZ:-Europe/Berlin}
+```
+
+Alternatively, inherit the host's time zone (Linux hosts only):
+
+```yaml
+volumes:
+  - /etc/localtime:/etc/localtime:ro
+  - /etc/timezone:/etc/timezone:ro
+```
+
+Check the effective time zone in the running container:
+
+```bash
+docker exec phylax-syslog date
+docker exec phylax-syslog node -e "console.log(Intl.DateTimeFormat().resolvedOptions().timeZone)"
+```
+
+Notes:
+
+- An invalid `TZ` value silently falls back to UTC; check for typos if timestamps are off by one or two hours.
+- Daily rotation happens at local midnight of the configured time zone.
+- RFC 5424 timestamps carry their own offset and are converted correctly; RFC 3164 timestamps have no zone and are interpreted as local time.
+- The pino service logs (`docker compose logs`) always use epoch milliseconds, independent of `TZ`.
+
+## Adding a New Variable
+
+1. Read and validate it in `src/config.js`.
+2. Add it with a comment to `.env.example`.
+3. Add it to the `environment:` block of `docker-compose.yml` and `docker-compose_dev.yml`.
+4. Document it in this file.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import fs from 'fs';
 import path from 'path';
 import { ZipArchive } from 'archiver';
@@ -49,7 +52,7 @@ class LogZipper {
       return;
     }
 
-    const task = async() => {
+    const task = async () => {
       await this._compressFile(filePath);
     };
 
@@ -87,19 +90,19 @@ class LogZipper {
             fs.unlinkSync(filePath);
             logger.debug(`Deleted original: ${filePath}`);
           } catch (error) {
-            logger.warn(`Failed to delete original: ${filePath}`, { error: error.message });
+            logger.warn({ err: error }, `Failed to delete original: ${filePath}`);
           }
 
           resolve();
         });
 
         archive.on('error', (error) => {
-          logger.error(`Compression failed: ${filePath}`, { error: error.message });
+          logger.error({ err: error }, `Compression failed: ${filePath}`);
           reject(error);
         });
 
         output.on('error', (error) => {
-          logger.error(`Output stream error: ${zipPath}`, { error: error.message });
+          logger.error({ err: error }, `Output stream error: ${zipPath}`);
           reject(error);
         });
 
@@ -112,7 +115,7 @@ class LogZipper {
         archive.finalize();
       });
     } catch (error) {
-      logger.error(`Failed to compress: ${filePath}`, { error: error.message });
+      logger.error({ err: error }, `Failed to compress: ${filePath}`);
       throw error;
     }
   }

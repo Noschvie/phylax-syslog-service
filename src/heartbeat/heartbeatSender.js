@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import dgram from 'dgram';
 import logger from '../utils/logger.js';
 
@@ -21,11 +24,14 @@ class HeartbeatSender {
       return;
     }
 
-    logger.info('Starting heartbeat sender', {
-      destination: this.config.heartbeatDestination,
-      port: this.config.heartbeatPort,
-      interval: this.config.heartbeatInterval,
-    });
+    logger.info(
+      {
+        destination: this.config.heartbeatDestination,
+        port: this.config.heartbeatPort,
+        interval: this.config.heartbeatInterval,
+      },
+      'Starting heartbeat sender',
+    );
 
     // Send initial heartbeat
     this.sendHeartbeat();
@@ -53,14 +59,14 @@ class HeartbeatSender {
         this.config.heartbeatDestination,
         (error) => {
           if (error) {
-            logger.warn('Failed to send heartbeat', { error: error.message });
+            logger.warn({ err: error }, 'Failed to send heartbeat');
           } else {
-            logger.debug('Heartbeat sent', { count: this.messageCount });
+            logger.debug({ count: this.messageCount }, 'Heartbeat sent');
           }
         },
       );
     } catch (error) {
-      logger.error('Error sending heartbeat', { error: error.message });
+      logger.error({ err: error }, 'Error sending heartbeat');
     }
   }
 

@@ -19,27 +19,26 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
-    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --testPathPatterns='(config|syslogMessage|workQueue)\\.test\\.js'",
-    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='integration\\.test\\.js' --forceExit",
+    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --testPathPatterns='(config|env|logRetention|syslogLogger|syslogManager|syslogMessage|workQueue)\\.test\\.js'",
+    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='(integration|shutdown)\\.test\\.js' --forceExit",
     "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --coverageReporters=text",
-    "lint": "eslint src/",
-    "lint:fix": "eslint src/ --fix",
-    "format": "prettier --write 'src/**/*.js'",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
     "docker:build": "docker build -t phylax-syslog:latest .",
-    "docker:run": "docker-compose up -d",
-    "docker:stop": "docker-compose down",
-    "docker:logs": "docker-compose logs -f",
+    "docker:run": "docker compose up -d",
+    "docker:stop": "docker compose down",
+    "docker:logs": "docker compose logs -f",
     "clean": "rm -rf logs/ node_modules/ dist/",
-    "healthcheck": "node -e \"require('net').createConnection({port: 514}, ()=>process.exit(0)).on('error', ()=>process.exit(1))\"",
+    "healthcheck": "node -e \"fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
     "format:check": "prettier --check ."
   },
   "author": "Noschvie",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "dependencies": {
     "archiver": "^8.0.0",
     "dotenv": "^18.0.10",
-    "ini": "^7.0.0",
     "node-cron": "^4.6.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0"
@@ -52,7 +51,6 @@
     "globals": "^17.14.0",
     "jest": "^30.5.2",
     "nodemon": "^3.0.1",
-    "prettier": "^3.10.1",
-    "supertest": "^7.3.2"
+    "prettier": "^3.10.1"
   }
 }

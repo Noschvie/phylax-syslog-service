@@ -1,0 +1,5 @@
+# Commits that only change formatting. GitHub ignores them in the blame view;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format all JavaScript files with Prettier
+d8bc55cb31ea4652bf26cf4d64d5f56390cfc337

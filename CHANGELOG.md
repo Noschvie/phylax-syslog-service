@@ -8,6 +8,75 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01
+----------
+
+### Removed
+- Configuration variables that were validated but had no effect: `SYSLOG_UNZIPPED_FILE_SIZE_LIMIT`, `SYSLOG_DATE_TIME_FORMAT`, `SYSLOG_DAY_SWITCH_MESSAGE_DELAY`, `SYSLOG_MAX_PROCESSING_DELAY`, `SYSLOG_MAX_RECEPTION_DELAY`, `SYSLOG_NO_DELAY_CHECK_LOGGERS`. They can stay in existing `.env` files, they are ignored.
+- Unused dependencies `ini` and `supertest`.
+
+### Changed
+- The Docker image runs as the unprivileged user `node` (UID/GID 1000) instead of root. Only `/var/log/syslog` is writable for it (previously `chmod 777`).
+- The image health check uses BusyBox `wget`; `curl` was removed from the image.
+- Prettier is the only formatter, ESLint checks code quality only. Lint and format cover the whole repository, including `test/`; CI checks the formatting.
+
+### Added
+- `.dockerignore`, so `.git`, `node_modules`, local `.env` files and logs are no longer sent as Docker build context.
+- `.git-blame-ignore-revs` for the formatting commit.
+
+### Added
+- Logger limit `SYSLOG_MAX_LOGGERS` (default 1000): when reached, messages of new hosts are written to `_overflow.log` instead of a new file per host. Protects memory and file count against spoofed hostnames.
+- Idle release `SYSLOG_LOGGER_IDLE_TIMEOUT` (default 1 hour, `0` = never): loggers of hosts that sent nothing for that long are removed from memory; their file stays.
+
+### Changed
+- Control characters in log lines are escaped as `#` + octal code (`#012` for a line break), so every message is exactly one line. Tabs are kept.
+- Log line fields are separated by single spaces; lines of messages without tag no longer contain a double space.
+- The shutdown runs only once, further signals are logged.
+
+### Fixed
+- Trailing line breaks and NUL bytes appended by many senders produced empty lines in the log files.
+- Multi-line RFC 3164 and Phylax-format messages were cut off after the first line.
+- The service exited with code 0 after an uncaught exception or unhandled rejection; it now exits with code 1.
+- After a restart past midnight, the previous day's `<host>.log` was not rotated and new messages were appended to it.
+- Hostnames that map to the same file name (e.g. `a/b` and `a_b`) got two loggers writing to the same file.
+
+### Added
+- Log retention: rotated files and `.zip` archives whose file-name date is older than `SYSLOG_LOG_RETENTION_DAYS` are deleted at startup and daily at 00:30 local time. `SYSLOG_LOG_RETENTION_DAYS=0` keeps everything. **Note:** the variable existed before without effect; with the default of 30, existing archives older than 30 days are deleted on the first start after the update.
+
+### Fixed
+- RFC 5424 timestamps in UTC (`Z`) were not recognized; such messages ended up as raw text in a file named after the sender's IP address.
+- RFC 5424 offsets with minutes below zero (e.g. `-03:30`) were converted wrongly.
+- RFC 5424 structured data containing spaces leaked into the message text, and multiple spaces in messages were collapsed. Structured data is now parsed properly and kept separately; the message text is preserved unchanged.
+
+### Fixed
+- `LOG_LEVEL` and `NODE_ENV` from `.env` were ignored for local runs, because the service logger was created before `.env` was loaded. `.env` is now loaded by `src/utils/env.js`, which every module reading the environment imports first. The dotenv start-up banner (`injected env ...`) is suppressed.
+- Without `SYSLOG_LOG_DIR` the default log directory was a `logs/` directory next to the project instead of inside it.
+
+### Changed
+- `.env.example` now defaults to `SYSLOG_LOG_DIR=/var/log/syslog`, matching the volume mount of the Compose files. Previously `./logs` made Docker setups write the files inside the container instead of the volume. For local runs set `SYSLOG_LOG_DIR=./logs`.
+
+### Added
+- Tests for `.env` loading and the default log directory.
+
+### Changed
+- License changed from MIT to the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). All JavaScript files carry an SPDX header.
+- Documentation restructured: `README.md` is a short overview, details moved to `docs/` (`architecture.md`, `configuration.md`, `deployment.md`, `development.md`, `roadmap.md`) and were checked against the current code.
+
+### Removed
+- Outdated or duplicate documents: `README_NODEJS.md`, `ARCHITECTURE.md`, `ENV_CONFIGURATION.md`, `DOCKER_TIMEZONE.md`, `IMPLEMENTATION_ROADMAP.md`, `IMPLEMENTATION_SUMMARY.md`, `SETUP_SUMMARY.md` (content merged into `docs/` where still accurate).
+
+### Fixed
+- Messages arriving while a flush was writing to disk were silently dropped (the buffer was cleared after the asynchronous write). The buffer is now swapped out before writing, and all file operations of a logger (append, rotate) are serialized, so a rotation can no longer rename a file that is still being written.
+- Daily rotation named the previous day's file with the new day's date. Rotated files are now named after the day their messages belong to.
+- A second size-based rotation on the same day overwrote the first rotated file / its `.zip`. Further rotations now get a counter suffix (`host.YYYY-MM-DD.1.log`, `.2.log`, ...).
+- After a restart the size of an existing log file was ignored until the first flush.
+- Structured log data and error details were silently discarded: all pino calls used `logger.x(msg, obj)` instead of `logger.x(obj, msg)`. Errors are now logged as `err` including the stack trace.
+- `docker-compose_dev.yml` overrode the image's HTTP health check with a TCP check on port 514 (which is UDP), so the container always became unhealthy. The override was removed; `npm run healthcheck` now queries `/health` as well.
+- An error of the internal health server (e.g. port 8080 in use) no longer terminates the service.
+
+### Added
+- Regression tests for `SyslogLogger` (flush race, daily and size rotation, restart).
+
 2026-11-30
 ----------
 

@@ -1,0 +1,133 @@
+# Deployment
+
+## Docker Image
+
+Images are built by GitHub Actions for `linux/amd64` and `linux/arm64` and published to the GitHub Container Registry:
+
+```
+ghcr.io/noschvie/phylax-syslog-service:<tag>
+```
+
+| Tag | Source | Use |
+| --- | --- | --- |
+| `latest`, `main` | branch `main` | Latest release |
+| `<YYYY>.<MM>.<DD>`, `<YYYY>.<MM>` | release tag `vYYYY.MM.DD` | Pinned release (recommended for production) |
+| `development` | branch `development` | Current development state |
+| `sha-<commit>` | every push | Single build; cleaned up regularly by the `cleanup-ghcr` workflow |
+
+Image details:
+
+- Base `node:26-alpine`, production dependencies only
+- Runs as the unprivileged user `node` (UID/GID 1000); application files are read-only for it, only `/var/log/syslog` is writable
+- `dumb-init` as PID 1, so `SIGTERM` reaches Node.js and the service shuts down cleanly
+- `tzdata` for the `TZ` variable
+- Exposes `514/udp`, log directory `/var/log/syslog`
+- Built-in `HEALTHCHECK` (see [below](#health-check))
+
+## Docker Compose
+
+The repository contains two Compose files:
+
+| File | Image | Defaults |
+| --- | --- | --- |
+| `docker-compose.yml` | built from source (`docker compose up -d --build`) | `NODE_ENV=production`, `LOG_LEVEL=info`, limits 2 CPUs / 512 MB |
+| `docker-compose_dev.yml` | `ghcr.io/noschvie/phylax-syslog-service:development` | `NODE_ENV=development`, `LOG_LEVEL=debug`, limits 1 CPU / 256 MB |
+
+To run a pinned release with the pre-built image, copy `docker-compose_dev.yml` and change the `image:` tag, e.g. `:2026.11.30`.
+
+Both files:
+
+- publish `514:514/udp`
+- mount `./volumes/logs` to `/var/log/syslog`
+- run the container as `${USER_ID:-1000}:${GROUP_ID:-1000}`
+- restart with `unless-stopped`
+- give the service 30 s to shut down (`stop_grace_period`)
+- rotate the container's own log (`json-file`, size-limited)
+
+### First start
+
+```bash
+cp .env.example .env              # then set TZ
+mkdir -p volumes/logs
+sudo chown 1000:1000 volumes/logs # or the USER_ID/GROUP_ID you use
+
+docker compose -f docker-compose_dev.yml up -d
+docker compose -f docker-compose_dev.yml logs -f
+```
+
+### Update
+
+```bash
+docker compose -f docker-compose_dev.yml pull
+docker compose -f docker-compose_dev.yml up -d
+```
+
+### Permissions and port 514
+
+The image runs as user `node` (UID/GID 1000), the Compose files as `${USER_ID:-1000}:${GROUP_ID:-1000}`. The log directory must be writable for that user:
+
+- **Bind mount** (`./volumes/logs`, as in the Compose files): the host directory must belong to the UID/GID the container runs as, e.g. `sudo chown 1000:1000 volumes/logs`.
+- **Named volume** (`-v syslog-logs:/var/log/syslog`): Docker initializes it from the image with owner 1000:1000. Works as long as the container runs as UID 1000; with a different `USER_ID` change the owner of the volume once.
+
+Binding port 514 inside the container still works, because Docker allows unprivileged ports from 0 inside containers by default (`net.ipv4.ip_unprivileged_port_start=0`, Docker 20.10 and newer). If the service fails with `EACCES` on bind, the host's Docker version or a hardened runtime overrides this; publish a high container port instead, e.g. `514:5514/udp` with `SYSLOG_PORT=5514`.
+
+If the log directory is not writable for the container user, the service stops at startup with `SYSLOG_LOG_DIR directory is not accessible`.
+
+## Health Check
+
+The image defines:
+
+```dockerfile
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -q -T 3 -O /dev/null http://127.0.0.1:8080/health || exit 1
+```
+
+`wget` is part of BusyBox in the Alpine base image and fails on connection errors and on HTTP status 400 or higher. The endpoint returns `200` as long as the UDP socket is bound (details in [architecture.md](architecture.md#health-endpoint)). Port 8080 is only reachable inside the container and does not need to be published.
+
+**Do not override the health check in a Compose file with a TCP check on port 514.** Syslog uses UDP, a TCP connection is always refused and the container stays `unhealthy`. If you need to set it in Compose, use the same command as the image:
+
+```yaml
+healthcheck:
+  test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 10s
+```
+
+Check the state:
+
+```bash
+docker inspect --format '{{json .State.Health}}' phylax-syslog | jq '.Status, .Log[-1]'
+```
+
+## Configuring Senders
+
+Point the syslog target of your devices to the Docker host, UDP port 514.
+
+| Sender | Setting |
+| --- | --- |
+| Tasmota | `LogHost <docker-host>`, `LogPort 514`, `SysLog 2` (level) |
+| rsyslog | `*.* @<docker-host>:514` (single `@` = UDP) |
+| Docker containers | `--log-driver syslog --log-opt syslog-address=udp://<docker-host>:514` |
+
+## Troubleshooting
+
+| Symptom | Cause / check |
+| --- | --- |
+| Container `unhealthy` | Health check overridden with a TCP check (see above), or the service did not start: `docker compose logs` |
+| No files in `volumes/logs` | `SYSLOG_LOG_DIR` is not `/var/log/syslog`, so the files are written inside the container. Check with `docker exec phylax-syslog ls /var/log/syslog /app/logs` |
+| Files named after an IP address (`172.22.0.1.log`) | Message format not recognized, the fallback uses the sender address as hostname. Check the raw line in the file. |
+| No messages at all | Is the port published as UDP (`514:514/udp`)? Does the host firewall allow UDP 514? Test with `echo "<14>Nov 30 21:00:00 test app: hi" \| nc -u -w1 <host> 514` |
+| Startup error `... must be a valid port` / `Expected boolean value` | Invalid value in `.env`, see [configuration.md](configuration.md) |
+| Timestamps off by one or two hours | `TZ` missing or misspelled, see [configuration.md](configuration.md#time-zone) |
+| `_overflow.log` appears | More hosts than `SYSLOG_MAX_LOGGERS` sent messages within `SYSLOG_LOGGER_IDLE_TIMEOUT`. Check the warning `Logger limit reached` in the service log: legitimate hosts → raise the limit; unknown hostnames → someone is sending spoofed messages to port 514. |
+| Messages contain `#012` | Line breaks inside a message are written as `#012` so every message stays on one line, see [architecture.md](architecture.md#output-line-format). |
+| Container restarts repeatedly | The service exits with code 1 after fatal errors (`docker inspect --format '{{.State.ExitCode}}' phylax-syslog`); `unless-stopped` restarts it. Look for `"level":60` lines in the log. |
+| Disk filling up | Check `SYSLOG_LOG_RETENTION_DAYS` (logged at startup as `syslogLogRetentionDays`, `0` = keep forever) and the `LogRetention` lines in the service log. Lower the value or reduce `SYSLOG_FILE_SIZE_LIMIT`. |
+
+Service logs with only warnings and errors:
+
+```bash
+docker logs phylax-syslog 2>&1 | jq -c 'select(.level >= 40)'
+```

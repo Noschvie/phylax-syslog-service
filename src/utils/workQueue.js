@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { getLogger } from './logger.js';
 
 const logger = getLogger('WorkQueue');
@@ -117,7 +120,7 @@ class WorkQueue {
       await task.fn();
       logger.debug(`${this.name}: Completed task: ${task.name}`);
     } catch (error) {
-      logger.error(`${this.name}: Task failed: ${task.name}`, { error: error.message });
+      logger.error({ err: error }, `${this.name}: Task failed: ${task.name}`);
     }
 
     // Continue with next task
