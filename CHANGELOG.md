@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.3
+------------
+
 ### Fixed
 - The default `SYSLOG_UDP_BUFFER_SIZE=81920` made the socket receive buffer smaller than the Linux default, so bursts of messages were dropped earlier than necessary. The default is now 1 MiB (burst test with 5,000 messages: 3,659 instead of 1,573 received).
 
