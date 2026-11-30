@@ -122,6 +122,37 @@ describe('SyslogLogger', () => {
     expect(allLines).toHaveLength(total);
   });
 
+  test('rotates a reopened file under the day it was last written', async () => {
+    const filePath = path.join(logDir, 'host1.log');
+    fs.writeFileSync(filePath, 'line from yesterday\n');
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    fs.utimesSync(filePath, yesterday, yesterday);
+
+    // e.g. after a restart or after an idle logger was released
+    const rotated = [];
+    const logger = new SyslogLogger(config, 'host1', (rotatedPath) => rotated.push(rotatedPath));
+    logger.log(makeMessage(1));
+    await logger.flush();
+
+    const yesterdayFile = path.join(logDir, `host1.${logger._formatDate(yesterday)}.log`);
+    expect(rotated).toEqual([yesterdayFile]);
+    expect(readLines(yesterdayFile)).toEqual(['line from yesterday']);
+    expect(readLines(filePath)).toEqual([expect.stringMatching(/msg 1$/)]);
+  });
+
+  test('does not rotate a reopened file that was written today', async () => {
+    fs.writeFileSync(path.join(logDir, 'host1.log'), 'line from today\n');
+
+    const rotated = [];
+    const logger = new SyslogLogger(config, 'host1', (rotatedPath) => rotated.push(rotatedPath));
+    logger.log(makeMessage(1));
+    await logger.flush();
+
+    expect(rotated).toEqual([]);
+    expect(readLines(path.join(logDir, 'host1.log'))).toHaveLength(2);
+  });
+
   test('picks up the size of an existing file after a restart', () => {
     const filePath = path.join(logDir, 'host1.log');
     fs.writeFileSync(filePath, 'x'.repeat(1234));

@@ -36,6 +36,13 @@ class SyslogLogger {
     // Initialize file and pick up the size of an existing file (e.g. after a restart)
     this._ensureFileExists();
     this.currentFileSize = this._getExistingFileSize();
+
+    // An existing file that was last written on an earlier day still has to be
+    // rotated under that day with the next message.
+    const lastWriteDate = this._getExistingFileDate();
+    if (lastWriteDate && lastWriteDate < this.lastRotationDate) {
+      this.lastRotationDate = lastWriteDate;
+    }
   }
 
   /**
@@ -253,6 +260,18 @@ class SyslogLogger {
   }
 
   /**
+   * Local date (YYYY-MM-DD) of the last write to a non-empty active file, or null
+   */
+  _getExistingFileDate() {
+    try {
+      const stats = fs.statSync(this.logFilePath);
+      return stats.size > 0 ? this._formatDate(stats.mtime) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Sanitize hostname to prevent path traversal
    */
   _getSanitizedName() {
@@ -295,10 +314,13 @@ class SyslogLogger {
    * Get the current date in YYYY-MM-DD format (using local time, not UTC)
    */
   _getCurrentDate() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
+    return this._formatDate(new Date());
+  }
+
+  _formatDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }
 }
