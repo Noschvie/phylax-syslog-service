@@ -60,13 +60,8 @@ services:
         max-size: "50m"
         max-file: "2"
 
-    # Health check (Docker-level)
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('net').createConnection({port: 514}, ()=>process.exit(0)).on('error', ()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+    # Health check: defined in the Dockerfile (HTTP GET http://127.0.0.1:8080/health).
+    # Do not override it here - syslog listens on UDP, so a TCP check on 514 always fails.
 
     # Signal handling
     stop_signal: SIGTERM

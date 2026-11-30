@@ -93,6 +93,11 @@ async function main() {
       await manager.periodicFlush();
     }, config.syslogFlushInterval);
 
+    // A failing health endpoint (e.g. port already in use) must not take down
+    // the syslog receiver - Docker will report the container as unhealthy instead.
+    healthServer.on('error', (error) => {
+      logger.error({ err: error }, 'Health server error');
+    });
     healthServer.listen(8080, '127.0.0.1');
 
     logger.info('Application fully started and ready to receive syslog messages');
