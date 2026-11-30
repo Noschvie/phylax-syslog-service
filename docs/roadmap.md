@@ -4,8 +4,7 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ## Known Issues
 
-- [ ] **`npm run format` conflicts with ESLint:** Prettier writes `async () =>`, the ESLint rule `space-before-function-paren: never` requires `async() =>`. One of the two needs to give way.
-- [ ] **ESLint does not cover `test/`** (Jest globals are not configured).
+None at the moment. Please report problems as GitHub issues.
 
 ## Planned
 
@@ -16,12 +15,6 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 - [ ] Remove reserved variables that will not be implemented, and the unused dependencies `ini` and `supertest`
 - [ ] Health endpoint: configurable port, report flush and compression state, not only the socket
 - [ ] Metrics: messages per second, active loggers, queue depth, rotation and compression durations
-
-### Docker
-
-- [ ] `USER` instruction in the Dockerfile (the image creates `appuser` but does not switch to it; currently only Compose sets the user)
-- [ ] Health check with Node.js `fetch` instead of `curl`, then remove `curl` from the image
-- [ ] Remove `chmod 777` on the log directory
 
 ### Web GUI
 
