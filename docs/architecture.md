@@ -13,7 +13,7 @@ flowchart LR
         Manager --> Logger["SyslogLogger<br/>one per host"]
         Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
         Retention["LogRetention<br/>daily 00:30"]
-        Health["Health server<br/>127.0.0.1:8080"]
+        Health["HTTP server :8080<br/>/health, /metrics"]
         Heartbeat["HeartbeatSender<br/>(optional)"]
     end
     Logger -- "append" --> Files[("hostname.log")]
@@ -28,7 +28,10 @@ Messages are handed from component to component by direct method calls; there is
 
 | Component | File | Responsibility |
 | --- | --- | --- |
-| Entry point | `src/index.js` | Starts all components, periodic flush timer, health server, signal handling and graceful shutdown |
+| Entry point | `src/index.js` | Starts all components, periodic flush timer, HTTP server, signal handling and graceful shutdown |
+| HTTP server | `src/httpServer.js` | `GET /health` and `GET /metrics` |
+| Health | `src/health.js` | Evaluates the health checks |
+| Metrics | `src/metrics.js`, `src/utils/metricsRegistry.js` | Metric definitions and Prometheus exposition |
 | Environment | `src/utils/env.js` | Loads `.env` (dotenv) before any other module reads `process.env` |
 | Configuration | `src/config.js` | Reads and validates the environment variables, creates the log directory |
 | Service logger | `src/utils/logger.js` | pino instance for the service's own logs (JSON to stdout, `pino-pretty` when `NODE_ENV=development`) |
@@ -128,17 +131,14 @@ Each host with its own file has a `SyslogLogger` in memory. Because hostnames co
 
 Loggers are keyed by the sanitized file name, so hostnames that map to the same file share one logger.
 
-## Health Endpoint
+## Health and Metrics
 
-`index.js` starts an HTTP server on `127.0.0.1:8080` (inside the container only, not published):
+`src/httpServer.js` serves `GET /health` and `GET /metrics` on `HEALTH_HOST:HEALTH_PORT` (default `127.0.0.1:8080`). An error of this server is logged but does not stop the service.
 
-| Request | Response |
-| --- | --- |
-| `GET /health`, UDP socket bound | `200 OK` |
-| `GET /health`, UDP socket not running | `503 NOT READY` |
-| any other path | `404` |
+- `src/health.js` evaluates the checks `udp`, `storage`, `flush`, `compression`, `retention` and `loggers` from the state the components keep (last write error per logger, last flush, last compression and retention result, last overflow). Only a `fail` answers `503`.
+- `src/metrics.js` defines all metrics. Components increment counters where things happen; gauges for the current state (active loggers, buffered lines, queue length) are read from the components on every scrape. `src/utils/metricsRegistry.js` renders them in Prometheus text format without an external library.
 
-The Docker image uses this endpoint for its `HEALTHCHECK` (see [deployment.md](deployment.md#health-check)). An error of the health server is logged but does not stop the service.
+Checks, metrics and examples: [monitoring.md](monitoring.md).
 
 ## Startup and Shutdown
 
@@ -149,11 +149,11 @@ The Docker image uses this endpoint for its `HEALTHCHECK` (see [deployment.md](d
 3. Start `LogRetention` (first cleanup runs in the background).
 4. Bind the UDP socket and configure buffer sizes.
 5. Start the heartbeat sender (if enabled).
-6. Start the periodic flush timer and the health server.
+6. Start the periodic flush timer and the HTTP server.
 
 **Shutdown** (`SIGTERM`, `SIGINT`, uncaught exception or unhandled rejection)
 
-1. Stop the flush timer, the heartbeat sender and the health server.
+1. Stop the flush timer, the heartbeat sender and the HTTP server.
 2. Close the UDP socket (no new messages).
 3. Flush all loggers and wait for pending writes.
 4. Stop the retention schedule and the `WorkQueue`; a running compression is awaited for up to 60 seconds.

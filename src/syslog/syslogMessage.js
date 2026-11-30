@@ -146,22 +146,22 @@ class SyslogMessage {
     this.levelName = null;
     this.parseError = null;
     this.structuredData = null; // raw RFC 5424 STRUCTURED-DATA, if any
+    this.format = null; // detected format: rfc5424, rfc3164, phylax or fallback
 
     this._parse();
   }
 
   _parse() {
     try {
-      // Try RFC 5424 format first (most specific)
-      if (!this._parseRfc5424()) {
-        // Try RFC 3164 format
-        if (!this._parseRfc3164()) {
-          // Try Phylax extended format (ISO 8601)
-          if (!this._parsePhylaxFormat()) {
-            // Fallback to raw message
-            this._parseFallback();
-          }
-        }
+      // Most specific format first, raw fallback last
+      if (this._parseRfc5424()) {
+        this.format = 'rfc5424';
+      } else if (this._parseRfc3164()) {
+        this.format = 'rfc3164';
+      } else if (this._parsePhylaxFormat()) {
+        this.format = 'phylax';
+      } else {
+        this._parseFallback();
       }
     } catch (error) {
       logger.warn({ err: error }, 'Error parsing syslog message');
@@ -437,6 +437,7 @@ class SyslogMessage {
     this.facilityName = 'USER';
     this.levelName = 'INFO';
     this.parseError = 'Could not parse message, using fallback';
+    this.format = 'fallback';
   }
 
   /**
