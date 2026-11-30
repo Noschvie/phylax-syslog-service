@@ -8,6 +8,12 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- Design document for the planned web GUI: `docs/design/gui-design-v0.1.md` (draft).
+
+### Changed
+- Copyright holder in SPDX headers and the README license notice is `Noschvie`.
+
 2026-12-01.2
 ------------
 
