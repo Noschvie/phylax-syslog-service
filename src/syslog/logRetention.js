@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import cron from 'node-cron';
 import { getLogger } from '../utils/logger.js';
+import { retentionDeletedFiles, retentionRuns } from '../metrics.js';
 
 const logger = getLogger('LogRetention');
 
@@ -26,6 +27,8 @@ class LogRetention {
     this.schedule = schedule;
     this.task = null;
     this.isRunning = false;
+    this.lastRunAt = null;
+    this.lastError = null; // { at, message } of the last failed run, null after a success
   }
 
   get isEnabled() {
@@ -122,10 +125,16 @@ class LogRetention {
     }
     this.isRunning = true;
     try {
-      await this.cleanup();
+      const deleted = await this.cleanup();
+      retentionRuns.inc({ result: 'success' });
+      retentionDeletedFiles.inc({}, deleted.length);
+      this.lastError = null;
     } catch (error) {
+      retentionRuns.inc({ result: 'failure' });
+      this.lastError = { at: Date.now(), message: error.message };
       logger.error({ err: error }, 'Log retention cleanup failed');
     } finally {
+      this.lastRunAt = Date.now();
       this.isRunning = false;
     }
   }

@@ -6,6 +6,15 @@ import SyslogService from './syslogService.js';
 import SyslogLogger from './syslogLogger.js';
 import LogZipper from './logZipper.js';
 import LogRetention from './logRetention.js';
+import {
+  bufferedLines,
+  compressionQueueLength,
+  lastFlushTimestamp,
+  loggersActive,
+  loggersMax,
+  loggersReleased,
+  overflowMessages,
+} from '../metrics.js';
 
 const logger = getLogger('SyslogManager');
 
@@ -28,9 +37,20 @@ class SyslogManager {
     this.overflowMessages = 0; // messages routed to the overflow logger since the last warning
     this.overflowMessagesTotal = 0;
     this.lastOverflowWarningAt = 0;
+    this.lastOverflowAt = null; // time of the last message routed to the overflow logger
+    this.lastFlushAt = null; // time of the last completed periodic flush
     this.logZipper = new LogZipper(config);
     this.logRetention = new LogRetention(config);
     this.isStopped = false;
+
+    // Current state for GET /metrics
+    loggersActive.setCollector(() => this.loggers.size);
+    loggersMax.setCollector(() => this.config.syslogMaxLoggers);
+    bufferedLines.setCollector(() =>
+      this._allLoggers().reduce((sum, [, syslogLogger]) => sum + syslogLogger.buffer.length, 0),
+    );
+    compressionQueueLength.setCollector(() => this.logZipper.getStatus().queue.queueSize);
+    lastFlushTimestamp.setCollector(() => (this.lastFlushAt ? this.lastFlushAt / 1000 : 0));
   }
 
   /**
@@ -164,7 +184,9 @@ class SyslogManager {
 
     this.overflowMessages += 1;
     this.overflowMessagesTotal += 1;
+    overflowMessages.inc();
     const now = Date.now();
+    this.lastOverflowAt = now;
     if (now - this.lastOverflowWarningAt >= OVERFLOW_WARNING_INTERVAL_MS) {
       logger.warn(
         {
@@ -206,6 +228,7 @@ class SyslogManager {
     }
 
     if (released.length > 0) {
+      loggersReleased.inc({}, released.length);
       logger.info(
         { count: released.length, active: this.loggers.size },
         `Released ${released.length} idle loggers`,
@@ -246,6 +269,7 @@ class SyslogManager {
   async periodicFlush() {
     try {
       await this._flushAllLoggers();
+      this.lastFlushAt = Date.now();
       this._releaseIdleLoggers();
     } catch (error) {
       logger.error({ err: error }, 'Error during periodic flush');

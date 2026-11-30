@@ -4,6 +4,7 @@
 import dgram from 'dgram';
 import { getLogger } from '../utils/logger.js';
 import SyslogMessage from './syslogMessage.js';
+import { bytesReceived, messageErrors, messagesReceived, socketErrors } from '../metrics.js';
 
 const logger = getLogger('SyslogService');
 
@@ -36,6 +37,7 @@ class SyslogService {
 
         this.socket.on('error', (error) => {
           logger.error({ err: error }, 'Socket error');
+          socketErrors.inc();
           if (!this.isRunning) {
             // Error occurred before socket was bound - reject the start() promise
             reject(error);
@@ -137,11 +139,13 @@ class SyslogService {
    */
   _handleMessage(buffer, rinfo) {
     try {
+      bytesReceived.inc({}, buffer.length);
       const rawMessage = buffer.toString('utf-8');
       const receptionTime = new Date();
 
       // Parse message with sender's address for fallback hostname
       const message = new SyslogMessage(rawMessage, receptionTime, rinfo.address);
+      messagesReceived.inc({ format: message.format });
 
       if (this.onMessage) {
         this.onMessage(message);
@@ -159,6 +163,7 @@ class SyslogService {
       );
     } catch (error) {
       logger.error({ err: error }, 'Error handling message');
+      messageErrors.inc();
     }
   }
 
