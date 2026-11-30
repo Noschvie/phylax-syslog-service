@@ -9,6 +9,22 @@ Unreleased
 ----------
 
 ### Added
+- Logger limit `SYSLOG_MAX_LOGGERS` (default 1000): when reached, messages of new hosts are written to `_overflow.log` instead of a new file per host. Protects memory and file count against spoofed hostnames.
+- Idle release `SYSLOG_LOGGER_IDLE_TIMEOUT` (default 1 hour, `0` = never): loggers of hosts that sent nothing for that long are removed from memory; their file stays.
+
+### Changed
+- Control characters in log lines are escaped as `#` + octal code (`#012` for a line break), so every message is exactly one line. Tabs are kept.
+- Log line fields are separated by single spaces; lines of messages without tag no longer contain a double space.
+- The shutdown runs only once, further signals are logged.
+
+### Fixed
+- Trailing line breaks and NUL bytes appended by many senders produced empty lines in the log files.
+- Multi-line RFC 3164 and Phylax-format messages were cut off after the first line.
+- The service exited with code 0 after an uncaught exception or unhandled rejection; it now exits with code 1.
+- After a restart past midnight, the previous day's `<host>.log` was not rotated and new messages were appended to it.
+- Hostnames that map to the same file name (e.g. `a/b` and `a_b`) got two loggers writing to the same file.
+
+### Added
 - Log retention: rotated files and `.zip` archives whose file-name date is older than `SYSLOG_LOG_RETENTION_DAYS` are deleted at startup and daily at 00:30 local time. `SYSLOG_LOG_RETENTION_DAYS=0` keeps everything. **Note:** the variable existed before without effect; with the default of 30, existing archives older than 30 days are deleted on the first start after the update.
 
 ### Fixed

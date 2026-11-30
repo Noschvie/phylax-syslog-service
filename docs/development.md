@@ -57,8 +57,8 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm start` | Start the service |
 | `npm run dev` | Start with nodemon (auto-restart) |
 | `npm test` | All tests with coverage |
-| `npm run test:unit` | Unit tests (config, `.env` loading, retention, logger, parser, work queue) with coverage |
-| `npm run test:integration` | Integration test: starts the UDP service on port 5514 and sends real messages |
+| `npm run test:unit` | Unit tests (config, `.env` loading, retention, logger, manager, parser, work queue) with coverage |
+| `npm run test:integration` | Integration tests: UDP service on port 5514 with real messages; the complete service in a child process (shutdown, exit codes) |
 | `npm run test:watch` | Jest watch mode |
 | `npm run test:coverage` | Coverage as text report |
 | `npm run lint` / `lint:fix` | ESLint for `src/` |

@@ -4,9 +4,6 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ## Known Issues
 
-- [ ] **Trailing newlines and multi-line messages** produce empty or broken lines in the log files.
-- [ ] **Exit code on fatal errors:** after an uncaught exception the process exits with code 0; it should be 1. Shutdown can run twice if two signals arrive.
-- [ ] **Unbounded number of loggers:** every new hostname creates a logger and a file that are never released. Anyone who can reach UDP 514 can create arbitrarily many with spoofed hostnames. Needs a limit and idle eviction.
 - [ ] **`npm run format` conflicts with ESLint:** Prettier writes `async () =>`, the ESLint rule `space-before-function-paren: never` requires `async() =>`. One of the two needs to give way.
 - [ ] **ESLint does not cover `test/`** (Jest globals are not configured).
 
@@ -34,6 +31,5 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ### Tests
 
-- [ ] Tests for `index.js` (startup, shutdown, health endpoint), `HeartbeatSender` and `LogZipper`
-- [ ] Parser tests for trailing newlines and multi-line messages
+- [ ] Tests for the health endpoint, `HeartbeatSender` and `LogZipper`
 - [ ] Load test (messages per second on a Raspberry Pi)
