@@ -12,11 +12,13 @@ flowchart LR
         Parser --> Manager["SyslogManager<br/>routes by hostname"]
         Manager --> Logger["SyslogLogger<br/>one per host"]
         Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
+        Retention["LogRetention<br/>daily 00:30"]
         Health["Health server<br/>127.0.0.1:8080"]
         Heartbeat["HeartbeatSender<br/>(optional)"]
     end
     Logger -- "append" --> Files[("hostname.log")]
     Zipper -- "compress" --> Archives[("hostname.date.log.zip")]
+    Retention -- "delete expired" --> Archives
     Heartbeat -- "UDP" --> Monitor["Monitoring"]
 ```
 
@@ -35,6 +37,7 @@ Messages are handed from component to component by direct method calls; there is
 | `SyslogManager` | `src/syslog/syslogManager.js` | Keeps one `SyslogLogger` per hostname, flushes all loggers, coordinates start/stop |
 | `SyslogLogger` | `src/syslog/syslogLogger.js` | Buffers lines for one host, appends them to the file, rotates by date and size |
 | `LogZipper` | `src/syslog/logZipper.js` | Compresses rotated files to ZIP (level 9) and deletes the original |
+| `LogRetention` | `src/syslog/logRetention.js` | Deletes rotated files and archives older than the retention period (node-cron) |
 | `WorkQueue` | `src/utils/workQueue.js` | Sequential FIFO queue for asynchronous tasks (used by `LogZipper`) |
 | `HeartbeatSender` | `src/heartbeat/heartbeatSender.js` | Optionally sends `HEARTBEAT\|<count>\|<ISO time>\|phylax-syslog-service` via UDP at a fixed interval |
 
@@ -51,6 +54,7 @@ Each datagram is decoded as UTF-8 and the parsers are tried in this order. The f
 
 The parser extracts priority (facility and level), timestamp, hostname, tag and message text.
 
+- **RFC 5424**: the timestamp is parsed with its offset (`Z`, `+01:00`, `-03:30`, fractions of any length). `-` (NILVALUE) as timestamp or hostname is replaced by the reception time or the sender address. The APP-NAME becomes the tag. STRUCTURED-DATA (`[id param="value" ...]`, also with spaces and escaped characters in values) is separated from the message and kept in the `structuredData` property; it is not written to the log file. The message text is kept unchanged, a leading BOM is removed.
 - **RFC 3164** has no year in the timestamp. The year of the reception time is used; if that results in a time in the future, the previous year is taken.
 - **Fallback:** the complete raw message (including `<PRI>`) is stored as message text, the sender's IP address becomes the hostname, and the reception time becomes the timestamp. A message that ends up in a file named after an IP address therefore usually means that its format was not recognized.
 
@@ -97,7 +101,11 @@ Empty files are not rotated. After a restart the size of an existing `<host>.log
 
 Rotated files are passed to `LogZipper`, which processes them one at a time through the `WorkQueue`. Each archive contains the single file under its base name.
 
-Compressed archives are currently **not** deleted automatically (`SYSLOG_LOG_RETENTION_DAYS` is not implemented yet, see [roadmap](roadmap.md)).
+### Retention
+
+`LogRetention` deletes rotated files (`<host>.<date>[.<n>].log`) and archives (`….log.zip`) whose **file-name date** is more than `SYSLOG_LOG_RETENTION_DAYS` days before today. With the default of 30 days, a file dated exactly 30 days ago is kept and one dated 31 days ago is deleted. The active `<host>.log`, other files and directories are never touched.
+
+It runs once at startup and then daily at 00:30 local time (after the midnight rotation). Runs never overlap; failures are logged and retried with the next run. `SYSLOG_LOG_RETENTION_DAYS=0` disables it.
 
 ## Health Endpoint
 
@@ -117,16 +125,17 @@ The Docker image uses this endpoint for its `HEALTHCHECK` (see [deployment.md](d
 
 1. Load and validate configuration, create the log directory if needed (aborts with an error if it is not writable).
 2. Start `LogZipper` and its `WorkQueue`.
-3. Bind the UDP socket and configure buffer sizes.
-4. Start the heartbeat sender (if enabled).
-5. Start the periodic flush timer and the health server.
+3. Start `LogRetention` (first cleanup runs in the background).
+4. Bind the UDP socket and configure buffer sizes.
+5. Start the heartbeat sender (if enabled).
+6. Start the periodic flush timer and the health server.
 
 **Shutdown** (`SIGTERM`, `SIGINT`, uncaught exception or unhandled rejection)
 
 1. Stop the flush timer and the heartbeat sender.
 2. Close the UDP socket (no new messages).
 3. Flush all loggers and wait for pending writes.
-4. Stop the `WorkQueue`; a running compression is awaited for up to 60 seconds.
+4. Stop the retention schedule and the `WorkQueue`; a running compression is awaited for up to 60 seconds.
 5. Exit.
 
 Docker's `stop_grace_period` in the Compose files is 30 seconds. A very large compression that is still running at that point is cut off by `SIGKILL`; the uncompressed rotated file remains on disk.

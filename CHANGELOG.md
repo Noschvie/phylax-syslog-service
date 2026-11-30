@@ -8,6 +8,14 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- Log retention: rotated files and `.zip` archives whose file-name date is older than `SYSLOG_LOG_RETENTION_DAYS` are deleted at startup and daily at 00:30 local time. `SYSLOG_LOG_RETENTION_DAYS=0` keeps everything. **Note:** the variable existed before without effect; with the default of 30, existing archives older than 30 days are deleted on the first start after the update.
+
+### Fixed
+- RFC 5424 timestamps in UTC (`Z`) were not recognized; such messages ended up as raw text in a file named after the sender's IP address.
+- RFC 5424 offsets with minutes below zero (e.g. `-03:30`) were converted wrongly.
+- RFC 5424 structured data containing spaces leaked into the message text, and multiple spaces in messages were collapsed. Structured data is now parsed properly and kept separately; the message text is preserved unchanged.
+
 ### Fixed
 - `LOG_LEVEL` and `NODE_ENV` from `.env` were ignored for local runs, because the service logger was created before `.env` was loaded. `.env` is now loaded by `src/utils/env.js`, which every module reading the environment imports first. The dotenv start-up banner (`injected env ...`) is suppressed.
 - Without `SYSLOG_LOG_DIR` the default log directory was a `logs/` directory next to the project instead of inside it.

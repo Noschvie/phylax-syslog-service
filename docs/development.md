@@ -57,7 +57,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm start` | Start the service |
 | `npm run dev` | Start with nodemon (auto-restart) |
 | `npm test` | All tests with coverage |
-| `npm run test:unit` | Unit tests (config, `.env` loading, logger, parser, work queue) with coverage |
+| `npm run test:unit` | Unit tests (config, `.env` loading, retention, logger, parser, work queue) with coverage |
 | `npm run test:integration` | Integration test: starts the UDP service on port 5514 and sends real messages |
 | `npm run test:watch` | Jest watch mode |
 | `npm run test:coverage` | Coverage as text report |
@@ -83,7 +83,8 @@ phylax-syslog-service/
 │   │   ├── syslogMessage.js     # Parser and line formatting
 │   │   ├── syslogManager.js     # Routing to per-host loggers
 │   │   ├── syslogLogger.js      # Buffering, writing, rotation
-│   │   └── logZipper.js         # ZIP compression
+│   │   ├── logZipper.js         # ZIP compression
+│   │   └── logRetention.js      # Deletes expired files
 │   └── utils/
 │       ├── env.js               # Loads .env before anything else
 │       ├── logger.js            # pino setup

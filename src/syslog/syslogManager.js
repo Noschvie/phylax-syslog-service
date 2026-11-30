@@ -5,6 +5,7 @@ import { getLogger } from '../utils/logger.js';
 import SyslogService from './syslogService.js';
 import SyslogLogger from './syslogLogger.js';
 import LogZipper from './logZipper.js';
+import LogRetention from './logRetention.js';
 
 const logger = getLogger('SyslogManager');
 
@@ -18,6 +19,7 @@ class SyslogManager {
     this.syslogService = new SyslogService(config, (message) => this._onSyslogMessage(message));
     this.loggers = new Map(); // hostname -> SyslogLogger
     this.logZipper = new LogZipper(config);
+    this.logRetention = new LogRetention(config);
     this.isStopped = false;
   }
 
@@ -34,6 +36,9 @@ class SyslogManager {
       // Start work queue (used by zipper)
       this.logZipper.start();
       logger.info('Log zipper started');
+
+      // Delete expired rotated files now and daily
+      this.logRetention.start();
 
       // Start syslog service
       await this.syslogService.start();
@@ -69,7 +74,8 @@ class SyslogManager {
       await this._flushAllLoggers();
       logger.info('All loggers flushed');
 
-      // Stop compression queue
+      // Stop scheduled cleanup and compression queue
+      this.logRetention.stop();
       await this.logZipper.stop();
       logger.info('Log zipper stopped');
 
