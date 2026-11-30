@@ -8,8 +8,20 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-11-30
+----------
+
+### Changed
+
+- Updated project dependencies.
+
 2026-10-07
 ----------
+
+### Changed
+
+- Updated project dependencies to their latest compatible versions.
+- No functional changes.
 
 2026-08-12
 ----------
