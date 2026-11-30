@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Norbert
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import dotenv from 'dotenv';
+import './utils/env.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from './utils/logger.js';
 
-dotenv.config();
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const projectRoot = path.join(__dirname, '../../');
+// src/config.js -> project root is one level up
+const projectRoot = path.join(__dirname, '..');
 
 // Validation helpers
 const validatePort = (value, name) => {

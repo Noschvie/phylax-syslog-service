@@ -46,7 +46,7 @@ Both files:
 ### First start
 
 ```bash
-cp .env.example .env              # then set SYSLOG_LOG_DIR=/var/log/syslog and TZ
+cp .env.example .env              # then set TZ
 mkdir -p volumes/logs
 sudo chown 1000:1000 volumes/logs # or the USER_ID/GROUP_ID you use
 

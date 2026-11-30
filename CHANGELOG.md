@@ -8,6 +8,16 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- `LOG_LEVEL` and `NODE_ENV` from `.env` were ignored for local runs, because the service logger was created before `.env` was loaded. `.env` is now loaded by `src/utils/env.js`, which every module reading the environment imports first. The dotenv start-up banner (`injected env ...`) is suppressed.
+- Without `SYSLOG_LOG_DIR` the default log directory was a `logs/` directory next to the project instead of inside it.
+
+### Changed
+- `.env.example` now defaults to `SYSLOG_LOG_DIR=/var/log/syslog`, matching the volume mount of the Compose files. Previously `./logs` made Docker setups write the files inside the container instead of the volume. For local runs set `SYSLOG_LOG_DIR=./logs`.
+
+### Added
+- Tests for `.env` loading and the default log directory.
+
 ### Changed
 - License changed from MIT to the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). All JavaScript files carry an SPDX header.
 - Documentation restructured: `README.md` is a short overview, details moved to `docs/` (`architecture.md`, `configuration.md`, `deployment.md`, `development.md`, `roadmap.md`) and were checked against the current code.

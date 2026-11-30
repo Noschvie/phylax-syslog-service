@@ -4,9 +4,6 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ## Known Issues
 
-- [ ] **`.env` does not set `LOG_LEVEL` / `NODE_ENV` for local runs.** `src/utils/logger.js` creates the pino instance before `src/config.js` calls `dotenv.config()`. Fix: load dotenv in `logger.js` (or in a module imported first by `index.js`). Docker is not affected.
-- [ ] **Default log directory points outside the project.** Without `SYSLOG_LOG_DIR`, `config.js` uses `path.join(__dirname, '../../logs')`, i.e. a `logs/` directory next to the project. Should be `'../logs'`.
-- [ ] **`.env.example` uses `SYSLOG_LOG_DIR=./logs`**, which is wrong for Docker (see [configuration.md](configuration.md#typical-env-files)).
 - [ ] **Parser: RFC 5424 timestamps with `Z`** (UTC) are not recognized and fall back to the raw format.
 - [ ] **Parser: RFC 5424 offsets with minutes** below zero (e.g. `-03:30`) are converted with a wrong sign for the minutes. `new Date(isoString)` handles offsets correctly and can replace the manual calculation.
 - [ ] **Parser: RFC 5424 structured data with spaces** (`[id@1 a="1" b="2"]`) is split at the spaces, parts end up in the message text. Multiple spaces in the message are collapsed.
