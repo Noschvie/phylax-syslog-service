@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.2
+------------
+
 ### Added
 - `GET /metrics` in Prometheus text format: messages by format, bytes, write and compression durations, errors, buffered lines, active loggers, overflow, rotations, retention, build info, memory and event loop delay. No new dependency.
 - `GET /health` returns a JSON report with the checks `udp`, `storage`, `flush`, `compression`, `retention` and `loggers` and an overall status `ok`, `degraded` or `fail`. Only `fail` answers `503`.
