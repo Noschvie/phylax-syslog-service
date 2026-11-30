@@ -117,7 +117,7 @@ class WorkQueue {
       await task.fn();
       logger.debug(`${this.name}: Completed task: ${task.name}`);
     } catch (error) {
-      logger.error(`${this.name}: Task failed: ${task.name}`, { error: error.message });
+      logger.error({ err: error }, `${this.name}: Task failed: ${task.name}`);
     }
 
     // Continue with next task

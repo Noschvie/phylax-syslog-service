@@ -53,7 +53,7 @@ async function gracefulShutdown(signal) {
  * Handle uncaught exceptions
  */
 process.on('uncaughtException', (error) => {
-  logger.fatal('Uncaught exception', { error: error.message, stack: error.stack });
+  logger.fatal({ err: error }, 'Uncaught exception');
   gracefulShutdown('uncaughtException');
 });
 
@@ -61,7 +61,7 @@ process.on('uncaughtException', (error) => {
  * Handle unhandled promise rejections
  */
 process.on('unhandledRejection', (reason, promise) => {
-  logger.fatal('Unhandled rejection', { promise: promise.toString(), reason });
+  logger.fatal({ promise: promise.toString(), reason }, 'Unhandled rejection');
   gracefulShutdown('unhandledRejection');
 });
 
@@ -101,7 +101,7 @@ async function main() {
     logger.info(`Flush interval: ${config.syslogFlushInterval}ms`);
     logger.info('='.repeat(60));
   } catch (error) {
-    logger.fatal('Failed to start application', { error: error.message, stack: error.stack });
+    logger.fatal({ err: error }, 'Failed to start application');
     process.exit(1);
   }
 }

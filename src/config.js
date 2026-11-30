@@ -126,7 +126,7 @@ const config = {
 };
 
 // Log all settings on startup
-logger.info('Configuration loaded:', {
+logger.info({
   nodeEnv: config.nodeEnv,
   logLevel: config.logLevel,
   syslogPort: config.syslogPort,
@@ -134,6 +134,6 @@ logger.info('Configuration loaded:', {
   syslogFileSizeLimit: config.syslogFileSizeLimit,
   syslogFlushInterval: config.syslogFlushInterval,
   heartbeatEnabled: config.heartbeatEnabled,
-});
+}, 'Configuration loaded');
 
 export default config;

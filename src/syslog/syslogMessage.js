@@ -122,7 +122,7 @@ class SyslogMessage {
         }
       }
     } catch (error) {
-      logger.warn('Error parsing syslog message', { error: error.message });
+      logger.warn({ err: error }, 'Error parsing syslog message');
       this._parseFallback();
     }
   }

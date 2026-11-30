@@ -32,7 +32,7 @@ class SyslogService {
         });
 
         this.socket.on('error', (error) => {
-          logger.error('Socket error', { error: error.message });
+          logger.error({ err: error }, 'Socket error');
           if (!this.isRunning) {
             // Error occurred before socket was bound - reject the start() promise
             reject(error);
@@ -54,7 +54,7 @@ class SyslogService {
 
         this.socket.bind(this.config.syslogPort, '0.0.0.0');
       } catch (error) {
-        logger.error('Failed to start service', { error: error.message });
+        logger.error({ err: error }, 'Failed to start service');
         reject(error);
       }
     });
@@ -72,22 +72,22 @@ class SyslogService {
 
     try {
       this.socket.setRecvBufferSize(this.config.syslogUdpBufferSize);
-      logger.debug('SO_RCVBUF set successfully', {
+      logger.debug({
         requested: this.config.syslogUdpBufferSize,
         actual: this.socket.getRecvBufferSize(),
-      });
+      }, 'SO_RCVBUF set successfully');
     } catch (error) {
-      logger.debug('SO_RCVBUF not supported', { error: error.message });
+      logger.debug({ err: error }, 'SO_RCVBUF not supported');
     }
 
     try {
       this.socket.setSendBufferSize(this.config.syslogUdpBufferSize);
-      logger.debug('SO_SNDBUF set successfully', {
+      logger.debug({
         requested: this.config.syslogUdpBufferSize,
         actual: this.socket.getSendBufferSize(),
-      });
+      }, 'SO_SNDBUF set successfully');
     } catch (error) {
-      logger.debug('SO_SNDBUF not supported', { error: error.message });
+      logger.debug({ err: error }, 'SO_SNDBUF not supported');
     }
   }
 
@@ -138,15 +138,15 @@ class SyslogService {
         this.onMessage(message);
       }
 
-      logger.debug('Message received', {
+      logger.debug({
         from: rinfo.address,
         hostname: message.hostname,
         tag: message.tag,
         facility: message.facilityName,
         level: message.levelName,
-      });
+      }, 'Message received');
     } catch (error) {
-      logger.error('Error handling message', { error: error.message });
+      logger.error({ err: error }, 'Error handling message');
     }
   }
 
