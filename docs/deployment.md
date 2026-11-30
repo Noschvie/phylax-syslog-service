@@ -21,8 +21,9 @@ Image details:
 - Runs as the unprivileged user `node` (UID/GID 1000); application files are read-only for it, only `/var/log/syslog` is writable
 - `dumb-init` as PID 1, so `SIGTERM` reaches Node.js and the service shuts down cleanly
 - `tzdata` for the `TZ` variable
-- Exposes `514/udp`, log directory `/var/log/syslog`
+- Exposes `514/udp` and `8080/tcp` (health and metrics, see [monitoring.md](monitoring.md)), log directory `/var/log/syslog`
 - Built-in `HEALTHCHECK` (see [below](#health-check))
+- `APP_VERSION` is set to the image tag (e.g. `2026.12.01.1`) and shown in `/health` and `/metrics`
 
 ## Docker Compose
 
@@ -79,10 +80,10 @@ The image defines:
 
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -T 3 -O /dev/null http://127.0.0.1:8080/health || exit 1
+  CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${HEALTH_PORT:-8080}/health" || exit 1
 ```
 
-`wget` is part of BusyBox in the Alpine base image and fails on connection errors and on HTTP status 400 or higher. The endpoint returns `200` as long as the UDP socket is bound (details in [architecture.md](architecture.md#health-endpoint)). Port 8080 is only reachable inside the container and does not need to be published.
+`wget` is part of BusyBox in the Alpine base image and fails on connection errors and on HTTP status 400 or higher. The endpoint answers `503` only when a check fails: the UDP socket is not listening, the log directory is not writable, a log file cannot be written, or no flush completed for a while. Problems that do not stop the service (failed compression, logger limit reached) are reported as `degraded` with `200`. Details: [monitoring.md](monitoring.md#health). By default the endpoint listens on `127.0.0.1` inside the container and does not need to be published.
 
 **Do not override the health check in a Compose file with a TCP check on port 514.** Syslog uses UDP, a TCP connection is always refused and the container stays `unhealthy`. If you need to set it in Compose, use the same command as the image:
 
@@ -115,7 +116,7 @@ Point the syslog target of your devices to the Docker host, UDP port 514.
 
 | Symptom | Cause / check |
 | --- | --- |
-| Container `unhealthy` | Health check overridden with a TCP check (see above), or the service did not start: `docker compose logs` |
+| Container `unhealthy` | `docker exec phylax-syslog wget -qO- http://127.0.0.1:8080/health` shows which check fails. Also: health check overridden with a TCP check (see above), or the service did not start (`docker compose logs`) |
 | No files in `volumes/logs` | `SYSLOG_LOG_DIR` is not `/var/log/syslog`, so the files are written inside the container. Check with `docker exec phylax-syslog ls /var/log/syslog /app/logs` |
 | Files named after an IP address (`172.22.0.1.log`) | Message format not recognized, the fallback uses the sender address as hostname. Check the raw line in the file. |
 | No messages at all | Is the port published as UDP (`514:514/udp`)? Does the host firewall allow UDP 514? Test with `echo "<14>Nov 30 21:00:00 test app: hi" \| nc -u -w1 <host> 514` |

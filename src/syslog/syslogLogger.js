@@ -4,6 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getLogger } from '../utils/logger.js';
+import { linesDropped, linesWritten, rotations, writeDuration, writeErrors } from '../metrics.js';
 
 const logger = getLogger('SyslogLogger');
 
@@ -33,6 +34,7 @@ class SyslogLogger {
     this.isStopped = false;
     this.ioChain = Promise.resolve();
     this.lastActivityAt = Date.now();
+    this.lastWriteError = null; // { at, message } of the last failed write, null after a success
 
     // Initialize file and pick up the size of an existing file (e.g. after a restart)
     this._ensureFileExists();
@@ -117,7 +119,7 @@ class SyslogLogger {
     const fileDate = this.lastRotationDate;
     this.lastRotationDate = currentDate;
     logger.info(`${this.name}: Date changed, rotating file`);
-    this._scheduleRotation(fileDate);
+    this._scheduleRotation(fileDate, 'daily');
   }
 
   /**
@@ -126,7 +128,7 @@ class SyslogLogger {
   _checkSizeRotation() {
     if (this.currentFileSize + this.bufferBytes > this.config.syslogFileSizeLimit) {
       logger.info(`${this.name}: File size limit reached, rotating file`);
-      this._scheduleRotation(this.lastRotationDate);
+      this._scheduleRotation(this.lastRotationDate, 'size');
     }
   }
 
@@ -135,12 +137,12 @@ class SyslogLogger {
    * Size accounting is reset synchronously so subsequent messages are
    * measured against the new (empty) file.
    */
-  _scheduleRotation(fileDate) {
+  _scheduleRotation(fileDate, reason) {
     const lines = this._takeBuffer();
     this.currentFileSize = 0;
     this._enqueueIo(async () => {
       await this._writeLines(lines);
-      await this._rotateFile(fileDate);
+      await this._rotateFile(fileDate, reason);
     });
   }
 
@@ -174,12 +176,18 @@ class SyslogLogger {
     }
 
     try {
-      await fs.promises.appendFile(this.logFilePath, `${lines.join('\n')}\n`, 'utf-8');
+      await writeDuration.time(() =>
+        fs.promises.appendFile(this.logFilePath, `${lines.join('\n')}\n`, 'utf-8'),
+      );
+      linesWritten.inc({}, lines.length);
+      this.lastWriteError = null;
       const stats = await fs.promises.stat(this.logFilePath);
       this.currentFileSize = stats.size;
       logger.debug(`${this.name}: Flushed ${lines.length} messages`);
     } catch (error) {
       // Keep the lines (in front of newer ones) so the next flush retries them
+      writeErrors.inc();
+      this.lastWriteError = { at: Date.now(), message: error.message };
       this._restoreLines(lines);
       logger.error({ err: error }, `${this.name}: Failed to flush messages`);
     }
@@ -193,6 +201,7 @@ class SyslogLogger {
     if (restored.length > MAX_BUFFERED_LINES) {
       const dropped = restored.length - MAX_BUFFERED_LINES;
       restored = restored.slice(dropped);
+      linesDropped.inc({}, dropped);
       logger.error(`${this.name}: Write buffer full, dropped ${dropped} oldest messages`);
     }
     this.buffer = restored;
@@ -205,8 +214,9 @@ class SyslogLogger {
   /**
    * Rotate the current log file
    * @param {string} fileDate - Date (YYYY-MM-DD) of the messages in the file being rotated
+   * @param {string} reason - daily or size (for metrics)
    */
-  async _rotateFile(fileDate) {
+  async _rotateFile(fileDate, reason) {
     try {
       let stats;
       try {
@@ -224,6 +234,7 @@ class SyslogLogger {
       const rotatedPath = await this._getRotatedFilePath(fileDate);
       await fs.promises.rename(this.logFilePath, rotatedPath);
       logger.info(`${this.name}: File rotated to ${rotatedPath}`);
+      rotations.inc({ reason });
 
       // Callback to trigger compression
       if (this.onRotation) {

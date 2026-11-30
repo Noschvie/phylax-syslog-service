@@ -1,30 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Norbert
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import http from 'node:http';
-
 import logger from './utils/logger.js';
 import config from './config.js';
 import SyslogManager from './syslog/syslogManager.js';
 import HeartbeatSender from './heartbeat/heartbeatSender.js';
+import { createHttpServer } from './httpServer.js';
+import { evaluateHealth } from './health.js';
+import { registry } from './metrics.js';
+import { appVersion } from './utils/version.js';
 
 let manager = null;
 let heartbeatSender = null;
 let flushInterval = null;
 
-const healthServer = http.createServer((req, res) => {
-  if (req.url !== '/health') {
-    res.writeHead(404);
-    return res.end();
-  }
-  const status = manager.getStatus();
-  if (status.syslogService.isRunning) {
-    res.writeHead(200);
-    res.end('OK');
-  } else {
-    res.writeHead(503);
-    res.end('NOT READY');
-  }
+const httpServer = createHttpServer({
+  getHealth: () => evaluateHealth({ manager, config }),
+  renderMetrics: () => registry.render(),
 });
 
 let shutdownPromise = null;
@@ -60,8 +52,8 @@ function gracefulShutdown(reason, exitCode = 0) {
         await heartbeatSender.stop();
       }
 
-      if (healthServer.listening) {
-        healthServer.close();
+      if (httpServer.listening) {
+        httpServer.close();
       }
 
       // Stops receiving, flushes all loggers, waits for compression
@@ -108,7 +100,7 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 async function main() {
   try {
     logger.info('='.repeat(60));
-    logger.info('Phylax Syslog Service - Starting');
+    logger.info(`Phylax Syslog Service ${appVersion} - Starting`);
     logger.info('='.repeat(60));
 
     // Create and start manager
@@ -124,12 +116,11 @@ async function main() {
       await manager.periodicFlush();
     }, config.syslogFlushInterval);
 
-    // A failing health endpoint (e.g. port already in use) must not take down
-    // the syslog receiver - Docker will report the container as unhealthy instead.
-    healthServer.on('error', (error) => {
-      logger.error({ err: error }, 'Health server error');
+    httpServer.listen(config.healthPort, config.healthHost, () => {
+      logger.info(
+        `Health and metrics on http://${config.healthHost}:${config.healthPort} (/health, /metrics)`,
+      );
     });
-    healthServer.listen(8080, '127.0.0.1');
 
     logger.info('Application fully started and ready to receive syslog messages');
     logger.info(`Listening on port ${config.syslogPort} (UDP)`);

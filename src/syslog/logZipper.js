@@ -6,6 +6,7 @@ import path from 'path';
 import { ZipArchive } from 'archiver';
 import { getLogger } from '../utils/logger.js';
 import WorkQueue from '../utils/workQueue.js';
+import { compressionDuration, compressions } from '../metrics.js';
 
 const logger = getLogger('LogZipper');
 
@@ -18,6 +19,8 @@ class LogZipper {
     this.config = config;
     this.workQueue = new WorkQueue('LogZipperQueue');
     this.isStopped = false;
+    this.lastSuccessAt = null;
+    this.lastFailure = null; // { at, file, message }
   }
 
   /**
@@ -53,7 +56,19 @@ class LogZipper {
     }
 
     const task = async () => {
-      await this._compressFile(filePath);
+      try {
+        await compressionDuration.time(() => this._compressFile(filePath));
+        compressions.inc({ result: 'success' });
+        this.lastSuccessAt = Date.now();
+      } catch (error) {
+        compressions.inc({ result: 'failure' });
+        this.lastFailure = {
+          at: Date.now(),
+          file: path.basename(filePath),
+          message: error.message,
+        };
+        throw error;
+      }
     };
 
     this.workQueue.enqueue(task, `compress:${path.basename(filePath)}`);

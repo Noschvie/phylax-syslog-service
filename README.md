@@ -17,7 +17,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
 - **Retention**: rotated files and archives are deleted after a configurable number of days
 - **Buffered writes** with a configurable flush interval
-- **Health endpoint** for the Docker health check, optional **UDP heartbeat** to a monitoring system
+- **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
 - **Structured JSON logging** of the service itself (pino)
 - **Graceful shutdown** that flushes all buffers before exit
 
@@ -54,6 +54,7 @@ For local development without Docker see [docs/development.md](docs/development.
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, parsing, file rotation, shutdown |
 | [docs/configuration.md](docs/configuration.md) | All environment variables, `.env` setup, time zones |
 | [docs/deployment.md](docs/deployment.md) | Docker images and tags, Compose, health check, permissions, troubleshooting |
+| [docs/monitoring.md](docs/monitoring.md) | `/health` checks, `/metrics`, Prometheus scrape config and alerts, Uptime Kuma |
 | [docs/development.md](docs/development.md) | Local setup, scripts, tests, CI/CD, release process |
 | [docs/roadmap.md](docs/roadmap.md) | Open issues and planned features |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |

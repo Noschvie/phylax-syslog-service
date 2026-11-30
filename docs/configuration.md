@@ -43,6 +43,15 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | --- | --- | --- |
 | `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
 
+### Health and metrics
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `HEALTH_HOST` | `127.0.0.1` | Bind address of the HTTP endpoint (`/health`, `/metrics`). `0.0.0.0` makes it reachable from outside the container; then also publish the port. |
+| `HEALTH_PORT` | `8080` | TCP port of the HTTP endpoint. The Docker health check uses it as well. |
+
+Details: [monitoring.md](monitoring.md)
+
 ### Logger limits
 
 | Variable | Default | Description |
