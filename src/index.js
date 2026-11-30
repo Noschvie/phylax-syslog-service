@@ -27,29 +27,57 @@ const healthServer = http.createServer((req, res) => {
   }
 });
 
+let shutdownPromise = null;
+
 /**
- * Handle a graceful shutdown
+ * Shut down gracefully and exit.
+ *
+ * Runs only once: further signals or errors during the shutdown are logged,
+ * an error still turns the final exit code into 1.
+ *
+ * @param {string} reason - Signal or error type that triggered the shutdown
+ * @param {number} exitCode - 0 for a regular stop, 1 after a fatal error
  */
-async function gracefulShutdown(signal) {
-  logger.info(`Received ${signal}, starting graceful shutdown`);
-
-  // Clear flush interval
-  if (flushInterval) {
-    clearInterval(flushInterval);
+function gracefulShutdown(reason, exitCode = 0) {
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
   }
 
-  // Stop heartbeat sender
-  if (heartbeatSender) {
-    await heartbeatSender.stop();
+  if (shutdownPromise) {
+    logger.warn({ reason }, 'Shutdown already in progress');
+    return shutdownPromise;
   }
 
-  // Stop manager
-  if (manager) {
-    await manager.stop();
-  }
+  shutdownPromise = (async() => {
+    logger.info({ reason, exitCode }, `Received ${reason}, starting graceful shutdown`);
 
-  logger.info('Application shutdown complete');
-  process.exit(0);
+    try {
+      if (flushInterval) {
+        clearInterval(flushInterval);
+      }
+
+      if (heartbeatSender) {
+        await heartbeatSender.stop();
+      }
+
+      if (healthServer.listening) {
+        healthServer.close();
+      }
+
+      // Stops receiving, flushes all loggers, waits for compression
+      if (manager) {
+        await manager.stop();
+      }
+    } catch (error) {
+      logger.error({ err: error }, 'Error during shutdown');
+      process.exitCode = 1;
+    }
+
+    logger.info({ exitCode: process.exitCode ?? 0 }, 'Application shutdown complete');
+    process.exit();
+  })();
+
+  return shutdownPromise;
 }
 
 /**
@@ -57,15 +85,15 @@ async function gracefulShutdown(signal) {
  */
 process.on('uncaughtException', (error) => {
   logger.fatal({ err: error }, 'Uncaught exception');
-  gracefulShutdown('uncaughtException');
+  gracefulShutdown('uncaughtException', 1);
 });
 
 /**
  * Handle unhandled promise rejections
  */
-process.on('unhandledRejection', (reason, promise) => {
-  logger.fatal({ promise: promise.toString(), reason }, 'Unhandled rejection');
-  gracefulShutdown('unhandledRejection');
+process.on('unhandledRejection', (reason) => {
+  logger.fatal({ err: reason }, 'Unhandled rejection');
+  gracefulShutdown('unhandledRejection', 1);
 });
 
 /**
