@@ -1,0 +1,155 @@
+# Architecture
+
+This document describes how the service is built and how a syslog message travels from the network to a file on disk. Configuration values are described in [configuration.md](configuration.md).
+
+## Overview
+
+```mermaid
+flowchart LR
+    Sender["Syslog senders<br/>(Tasmota, servers, ...)"] -- "UDP :514" --> Service
+    subgraph Process["Node.js process"]
+        Service["SyslogService<br/>UDP socket"] --> Parser["SyslogMessage<br/>parser"]
+        Parser --> Manager["SyslogManager<br/>routes by hostname"]
+        Manager --> Logger["SyslogLogger<br/>one per host"]
+        Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
+        Health["Health server<br/>127.0.0.1:8080"]
+        Heartbeat["HeartbeatSender<br/>(optional)"]
+    end
+    Logger -- "append" --> Files[("hostname.log")]
+    Zipper -- "compress" --> Archives[("hostname.date.log.zip")]
+    Heartbeat -- "UDP" --> Monitor["Monitoring"]
+```
+
+Messages are handed from component to component by direct method calls; there is no internal message queue between receiving and buffering. The only queue (`WorkQueue`) is used for compressing rotated files in the background.
+
+## Components
+
+| Component | File | Responsibility |
+| --- | --- | --- |
+| Entry point | `src/index.js` | Starts all components, periodic flush timer, health server, signal handling and graceful shutdown |
+| Configuration | `src/config.js` | Loads `.env` (dotenv) and environment variables, validates them, creates the log directory |
+| Service logger | `src/utils/logger.js` | pino instance for the service's own logs (JSON to stdout, `pino-pretty` when `NODE_ENV=development`) |
+| `SyslogService` | `src/syslog/syslogService.js` | UDP socket (`udp4`, `0.0.0.0`), sets receive/send buffer sizes, creates a `SyslogMessage` per datagram |
+| `SyslogMessage` | `src/syslog/syslogMessage.js` | Parses a raw message and formats the output line |
+| `SyslogManager` | `src/syslog/syslogManager.js` | Keeps one `SyslogLogger` per hostname, flushes all loggers, coordinates start/stop |
+| `SyslogLogger` | `src/syslog/syslogLogger.js` | Buffers lines for one host, appends them to the file, rotates by date and size |
+| `LogZipper` | `src/syslog/logZipper.js` | Compresses rotated files to ZIP (level 9) and deletes the original |
+| `WorkQueue` | `src/utils/workQueue.js` | Sequential FIFO queue for asynchronous tasks (used by `LogZipper`) |
+| `HeartbeatSender` | `src/heartbeat/heartbeatSender.js` | Optionally sends `HEARTBEAT\|<count>\|<ISO time>\|phylax-syslog-service` via UDP at a fixed interval |
+
+## Message Parsing
+
+Each datagram is decoded as UTF-8 and the parsers are tried in this order. The first one that matches wins:
+
+| Order | Format | Example |
+| --- | --- | --- |
+| 1 | RFC 5424 | `<134>1 2026-07-24T20:17:27.953+01:00 tasmota-9FBF00 tasmota - - - MQT: ...` |
+| 2 | RFC 3164 | `<14>Nov 30 21:00:00 server01 TestApp[123]: Hello` |
+| 3 | Phylax ISO format | `<14>2026-11-30 21:00:00,123 server01 TestApp: Hello` |
+| 4 | Fallback | anything else |
+
+The parser extracts priority (facility and level), timestamp, hostname, tag and message text.
+
+- **RFC 3164** has no year in the timestamp. The year of the reception time is used; if that results in a time in the future, the previous year is taken.
+- **Fallback:** the complete raw message (including `<PRI>`) is stored as message text, the sender's IP address becomes the hostname, and the reception time becomes the timestamp. A message that ends up in a file named after an IP address therefore usually means that its format was not recognized.
+
+Known parser limitations are listed in the [roadmap](roadmap.md).
+
+### Output line format
+
+Timestamps are written in local time of the container (see `TZ` in [configuration.md](configuration.md#time-zone)).
+
+| `SYSLOG_LOG_FORMAT` | Line |
+| --- | --- |
+| `standard` (default) | `TIMESTAMP HOSTNAME [TAG] MESSAGE` |
+| `extended` | `RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE` |
+
+`TIMESTAMP` has the form `yyyy-MM-dd HH:mm:ss.fff`. `[TAG]` is omitted when the message has no tag.
+
+## Writing and Rotation
+
+### Buffering
+
+`SyslogLogger.log()` only formats the line and appends it to an in-memory buffer. A timer in `index.js` calls `flush()` on all loggers every `SYSLOG_FLUSH_INTERVAL` milliseconds.
+
+All file operations of one logger (append, rotate) are chained into a single promise chain and therefore run strictly one after another. The buffer is swapped out *before* a write starts, so messages that arrive during a write go into the next flush. If a write fails, the lines are put back in front of the buffer and retried with the next flush (at most 100,000 lines are kept; beyond that the oldest are dropped and an error is logged).
+
+### File names
+
+| File | Meaning |
+| --- | --- |
+| `<host>.log` | Active file, currently being written |
+| `<host>.<YYYY-MM-DD>.log` | Rotated file, waiting for compression |
+| `<host>.<YYYY-MM-DD>.<n>.log` | Further rotation on the same day (`n` = 1, 2, ...) |
+| `<host>.<YYYY-MM-DD>[.<n>].log.zip` | Compressed archive; the `.log` is deleted after successful compression |
+
+`<host>` is the parsed hostname with every character outside `a-z A-Z 0-9 . _ -` replaced by `_`. The date in a rotated file name is the day the messages in that file were received.
+
+### Rotation triggers
+
+- **Daily:** with the first message after local midnight. Lines still buffered from the previous day are written to the old file first, then the file is rotated. A host that sends nothing after midnight is rotated with its next message.
+- **Size:** when the file size on disk plus the buffered bytes exceed `SYSLOG_FILE_SIZE_LIMIT`.
+
+Empty files are not rotated. After a restart the size of an existing `<host>.log` is taken into account.
+
+### Compression
+
+Rotated files are passed to `LogZipper`, which processes them one at a time through the `WorkQueue`. Each archive contains the single file under its base name.
+
+Compressed archives are currently **not** deleted automatically (`SYSLOG_LOG_RETENTION_DAYS` is not implemented yet, see [roadmap](roadmap.md)).
+
+## Health Endpoint
+
+`index.js` starts an HTTP server on `127.0.0.1:8080` (inside the container only, not published):
+
+| Request | Response |
+| --- | --- |
+| `GET /health`, UDP socket bound | `200 OK` |
+| `GET /health`, UDP socket not running | `503 NOT READY` |
+| any other path | `404` |
+
+The Docker image uses this endpoint for its `HEALTHCHECK` (see [deployment.md](deployment.md#health-check)). An error of the health server is logged but does not stop the service.
+
+## Startup and Shutdown
+
+**Startup**
+
+1. Load and validate configuration, create the log directory if needed (aborts with an error if it is not writable).
+2. Start `LogZipper` and its `WorkQueue`.
+3. Bind the UDP socket and configure buffer sizes.
+4. Start the heartbeat sender (if enabled).
+5. Start the periodic flush timer and the health server.
+
+**Shutdown** (`SIGTERM`, `SIGINT`, uncaught exception or unhandled rejection)
+
+1. Stop the flush timer and the heartbeat sender.
+2. Close the UDP socket (no new messages).
+3. Flush all loggers and wait for pending writes.
+4. Stop the `WorkQueue`; a running compression is awaited for up to 60 seconds.
+5. Exit.
+
+Docker's `stop_grace_period` in the Compose files is 30 seconds. A very large compression that is still running at that point is cut off by `SIGKILL`; the uncompressed rotated file remains on disk.
+
+## Service Logs
+
+The service logs its own events as JSON lines to stdout (`docker compose logs`). Example:
+
+```json
+{"level":30,"time":1796071760135,"pid":7,"hostname":"8c0108b9e5bd","component":"SyslogService","msg":"Syslog service listening on 0.0.0.0:514"}
+```
+
+Levels: 10 trace, 20 debug, 30 info, 40 warn, 50 error, 60 fatal. Errors carry an `err` object with message and stack trace.
+
+## Origin
+
+The service is a port of an earlier C# implementation. Windows-specific parts (Windows service, installer) and the ACG integration were not ported.
+
+| C# | Node.js |
+| --- | --- |
+| `SyslogService.cs` | `src/syslog/syslogService.js` |
+| `SyslogMessage.cs` | `src/syslog/syslogMessage.js` |
+| `SyslogLogger.cs` | `src/syslog/syslogLogger.js` |
+| `SyslogLogZipper.cs` (SharpZipLib) | `src/syslog/logZipper.js` (archiver) |
+| `TmcsSyslogApplication.cs` | `src/index.js`, `src/syslog/syslogManager.js` |
+| `app.config` | environment variables / `.env` |
+| log4net | pino |
