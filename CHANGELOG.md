@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01
+----------
+
 ### Removed
 - Configuration variables that were validated but had no effect: `SYSLOG_UNZIPPED_FILE_SIZE_LIMIT`, `SYSLOG_DATE_TIME_FORMAT`, `SYSLOG_DAY_SWITCH_MESSAGE_DELAY`, `SYSLOG_MAX_PROCESSING_DELAY`, `SYSLOG_MAX_RECEPTION_DELAY`, `SYSLOG_NO_DELAY_CHECK_LOGGERS`. They can stay in existing `.env` files, they are ignored.
 - Unused dependencies `ini` and `supertest`.
