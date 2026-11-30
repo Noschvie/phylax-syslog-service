@@ -1,0 +1,198 @@
+# Monitoring
+
+The service provides an HTTP endpoint for health checks and metrics:
+
+| Request | Content | Used by |
+| --- | --- | --- |
+| `GET /health` | JSON health report | Docker health check, Uptime Kuma, curl |
+| `GET /metrics` | Metrics in Prometheus text format | Prometheus, VictoriaMetrics, Grafana Agent/Alloy, Telegraf |
+
+Both also answer `HEAD`. Other paths answer `404`, other methods `405`.
+
+## Address
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `HEALTH_HOST` | `127.0.0.1` | Bind address. `127.0.0.1`: only inside the container. `0.0.0.0`: reachable from outside the container. |
+| `HEALTH_PORT` | `8080` | TCP port |
+
+The Docker health check always queries `127.0.0.1:${HEALTH_PORT}`, so use `127.0.0.1` or `0.0.0.0`.
+
+To scrape the metrics from the host or another container, set `HEALTH_HOST=0.0.0.0` in `.env` and publish the port in the Compose file:
+
+```yaml
+ports:
+  - "514:514/udp"
+  - "127.0.0.1:8080:8080"   # host loopback only; use "8080:8080" for the whole network
+```
+
+The endpoint has no authentication. It contains no message contents (`/health` can name a host whose log file cannot be written), but publish it only on networks you trust.
+
+## Health
+
+```bash
+curl -s http://127.0.0.1:8080/health
+```
+
+```json
+{
+  "status": "ok",
+  "version": "2026.12.01.1",
+  "uptimeSeconds": 86400,
+  "checks": {
+    "udp": { "status": "ok", "message": "Listening on UDP port 514" },
+    "storage": { "status": "ok", "message": "Log directory /var/log/syslog is writable" },
+    "flush": { "status": "ok", "message": "Last flush 2 s ago" },
+    "compression": { "status": "ok", "message": "0 files waiting for compression" },
+    "retention": { "status": "ok", "message": "Last cleanup 2026-12-01T23:30:00.012Z" },
+    "loggers": { "status": "ok", "message": "42/1000 loggers active" }
+  }
+}
+```
+
+Every check is `ok`, `degraded` or `fail`. The overall `status` is the worst of them.
+
+| Check | `fail` | `degraded` |
+| --- | --- | --- |
+| `udp` | UDP socket not listening | – |
+| `storage` | Log directory not writable, or the last write of a log file failed (e.g. disk full) | – |
+| `flush` | No completed flush for 3 × `SYSLOG_FLUSH_INTERVAL` + 10 s (timer stopped or storage hanging) | – |
+| `compression` | – | Last compression failed (until the next success), or more than 50 files waiting |
+| `retention` | – | Last cleanup run failed |
+| `loggers` | – | `SYSLOG_MAX_LOGGERS` reached within the last hour (messages go to `_overflow.log`) |
+
+| Overall status | HTTP status | Docker |
+| --- | --- | --- |
+| `ok` | 200 | healthy |
+| `degraded` | 200 | healthy – the service works, but something needs attention |
+| `fail` | 503 | unhealthy after 3 failed checks |
+
+While the service is starting, `/health` answers `503` with the check `startup`.
+
+### Uptime Kuma
+
+Monitor type **HTTP(s) – Json Query**:
+
+- URL: `http://<host>:8080/health`
+- Json Query: `status`
+- Expected Value: `ok`
+
+This alerts on `degraded` as well. For alerts on `fail` only, use the monitor type **HTTP(s)**: it checks the status code and `503` counts as down.
+
+## Metrics
+
+```bash
+curl -s http://127.0.0.1:8080/metrics
+```
+
+All service metrics start with `phylax_syslog_`. Counters start at 0 and are reset by a restart (Prometheus' `rate()` and `increase()` handle that).
+
+### Reception
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_messages_received_total{format}` | counter | Messages by detected format: `rfc5424`, `rfc3164`, `phylax`, `fallback` |
+| `phylax_syslog_received_bytes_total` | counter | Bytes received |
+| `phylax_syslog_message_errors_total` | counter | Messages that could not be processed (internal error) |
+| `phylax_syslog_socket_errors_total` | counter | Errors of the UDP socket |
+
+### Writing
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_lines_written_total` | counter | Lines written to disk |
+| `phylax_syslog_write_errors_total` | counter | Failed writes (lines are kept and retried) |
+| `phylax_syslog_lines_dropped_total` | counter | Lines dropped after repeated write errors (buffer full) |
+| `phylax_syslog_write_duration_seconds` | summary | Duration of a write (`_sum`, `_count`) |
+| `phylax_syslog_buffered_lines` | gauge | Lines received but not yet written |
+| `phylax_syslog_last_flush_timestamp_seconds` | gauge | Unix time of the last completed flush |
+
+### Loggers
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_loggers_active` | gauge | Hosts with their own logger in memory |
+| `phylax_syslog_loggers_max` | gauge | `SYSLOG_MAX_LOGGERS` |
+| `phylax_syslog_loggers_released_total` | counter | Loggers released after `SYSLOG_LOGGER_IDLE_TIMEOUT` |
+| `phylax_syslog_overflow_messages_total` | counter | Messages written to `_overflow.log` |
+
+### Rotation, compression, retention
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_rotations_total{reason}` | counter | Rotations by reason: `daily`, `size` |
+| `phylax_syslog_compressions_total{result}` | counter | Compressions: `success`, `failure` |
+| `phylax_syslog_compression_duration_seconds` | summary | Duration of a compression |
+| `phylax_syslog_compression_queue_length` | gauge | Files waiting for compression |
+| `phylax_syslog_retention_runs_total{result}` | counter | Retention runs: `success`, `failure` |
+| `phylax_syslog_retention_deleted_files_total` | counter | Files deleted by the retention |
+
+### Process
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_build_info{version,nodejs}` | gauge | Always 1; version of the image (e.g. `2026.12.01.1`) and Node.js |
+| `process_start_time_seconds` | gauge | Start time of the process |
+| `process_resident_memory_bytes` | gauge | Resident memory |
+| `nodejs_heap_used_bytes` | gauge | Used V8 heap |
+| `nodejs_eventloop_delay_p99_seconds` | gauge | 99th percentile of the event loop delay since the previous scrape; high values mean the process is overloaded |
+
+## Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: phylax-syslog
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['docker-host:8080']
+```
+
+Useful queries:
+
+```promql
+# Messages per second, by format
+sum by (format) (rate(phylax_syslog_messages_received_total[5m]))
+
+# Share of messages that were not recognized (raw fallback)
+rate(phylax_syslog_messages_received_total{format="fallback"}[1h])
+  / ignoring(format) sum without(format) (rate(phylax_syslog_messages_received_total[1h]))
+
+# Average write and compression duration
+rate(phylax_syslog_write_duration_seconds_sum[5m]) / rate(phylax_syslog_write_duration_seconds_count[5m])
+rate(phylax_syslog_compression_duration_seconds_sum[1d]) / rate(phylax_syslog_compression_duration_seconds_count[1d])
+```
+
+Example alerts:
+
+```yaml
+groups:
+  - name: phylax-syslog
+    rules:
+      - alert: PhylaxSyslogWriteErrors
+        expr: increase(phylax_syslog_write_errors_total[10m]) > 0
+        labels: { severity: critical }
+        annotations: { summary: 'Syslog messages cannot be written to disk' }
+
+      - alert: PhylaxSyslogFlushStalled
+        expr: time() - phylax_syslog_last_flush_timestamp_seconds > 120
+        labels: { severity: critical }
+        annotations: { summary: 'No flush for more than 2 minutes' }
+
+      - alert: PhylaxSyslogNoMessages
+        expr: sum(rate(phylax_syslog_messages_received_total[30m])) == 0
+        for: 30m
+        labels: { severity: warning }
+        annotations: { summary: 'No syslog messages received for 30 minutes' }
+
+      - alert: PhylaxSyslogLoggerLimit
+        expr: increase(phylax_syslog_overflow_messages_total[1h]) > 0
+        labels: { severity: warning }
+        annotations: { summary: 'Logger limit reached, messages go to _overflow.log' }
+
+      - alert: PhylaxSyslogCompressionFailed
+        expr: increase(phylax_syslog_compressions_total{result="failure"}[1d]) > 0
+        labels: { severity: warning }
+        annotations: { summary: 'Compression of rotated log files failed' }
+```
+
+Adjust `PhylaxSyslogNoMessages` to how often your devices log.

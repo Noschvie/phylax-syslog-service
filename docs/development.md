@@ -63,7 +63,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm run test:coverage` | Coverage as text report |
 | `npm run lint` / `lint:fix` | ESLint for the whole repository (code quality) |
 | `npm run format` / `format:check` | Prettier for the whole repository (formatting) |
-| `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service |
+| `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service (exit code 0 or 1) |
 | `npm run docker:build` | Build a local image `phylax-syslog:latest` |
 | `npm run docker:run` / `docker:logs` / `docker:stop` | Docker Compose with `docker-compose.yml` |
 
@@ -74,8 +74,11 @@ Tests use port 5514 (set in `test/jest.globalSetup.js`) and temporary directorie
 ```
 phylax-syslog-service/
 ├── src/
-│   ├── index.js                 # Entry point, health server, shutdown
+│   ├── index.js                 # Entry point, shutdown
 │   ├── config.js                # Environment configuration and validation
+│   ├── httpServer.js            # GET /health, GET /metrics
+│   ├── health.js                # Health checks
+│   ├── metrics.js               # Metric definitions
 │   ├── heartbeat/
 │   │   └── heartbeatSender.js   # Optional UDP heartbeat
 │   ├── syslog/
@@ -88,8 +91,10 @@ phylax-syslog-service/
 │   └── utils/
 │       ├── env.js               # Loads .env before anything else
 │       ├── logger.js            # pino setup
+│       ├── metricsRegistry.js   # Counters, gauges, summaries, Prometheus format
+│       ├── version.js           # APP_VERSION
 │       └── workQueue.js         # Sequential async task queue
-├── test/                        # Jest tests (*.test.js)
+├── test/                        # Jest tests (*.test.js), helpers/ to start the service
 ├── scripts/
 │   └── update-changelog-for-release.js
 ├── docs/                        # Detailed documentation

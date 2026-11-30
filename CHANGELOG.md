@@ -8,6 +8,16 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- `GET /metrics` in Prometheus text format: messages by format, bytes, write and compression durations, errors, buffered lines, active loggers, overflow, rotations, retention, build info, memory and event loop delay. No new dependency.
+- `GET /health` returns a JSON report with the checks `udp`, `storage`, `flush`, `compression`, `retention` and `loggers` and an overall status `ok`, `degraded` or `fail`. Only `fail` answers `503`.
+- `HEALTH_HOST` and `HEALTH_PORT` (default `127.0.0.1:8080`) for the endpoint; the Docker health check uses `HEALTH_PORT`.
+- The image version (`APP_VERSION`, e.g. `2026.12.01.1`) is shown in `/health`, `/metrics` and the start-up log.
+- New documentation `docs/monitoring.md` with Prometheus scrape config, example alerts and Uptime Kuma setup.
+
+### Changed
+- `/health` answers with JSON instead of plain `OK` / `NOT READY`, and also checks the log directory, write errors and the flush timer, not only the UDP socket.
+
 2026-12-01.1
 ------------
 
