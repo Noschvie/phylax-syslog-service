@@ -16,6 +16,10 @@ RUN npm ci --omit=dev && \
 # Production image
 FROM node:26-alpine
 
+# Version shown in /health and /metrics (set by the build workflow from the image tag)
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 WORKDIR /app
 
 # dumb-init: forwards signals to Node.js (graceful shutdown)
@@ -38,13 +42,14 @@ RUN mkdir -p /var/log/syslog && \
 
 USER node
 
-# Expose syslog UDP port
-EXPOSE 514/udp
+# Expose syslog UDP port and the health/metrics port
+# (8080 listens on 127.0.0.1 only, unless HEALTH_HOST is set)
+EXPOSE 514/udp 8080/tcp
 
 # Health check via the internal endpoint (BusyBox wget, no extra package needed).
-# wget exits with 1 on connection errors and on HTTP status >= 400.
+# wget exits with 1 on connection errors and on HTTP status >= 400 (503 = fail).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -T 3 -O /dev/null http://127.0.0.1:8080/health || exit 1
+  CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${HEALTH_PORT:-8080}/health" || exit 1
 
 # Use dumb-init to handle signals properly
 ENTRYPOINT ["dumb-init", "--"]
