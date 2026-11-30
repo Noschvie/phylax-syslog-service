@@ -83,9 +83,16 @@ const HOSTNAME_PATTERN = /^(\S+)\s+(.*)$/;
 const ISO8601_TIMESTAMP_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2}),(\d{3})\s+(.+)/;
 
-// Regex pattern for RFC 5424 timestamp (2026-07-24T20:17:27.953000+01:00)
+// RFC 5424 header: VERSION (1-2 digits) followed by a space
+const RFC5424_VERSION_PATTERN = /^\s*\d{1,2} /;
+
+// RFC 5424 / RFC 3339 timestamp, e.g. 2026-07-24T20:17:27.953000+01:00 or 2026-11-30T20:00:00Z
 const RFC5424_TIMESTAMP_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?([+-]\d{2}):(\d{2})\s+(.+)/;
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+// RFC 5424 NILVALUE and the optional byte order mark at the start of MSG
+const NILVALUE = '-';
+const UTF8_BOM = '\uFEFF';
 
 /**
  * Parse RFC 3164 Syslog message
@@ -107,6 +114,7 @@ class SyslogMessage {
     this.facilityName = null;
     this.levelName = null;
     this.parseError = null;
+    this.structuredData = null; // raw RFC 5424 STRUCTURED-DATA, if any
 
     this._parse();
   }
@@ -202,82 +210,127 @@ class SyslogMessage {
   }
 
   /**
-   * Parse RFC 5424 format: <PRI>VERSION TIMESTAMP HOSTNAME TAG PROCID MSGID STRUCTURED-DATA MSG
-   * Example: <134>1 2026-07-24T20:17:27.953000+01:00 tasmota-9FBF00-7936 tasmota - - - MQT: ...
+   * Parse RFC 5424 format:
+   * <PRI>VERSION SP TIMESTAMP SP HOSTNAME SP APP-NAME SP PROCID SP MSGID SP STRUCTURED-DATA [SP MSG]
+   * Example: <134>1 2026-07-24T20:17:27.953+01:00 tasmota-9FBF00-7936 tasmota - - - MQT: ...
+   *
+   * "-" is the NILVALUE for every header field and for STRUCTURED-DATA.
+   * Lenient: a missing STRUCTURED-DATA field is accepted (the message follows MSGID directly).
    */
   _parseRfc5424() {
     const priMatch = this.rawMessage.match(PRIORITY_PATTERN);
     if (!priMatch) return false;
 
-    const priority = parseInt(priMatch[1], 10);
-    let rest = this.rawMessage.substring(priMatch[0].length).trim();
+    const header = this.rawMessage.substring(priMatch[0].length);
+    const versionMatch = header.match(RFC5424_VERSION_PATTERN);
+    if (!versionMatch) return false;
 
-    // Extract priority components
+    const reader = { text: header, pos: versionMatch[0].length };
+
+    // TIMESTAMP: full RFC 3339 date-time with "Z" or a numeric offset, or "-"
+    const timestampToken = this._readToken(reader);
+    let timestamp;
+    if (timestampToken === NILVALUE) {
+      timestamp = this.receptionTime;
+    } else {
+      if (!RFC5424_TIMESTAMP_PATTERN.test(timestampToken)) return false;
+      // Date parses offsets ("+01:00", "-03:30", "Z") and fractions of any length
+      timestamp = new Date(timestampToken);
+      if (Number.isNaN(timestamp.getTime())) return false;
+    }
+
+    const hostname = this._readToken(reader);
+    if (!hostname) return false;
+    const appName = this._readToken(reader);
+    this._readToken(reader); // PROCID
+    this._readToken(reader); // MSGID
+
+    // STRUCTURED-DATA: "-" or one or more [SD-ID param="value" ...] elements.
+    // Values may contain spaces and the escaped characters \" \\ \]
+    let structuredData = null;
+    this._skipSpaces(reader);
+    const afterField = reader.text[reader.pos + 1];
+    if (reader.text[reader.pos] === NILVALUE && (afterField === undefined || afterField === ' ')) {
+      reader.pos += 1;
+    } else if (reader.text[reader.pos] === '[') {
+      const sdEnd = this._findStructuredDataEnd(reader.text, reader.pos);
+      if (sdEnd === -1) return false;
+      structuredData = reader.text.substring(reader.pos, sdEnd);
+      reader.pos = sdEnd;
+    }
+
+    // MSG: everything after the single separating space, unchanged
+    if (reader.text[reader.pos] === ' ') reader.pos += 1;
+    let message = reader.text.substring(reader.pos);
+    if (message.startsWith(UTF8_BOM)) message = message.substring(UTF8_BOM.length);
+
+    this._setPriority(parseInt(priMatch[1], 10));
+    this.timestamp = timestamp;
+    this.hostname = hostname !== NILVALUE ? hostname : this.senderAddress || 'unknown';
+    this.tag = appName && appName !== NILVALUE ? appName : null;
+    this.structuredData = structuredData;
+    this.message = message;
+
+    return true;
+  }
+
+  /**
+   * Read the next space-delimited token (skipping leading spaces)
+   */
+  _readToken(reader) {
+    this._skipSpaces(reader);
+    const start = reader.pos;
+    while (reader.pos < reader.text.length && reader.text[reader.pos] !== ' ') {
+      reader.pos += 1;
+    }
+    return reader.text.substring(start, reader.pos);
+  }
+
+  _skipSpaces(reader) {
+    while (reader.text[reader.pos] === ' ') {
+      reader.pos += 1;
+    }
+  }
+
+  /**
+   * Find the end of a STRUCTURED-DATA block starting at `start` (which must be "[").
+   * Returns the index after the last "]" or -1 if the block is not terminated.
+   */
+  _findStructuredDataEnd(text, start) {
+    let pos = start;
+    while (text[pos] === '[') {
+      pos += 1;
+      let inValue = false;
+      for (;;) {
+        if (pos >= text.length) return -1;
+        const char = text[pos];
+        if (inValue) {
+          if (char === '\\') {
+            pos += 2; // escaped character inside a quoted value
+            continue;
+          }
+          if (char === '"') inValue = false;
+        } else if (char === '"') {
+          inValue = true;
+        } else if (char === ']') {
+          pos += 1;
+          break;
+        }
+        pos += 1;
+      }
+    }
+    return pos;
+  }
+
+  /**
+   * Set priority and the derived facility/level fields
+   */
+  _setPriority(priority) {
     this.priority = priority;
     this.facility = Math.floor(priority / 8);
     this.level = priority % 8;
     this.facilityName = FACILITY_NAMES[this.facility] || 'UNKNOWN';
     this.levelName = LEVEL_NAMES[this.level] || 'UNKNOWN';
-
-    // Skip version (usually "1")
-    const versionMatch = rest.match(/^(\d+)\s+(.+)/);
-    if (!versionMatch) return false;
-    rest = versionMatch[2];
-
-    // Parse RFC 5424 timestamp with timezone
-    const tsMatch = rest.match(RFC5424_TIMESTAMP_PATTERN);
-    if (!tsMatch) return false;
-
-    const [, year, month, day, hour, minute, second, fractional, tzHours, tzMinutes, remaining] = tsMatch;
-
-    // Parse timestamp with timezone offset
-    // RFC 5424 timestamp includes timezone like: 2026-07-25T15:13:15+02:00
-    // We need to convert from the timezone-aware time to UTC for storage
-    const tzOffsetMinutes = (parseInt(tzHours, 10) * 60 + parseInt(tzMinutes, 10));
-
-    // Create date from the components (treating them as UTC, then offset)
-    const dateString = `${year}-${month}-${day}T${hour}:${minute}:${second}${fractional ? '.' + fractional : ''}Z`;
-    let parsedDate = new Date(dateString);
-
-    // Adjust for timezone offset (subtract the offset to get UTC)
-    // If timestamp says +02:00, we subtract 2 hours to get UTC
-    parsedDate = new Date(parsedDate.getTime() - (tzOffsetMinutes * 60 * 1000));
-
-    this.timestamp = parsedDate;
-
-    // Parse hostname, tag, procid, msgid, and message
-    const parts = remaining.trim().split(/\s+/);
-    if (parts.length < 1) return false;
-
-    this.hostname = parts[0] || this.senderAddress || 'unknown';
-
-    // RFC 5424 format: HOSTNAME TAG PROCID MSGID STRUCTURED-DATA MSG
-    // "-" means field is not present
-    const tag = parts[1] || '-';
-    this.tag = tag !== '-' ? tag : null;
-
-    // Skip TAG, PROCID, MSGID fields (always present, can be "-")
-    let messageIdx = 1; // Start after hostname
-    messageIdx++; // Skip TAG
-    messageIdx++; // Skip PROCID
-    messageIdx++; // Skip MSGID
-
-    // Skip STRUCTURED-DATA if it's "-" or starts with "["
-    if (messageIdx < parts.length) {
-      if (parts[messageIdx] === '-' || parts[messageIdx].startsWith('[')) {
-        messageIdx++;
-      }
-    }
-
-    // Skip any additional '[...]' structured data blocks that might be present
-    while (messageIdx < parts.length && parts[messageIdx].startsWith('[')) {
-      messageIdx++;
-    }
-
-    // Rest is the message
-    this.message = parts.slice(messageIdx).join(' ') || '';
-
-    return true;
   }
 
   /**
