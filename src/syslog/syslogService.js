@@ -1,10 +1,19 @@
-// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import dgram from 'dgram';
 import { getLogger } from '../utils/logger.js';
 import SyslogMessage from './syslogMessage.js';
-import { bytesReceived, messageErrors, messagesReceived, socketErrors } from '../metrics.js';
+import {
+  bytesReceived,
+  messageErrors,
+  messagesReceived,
+  socketErrors,
+  udpReceiveBufferBytes,
+  udpReceiveDrops,
+  udpReceiveQueueBytes,
+} from '../metrics.js';
+import { readRmemMax, readUdpSocketStats } from './udpStats.js';
 
 const logger = getLogger('SyslogService');
 
@@ -52,6 +61,7 @@ class SyslogService {
           // bind() is asynchronous, so this must happen here and not right
           // after calling bind() below.
           this._configureBufferSizes();
+          this._registerSocketMetrics();
 
           this.isRunning = true;
           resolve();
@@ -66,40 +76,65 @@ class SyslogService {
   }
 
   /**
-   * Set SO_RCVBUF / SO_SNDBUF on the bound socket if a buffer size was
-   * configured. Uses the real Node.js dgram API instead of the
-   * platform-level setOption() method (which dgram.Socket does not have).
+   * Set the socket receive buffer (SO_RCVBUF) to SYSLOG_UDP_BUFFER_SIZE.
+   * Bursts of messages that arrive faster than they are processed wait in this
+   * buffer; when it is full, the kernel drops datagrams. Linux caps the request
+   * at net.core.rmem_max (a host setting, also for containers) and reports
+   * twice the granted value.
+   * @returns {{ requested: number, actual: number|null, rmemMax: number|null, capped: boolean } | null}
    */
   _configureBufferSizes() {
-    if (!this.config.syslogUdpBufferSize) {
-      return;
+    const requested = this.config.syslogUdpBufferSize;
+    if (!requested) {
+      return null;
     }
 
     try {
-      this.socket.setRecvBufferSize(this.config.syslogUdpBufferSize);
-      logger.debug(
-        {
-          requested: this.config.syslogUdpBufferSize,
-          actual: this.socket.getRecvBufferSize(),
-        },
-        'SO_RCVBUF set successfully',
-      );
+      this.socket.setRecvBufferSize(requested);
     } catch (error) {
-      logger.debug({ err: error }, 'SO_RCVBUF not supported');
+      logger.warn({ err: error, requested }, 'Could not set the UDP receive buffer size');
     }
 
+    let actual = null;
     try {
-      this.socket.setSendBufferSize(this.config.syslogUdpBufferSize);
-      logger.debug(
-        {
-          requested: this.config.syslogUdpBufferSize,
-          actual: this.socket.getSendBufferSize(),
-        },
-        'SO_SNDBUF set successfully',
-      );
-    } catch (error) {
-      logger.debug({ err: error }, 'SO_SNDBUF not supported');
+      actual = this.socket.getRecvBufferSize();
+    } catch {
+      // not supported on this platform
     }
+    const rmemMax = readRmemMax();
+    const capped =
+      (rmemMax !== null && requested > rmemMax) || (actual !== null && actual < requested);
+
+    if (capped) {
+      logger.warn(
+        { requested, actual, rmemMax },
+        `UDP receive buffer limited by the kernel to ${actual} bytes. Raise net.core.rmem_max on the host ` +
+          `(e.g. sysctl -w net.core.rmem_max=${requested}) to avoid dropped messages during bursts`,
+      );
+    } else {
+      logger.info({ requested, actual }, 'UDP receive buffer configured');
+    }
+    return { requested, actual, rmemMax, capped };
+  }
+
+  /**
+   * Socket metrics read on every scrape
+   */
+  _registerSocketMetrics() {
+    const port = this.config.syslogPort;
+    const stats = () => (this.isRunning ? readUdpSocketStats(port) : null);
+    udpReceiveDrops.setCollector(() => stats()?.drops ?? null);
+    udpReceiveQueueBytes.setCollector(() => {
+      const value = stats();
+      return value ? value.queuedBytes : 0;
+    });
+    udpReceiveBufferBytes.setCollector(() => {
+      try {
+        return this.socket ? this.socket.getRecvBufferSize() : 0;
+      } catch {
+        return 0;
+      }
+    });
   }
 
   /**

@@ -1,0 +1,114 @@
+# Message Database
+
+With `SYSLOG_DB_ENABLED=true` the service writes every received message into a SQLite database, **in addition** to the log files. The database is the data source of the Phylax Syslog Viewer (web GUI, see [design/viewer-design-v0.2.md](design/viewer-design-v0.2.md)). The log files remain the long-term archive.
+
+This document is the reference for the schema. It is the contract between the service (writer) and the viewer (reader): `src/db/schema.js` and this page must always match.
+
+## File and Access
+
+| | |
+| --- | --- |
+| Path | `SYSLOG_DB_PATH`, default `/var/lib/phylax/syslog.db` (Docker volume `./volumes/data`) |
+| Engine | SQLite via the built-in `node:sqlite` module of Node.js 26 (no native dependency) |
+| Journal mode | WAL: one writer, any number of readers, readers never block the writer |
+| Writer | Only the service. One transaction per batch (`SYSLOG_DB_FLUSH_INTERVAL`, default 1 s) |
+| Readers | Open the file read-only (`mode=ro` / `readOnly`) with a `busy_timeout`. Readers need access to the `-shm` file, so they run with the same UID (1000) and the directory must be writable for it. |
+| File system | Local only. SQLite locking is not reliable on NFS or SMB shares. |
+
+Additional files next to the database while the service runs: `syslog.db-wal` (recent changes) and `syslog.db-shm` (shared index). On a clean stop the service folds the WAL into the main file.
+
+## Identification and Versioning
+
+| Pragma | Value | Meaning |
+| --- | --- | --- |
+| `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
+| `user_version` | `1` | Schema version = number of applied migrations |
+
+- On start the service creates a new database or applies the missing migrations, each in its own transaction.
+- It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
+- A reader checks both pragmas and must not interpret a database with an unknown version.
+- Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
+
+## Schema (version 1)
+
+### `messages`
+
+One row per received message.
+
+| Column | Type | Content |
+| --- | --- | --- |
+| `id` | `INTEGER PRIMARY KEY` | Ascending in insert order (= reception order). Used for paging and the live view (`WHERE id > ?`). |
+| `received_at` | `INTEGER NOT NULL` | Reception time, Unix milliseconds UTC |
+| `timestamp` | `INTEGER NOT NULL` | Message time, Unix milliseconds UTC. Parsed from the message; the reception time for unparsed messages and NILVALUE timestamps. RFC 3164 times (no zone) are interpreted in the `TZ` of the service. |
+| `sender` | `TEXT` | IP address the datagram came from |
+| `hostname` | `TEXT NOT NULL` | Parsed hostname; the sender address for unparsed messages |
+| `facility` | `INTEGER` | 0–23 (`kern` … `local7`) |
+| `severity` | `INTEGER` | 0 emergency, 1 alert, 2 critical, 3 error, 4 warning, 5 notice, 6 info, 7 debug |
+| `tag` | `TEXT` | Tag (RFC 3164) or APP-NAME (RFC 5424); `NULL` if none |
+| `message` | `TEXT NOT NULL` | Message text as received: line breaks are **not** escaped (unlike in the log files) |
+| `format` | `TEXT NOT NULL` | `rfc5424`, `rfc3164`, `phylax` or `fallback` (not recognized, raw text) |
+| `structured_data` | `TEXT` | Raw RFC 5424 STRUCTURED-DATA, e.g. `[exampleSDID@32473 iut="3"]`; `NULL` if none |
+
+Indexes:
+
+| Index | Columns | For |
+| --- | --- | --- |
+| `messages_received_at` | `received_at` | Time ranges, retention |
+| `messages_hostname_received_at` | `hostname, received_at` | Filter by host |
+| `messages_severity_received_at` | `severity, received_at` | Filter by severity |
+
+### `messages_fts`
+
+FTS5 full-text index over `message`, `tag` and `hostname` with external content (`content='messages'`, `content_rowid='id'`), tokenizer `unicode61` (words, case-insensitive, accents folded). The triggers `messages_fts_insert` and `messages_fts_delete` keep it in sync; readers never write to it.
+
+Query as the viewer does it, every word as a prefix:
+
+```sql
+SELECT m.*
+FROM messages_fts
+JOIN messages m ON m.id = messages_fts.rowid
+WHERE messages_fts MATCH '"9FBF"* AND "link"*'
+ORDER BY m.id DESC
+LIMIT 100;
+```
+
+Substrings inside a word (`FBF` in `9FBF00`) are not found.
+
+### `hosts`
+
+One row per hostname, updated by the writer with every batch.
+
+| Column | Type | Content |
+| --- | --- | --- |
+| `hostname` | `TEXT PRIMARY KEY` | Hostname as in `messages.hostname` |
+| `sender` | `TEXT` | Last sender address |
+| `first_seen` | `INTEGER NOT NULL` | First reception, Unix milliseconds UTC |
+| `last_seen` | `INTEGER NOT NULL` | Last reception, Unix milliseconds UTC |
+| `message_count` | `INTEGER NOT NULL` | Messages since first seen; **not** reduced by the retention |
+| `last_severity` | `INTEGER` | Severity of the last message |
+
+## Retention and Size
+
+- `SYSLOG_DB_RETENTION_DAYS` (default 14, `0` = keep everything) deletes messages by `received_at`, at startup and daily at 00:45 local time, in batches of 5,000 rows so the receiver keeps running in between.
+- Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
+- `hosts` keeps all hosts and their total counts.
+- Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
+
+## Monitoring
+
+- `/health` check `database`: `fail` if the database is not open or the last batch failed, `degraded` if the last retention run failed.
+- Metrics `phylax_syslog_db_*`: rows written, write errors, dropped rows, deleted rows, batch duration, pending rows, file size. See [monitoring.md](monitoring.md#database).
+
+## Inspecting the Database
+
+```bash
+# Read-only shell (sqlite3 on the host, the volume must be readable)
+sqlite3 -readonly volumes/data/syslog.db
+
+sqlite> SELECT hostname, message_count, datetime(last_seen / 1000, 'unixepoch', 'localtime') FROM hosts ORDER BY last_seen DESC;
+sqlite> SELECT datetime(received_at / 1000, 'unixepoch', 'localtime'), hostname, severity, message FROM messages ORDER BY id DESC LIMIT 20;
+```
+
+## Contract Fixture
+
+`npm run fixture:db` writes `build/fixture/syslog.db` with a fixed set of 14 messages (all formats, all severities, multi-line, structured data, two days) using the real writer. It is identical on every run and machine. The viewer tests read it, so a schema change that breaks the viewer fails CI. The messages are listed in `scripts/create-fixture-db.js`.

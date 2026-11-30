@@ -15,9 +15,12 @@ None at the moment. Please report problems as GitHub issues.
 
 ### Web GUI
 
-- [ ] Database writer (SQLite or TimescaleDB) in addition to or instead of the file writer
-- [ ] REST API for querying messages
-- [ ] WebSocket for live messages in the frontend
+Read-only web GUI in its own container, in the look and feel of TasmoFleet and the PMSS API Tester. Design and phases: [design/viewer-design-v0.2.md](design/viewer-design-v0.2.md).
+
+- [x] Phase 1: SQLite database writer in the service, in addition to the files ([database.md](database.md))
+- [ ] Phase 2: Phylax Syslog Viewer skeleton in `viewer/` (Go, templ, HTMX), overview and message list
+- [ ] Phase 3: message detail, live view (SSE), host list
+- [ ] Phase 4: Keycloak sign-in, security headers, browser tests
 
 ### Tests
 

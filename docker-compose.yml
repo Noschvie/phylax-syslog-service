@@ -20,6 +20,7 @@ services:
     # Volume mounts
     volumes:
       - ./volumes/logs:/var/log/syslog        # Log storage
+      - ./volumes/data:/var/lib/phylax        # Message database (SYSLOG_DB_ENABLED)
 
     # Environment variables
     # All configuration comes from .env file (mounted read-only)
@@ -28,13 +29,17 @@ services:
       - NODE_ENV=${NODE_ENV:-production}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - SYSLOG_PORT=${SYSLOG_PORT:-514}
-      - SYSLOG_UDP_BUFFER_SIZE=${SYSLOG_UDP_BUFFER_SIZE:-81920}
+      - SYSLOG_UDP_BUFFER_SIZE=${SYSLOG_UDP_BUFFER_SIZE:-1048576}
       - SYSLOG_LOG_DIR=${SYSLOG_LOG_DIR:-/var/log/syslog}
       - SYSLOG_FILE_SIZE_LIMIT=${SYSLOG_FILE_SIZE_LIMIT:-52428800}
       - SYSLOG_LOG_FORMAT=${SYSLOG_LOG_FORMAT:-standard}
       - SYSLOG_FLUSH_INTERVAL=${SYSLOG_FLUSH_INTERVAL:-5000}
       - SYSLOG_MAX_LOGGERS=${SYSLOG_MAX_LOGGERS:-1000}
       - SYSLOG_LOGGER_IDLE_TIMEOUT=${SYSLOG_LOGGER_IDLE_TIMEOUT:-3600000}
+      - SYSLOG_DB_ENABLED=${SYSLOG_DB_ENABLED:-false}
+      - SYSLOG_DB_PATH=${SYSLOG_DB_PATH:-/var/lib/phylax/syslog.db}
+      - SYSLOG_DB_FLUSH_INTERVAL=${SYSLOG_DB_FLUSH_INTERVAL:-1000}
+      - SYSLOG_DB_RETENTION_DAYS=${SYSLOG_DB_RETENTION_DAYS:-14}
       - HEALTH_HOST=${HEALTH_HOST:-127.0.0.1}
       - HEALTH_PORT=${HEALTH_PORT:-8080}
       - HEARTBEAT_ENABLED=${HEARTBEAT_ENABLED:-false}

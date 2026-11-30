@@ -16,6 +16,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **One file per host** (`<hostname>.log`), file names sanitized against path traversal
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
 - **Retention**: rotated files and archives are deleted after a configurable number of days
+- **Message database** (optional): all messages additionally in SQLite, as data source for the Phylax Syslog Viewer
 - **Buffered writes** with a configurable flush interval
 - **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
 - **Structured JSON logging** of the service itself (pino)
@@ -54,14 +55,16 @@ For local development without Docker see [docs/development.md](docs/development.
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, parsing, file rotation, shutdown |
 | [docs/configuration.md](docs/configuration.md) | All environment variables, `.env` setup, time zones |
 | [docs/deployment.md](docs/deployment.md) | Docker images and tags, Compose, health check, permissions, troubleshooting |
+| [docs/database.md](docs/database.md) | Message database: schema, access rules, retention, size |
 | [docs/monitoring.md](docs/monitoring.md) | `/health` checks, `/metrics`, Prometheus scrape config and alerts, Uptime Kuma |
 | [docs/development.md](docs/development.md) | Local setup, scripts, tests, CI/CD, release process |
 | [docs/roadmap.md](docs/roadmap.md) | Open issues and planned features |
+| [docs/design/viewer-design-v0.2.md](docs/design/viewer-design-v0.2.md) | Design of the planned web GUI, Phylax Syslog Viewer |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## License
 
-Copyright (C) 2026 Norbert
+Copyright (C) 2026 Noschvie
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 

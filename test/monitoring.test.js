@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import fs from 'fs';
@@ -32,7 +32,7 @@ describe('Monitoring endpoints', () => {
     expect(health.status).toBe('ok');
     expect(health.version).toBe('test-1.2.3');
     expect(Object.keys(health.checks).sort()).toEqual(
-      ['compression', 'flush', 'loggers', 'retention', 'storage', 'udp'].sort(),
+      ['compression', 'database', 'flush', 'loggers', 'retention', 'storage', 'udp'].sort(),
     );
   });
 
@@ -74,6 +74,10 @@ describe('Monitoring endpoints', () => {
     expect(metrics).toContain('phylax_syslog_build_info{version="test-1.2.3"');
     expect(metrics).toContain('# TYPE phylax_syslog_write_duration_seconds summary');
     expect(metricValue(metrics, 'process_resident_memory_bytes')).toBeGreaterThan(0);
+    expect(metricValue(metrics, 'phylax_syslog_udp_receive_buffer_bytes')).toBeGreaterThan(0);
+    if (process.platform === 'linux') {
+      expect(metricValue(metrics, 'phylax_syslog_udp_receive_drops_total')).toBe(0);
+    }
   });
 
   test('HEAD works, unknown paths answer 404 and other methods 405', async () => {

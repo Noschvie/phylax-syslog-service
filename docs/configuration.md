@@ -26,7 +26,7 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SYSLOG_PORT` | `514` | UDP port to listen on (1–65535) |
-| `SYSLOG_UDP_BUFFER_SIZE` | `81920` | Requested socket receive and send buffer size in bytes. The kernel may cap the value (`net.core.rmem_max`); the actual value is logged at `debug` level. |
+| `SYSLOG_UDP_BUFFER_SIZE` | `1048576` (1 MiB) | Socket receive buffer in bytes. Messages arriving in a burst wait here; when it is full, the kernel drops them. Linux caps the value at `net.core.rmem_max` of the host and the service logs a warning; see [deployment.md](deployment.md#udp-receive-buffer). The effective size is logged at startup and exported as metric. |
 
 ### Log files
 
@@ -42,6 +42,17 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
+
+### Message database
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_DB_ENABLED` | `false` | Write every message into a SQLite database in addition to the log files (data source of the Phylax Syslog Viewer) |
+| `SYSLOG_DB_PATH` | `/var/lib/phylax/syslog.db` | Database file. In Docker inside the data volume (`./volumes/data`); locally e.g. `./data/syslog.db` |
+| `SYSLOG_DB_FLUSH_INTERVAL` | `1000` | Milliseconds between two database batches |
+| `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages older than this many days from the database (startup and daily at 00:45). Independent of `SYSLOG_LOG_RETENTION_DAYS`. `0` keeps everything. |
+
+Details: [database.md](database.md)
 
 ### Health and metrics
 

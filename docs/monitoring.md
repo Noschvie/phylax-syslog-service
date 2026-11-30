@@ -45,7 +45,8 @@ curl -s http://127.0.0.1:8080/health
     "flush": { "status": "ok", "message": "Last flush 2 s ago" },
     "compression": { "status": "ok", "message": "0 files waiting for compression" },
     "retention": { "status": "ok", "message": "Last cleanup 2026-12-01T23:30:00.012Z" },
-    "loggers": { "status": "ok", "message": "42/1000 loggers active" }
+    "loggers": { "status": "ok", "message": "42/1000 loggers active" },
+    "database": { "status": "ok", "message": "312.4 MB, 0 messages pending" }
   }
 }
 ```
@@ -60,6 +61,7 @@ Every check is `ok`, `degraded` or `fail`. The overall `status` is the worst of 
 | `compression` | – | Last compression failed (until the next success), or more than 50 files waiting |
 | `retention` | – | Last cleanup run failed |
 | `loggers` | – | `SYSLOG_MAX_LOGGERS` reached within the last hour (messages go to `_overflow.log`) |
+| `database` | Database not open, or the last batch failed (`ok` with "Disabled" when `SYSLOG_DB_ENABLED=false`) | Last database retention run failed |
 
 | Overall status | HTTP status | Docker |
 | --- | --- | --- |
@@ -95,6 +97,9 @@ All service metrics start with `phylax_syslog_`. Counters start at 0 and are res
 | `phylax_syslog_received_bytes_total` | counter | Bytes received |
 | `phylax_syslog_message_errors_total` | counter | Messages that could not be processed (internal error) |
 | `phylax_syslog_socket_errors_total` | counter | Errors of the UDP socket |
+| `phylax_syslog_udp_receive_drops_total` | counter | Datagrams dropped by the kernel because the receive buffer was full (Linux, read from `/proc/net/udp`) |
+| `phylax_syslog_udp_receive_queue_bytes` | gauge | Bytes waiting in the receive buffer (Linux) |
+| `phylax_syslog_udp_receive_buffer_bytes` | gauge | Effective receive buffer as reported by the kernel (Linux reports twice the granted value) |
 
 ### Writing
 
@@ -126,6 +131,20 @@ All service metrics start with `phylax_syslog_`. Counters start at 0 and are res
 | `phylax_syslog_compression_queue_length` | gauge | Files waiting for compression |
 | `phylax_syslog_retention_runs_total{result}` | counter | Retention runs: `success`, `failure` |
 | `phylax_syslog_retention_deleted_files_total` | counter | Files deleted by the retention |
+
+### Database
+
+Only when `SYSLOG_DB_ENABLED=true` (otherwise they stay at 0).
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `phylax_syslog_db_rows_written_total` | counter | Messages written to the database |
+| `phylax_syslog_db_write_errors_total` | counter | Failed batches (rows are kept and retried) |
+| `phylax_syslog_db_rows_dropped_total` | counter | Messages dropped after repeated write errors (buffer full) |
+| `phylax_syslog_db_rows_deleted_total` | counter | Messages deleted by the database retention |
+| `phylax_syslog_db_batch_duration_seconds` | summary | Duration of one batch |
+| `phylax_syslog_db_pending_rows` | gauge | Messages waiting for the next batch |
+| `phylax_syslog_db_size_bytes` | gauge | Database file including the WAL file |
 
 ### Process
 
@@ -168,6 +187,11 @@ Example alerts:
 groups:
   - name: phylax-syslog
     rules:
+      - alert: PhylaxSyslogUdpDrops
+        expr: increase(phylax_syslog_udp_receive_drops_total[10m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: 'Syslog messages dropped by the kernel (receive buffer full)' }
+
       - alert: PhylaxSyslogWriteErrors
         expr: increase(phylax_syslog_write_errors_total[10m]) > 0
         labels: { severity: critical }
@@ -188,6 +212,11 @@ groups:
         expr: increase(phylax_syslog_overflow_messages_total[1h]) > 0
         labels: { severity: warning }
         annotations: { summary: 'Logger limit reached, messages go to _overflow.log' }
+
+      - alert: PhylaxSyslogDatabaseWriteErrors
+        expr: increase(phylax_syslog_db_write_errors_total[10m]) > 0
+        labels: { severity: critical }
+        annotations: { summary: 'Messages cannot be written to the database' }
 
       - alert: PhylaxSyslogCompressionFailed
         expr: increase(phylax_syslog_compressions_total{result="failure"}[1d]) > 0

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
@@ -36,6 +36,21 @@ export const messageErrors = registry.counter({
 export const socketErrors = registry.counter({
   name: `${PREFIX}socket_errors_total`,
   help: 'Errors reported by the UDP socket',
+});
+
+export const udpReceiveDrops = registry.counter({
+  name: `${PREFIX}udp_receive_drops_total`,
+  help: 'Datagrams dropped by the kernel because the socket receive buffer was full (Linux)',
+});
+
+export const udpReceiveQueueBytes = registry.gauge({
+  name: `${PREFIX}udp_receive_queue_bytes`,
+  help: 'Bytes waiting in the socket receive buffer (Linux)',
+});
+
+export const udpReceiveBufferBytes = registry.gauge({
+  name: `${PREFIX}udp_receive_buffer_bytes`,
+  help: 'Effective socket receive buffer size as reported by the kernel',
 });
 
 // --- Writing -----------------------------------------------------------------
@@ -128,6 +143,43 @@ export const retentionRuns = registry.counter({
 export const retentionDeletedFiles = registry.counter({
   name: `${PREFIX}retention_deleted_files_total`,
   help: 'Rotated files and archives deleted by the retention cleanup',
+});
+
+// --- Database (SYSLOG_DB_ENABLED) -------------------------------------------
+
+export const dbRowsWritten = registry.counter({
+  name: `${PREFIX}db_rows_written_total`,
+  help: 'Messages written to the database',
+});
+
+export const dbWriteErrors = registry.counter({
+  name: `${PREFIX}db_write_errors_total`,
+  help: 'Failed database batches (rows are kept and retried)',
+});
+
+export const dbRowsDropped = registry.counter({
+  name: `${PREFIX}db_rows_dropped_total`,
+  help: 'Messages dropped because the database buffer was full after repeated write errors',
+});
+
+export const dbRowsDeleted = registry.counter({
+  name: `${PREFIX}db_rows_deleted_total`,
+  help: 'Messages deleted from the database by the retention',
+});
+
+export const dbBatchDuration = registry.summary({
+  name: `${PREFIX}db_batch_duration_seconds`,
+  help: 'Duration of writing one batch to the database',
+});
+
+export const dbPendingRows = registry.gauge({
+  name: `${PREFIX}db_pending_rows`,
+  help: 'Messages waiting for the next database batch',
+});
+
+export const dbSizeBytes = registry.gauge({
+  name: `${PREFIX}db_size_bytes`,
+  help: 'Size of the database file including the WAL file',
 });
 
 // --- Process -----------------------------------------------------------------

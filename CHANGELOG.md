@@ -8,6 +8,31 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.3
+------------
+
+### Fixed
+- The default `SYSLOG_UDP_BUFFER_SIZE=81920` made the socket receive buffer smaller than the Linux default, so bursts of messages were dropped earlier than necessary. The default is now 1 MiB (burst test with 5,000 messages: 3,659 instead of 1,573 received).
+
+### Added
+- Warning at startup when the kernel caps the receive buffer at `net.core.rmem_max`, with the command to raise it.
+- Metrics `phylax_syslog_udp_receive_drops_total` (datagrams dropped by the kernel), `phylax_syslog_udp_receive_queue_bytes` and `phylax_syslog_udp_receive_buffer_bytes`.
+
+### Changed
+- The send buffer of the receive socket is no longer set (the socket never sends).
+
+### Added
+- Optional message database (`SYSLOG_DB_ENABLED=true`): every message is written into a SQLite database in addition to the log files, as data source for the planned Phylax Syslog Viewer. Built-in `node:sqlite`, WAL mode, batches every second (`SYSLOG_DB_FLUSH_INTERVAL`), full-text index, hosts table, own retention (`SYSLOG_DB_RETENTION_DAYS`, default 14 days). Schema reference: `docs/database.md`.
+- `/health` check `database` and metrics `phylax_syslog_db_*`.
+- Data volume `./volumes/data` (`/var/lib/phylax`) in the Compose files and the image.
+- `npm run fixture:db`: contract fixture database for the viewer tests.
+
+### Added
+- Design document for the planned web GUI, the Phylax Syslog Viewer: `docs/design/viewer-design-v0.2.md`.
+
+### Changed
+- Copyright holder in SPDX headers and the README license notice is `Noschvie`.
+
 2026-12-01.2
 ------------
 

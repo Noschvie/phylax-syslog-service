@@ -63,6 +63,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm run test:coverage` | Coverage as text report |
 | `npm run lint` / `lint:fix` | ESLint for the whole repository (code quality) |
 | `npm run format` / `format:check` | Prettier for the whole repository (formatting) |
+| `npm run fixture:db` | Write the contract fixture database `build/fixture/syslog.db` (see [database.md](database.md#contract-fixture)) |
 | `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service (exit code 0 or 1) |
 | `npm run docker:build` | Build a local image `phylax-syslog:latest` |
 | `npm run docker:run` / `docker:logs` / `docker:stop` | Docker Compose with `docker-compose.yml` |
@@ -88,6 +89,9 @@ phylax-syslog-service/
 │   │   ├── syslogLogger.js      # Buffering, writing, rotation
 │   │   ├── logZipper.js         # ZIP compression
 │   │   └── logRetention.js      # Deletes expired files
+│   ├── db/
+│   │   ├── schema.js            # Database schema and migrations
+│   │   └── databaseWriter.js    # Batched writes, hosts, database retention
 │   └── utils/
 │       ├── env.js               # Loads .env before anything else
 │       ├── logger.js            # pino setup
@@ -96,6 +100,7 @@ phylax-syslog-service/
 │       └── workQueue.js         # Sequential async task queue
 ├── test/                        # Jest tests (*.test.js), helpers/ to start the service
 ├── scripts/
+│   ├── create-fixture-db.js     # Contract fixture database for the viewer
 │   └── update-changelog-for-release.js
 ├── docs/                        # Detailed documentation
 ├── .github/                     # Workflows, Dependabot
@@ -119,7 +124,7 @@ How the components work together: [architecture.md](architecture.md).
 - New source files start with the SPDX header:
 
   ```js
-  // SPDX-FileCopyrightText: 2026 Norbert
+  // SPDX-FileCopyrightText: 2026 Noschvie
   // SPDX-License-Identifier: AGPL-3.0-or-later
   ```
 

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 export default async function () {

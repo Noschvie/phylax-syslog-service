@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Norbert
+// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { MetricsRegistry } from '../src/utils/metricsRegistry.js';
@@ -130,6 +130,19 @@ describe('MetricsRegistry', () => {
       }),
     ).rejects.toThrow('fail');
     expect(summary.count).toBe(1);
+  });
+
+  test('counters can take their value from an external source', () => {
+    let kernelValue = 5;
+    registry.counter({ name: 'test_drops_total', help: 'Drops', collect: () => kernelValue });
+    const missing = registry.counter({ name: 'test_missing_total', help: 'Missing' });
+    missing.setCollector(() => null);
+
+    expect(registry.render()).toContain('test_drops_total 5');
+    kernelValue = 8;
+    const output = registry.render();
+    expect(output).toContain('test_drops_total 8');
+    expect(output).not.toMatch(/^test_missing_total /m);
   });
 
   test('reset() keeps counters without labels and initial label sets at 0', () => {
