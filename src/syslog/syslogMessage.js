@@ -49,8 +49,11 @@ const LEVEL_NAMES = Object.entries(SyslogLevel).reduce((acc, [name, value]) => {
   return acc;
 }, {});
 
+// All patterns that capture the message text use the "s" (dotAll) flag, so
+// multi-line messages are not cut off at the first line break.
+
 // Regex pattern for parsing syslog tag (usually in format "tag:" or "tag[pid]:")
-const TAG_PATTERN = /^([^[\s:]+)(?:\[\d+])?:\s*(.*)$/;
+const TAG_PATTERN = /^([^[\s:]+)(?:\[\d+])?:\s*(.*)$/s;
 
 // Regex pattern for extracting priority value
 const PRIORITY_PATTERN = /^<(\d+)>/;
@@ -74,14 +77,14 @@ function formatLocalDateTime(date) {
 }
 
 // Regex pattern for RFC 3164 timestamp (Mmm dd hh:mm:ss)
-const RFC3164_TIMESTAMP_PATTERN = /^(\w{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(.+)/;
+const RFC3164_TIMESTAMP_PATTERN = /^(\w{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(.+)/s;
 
 // Regex pattern for hostname and message extraction
-const HOSTNAME_PATTERN = /^(\S+)\s+(.*)$/;
+const HOSTNAME_PATTERN = /^(\S+)\s+(.*)$/s;
 
 // Regex pattern for ISO 8601 timestamp (YYYY-MM-DD HH:mm:ss,fff)
 const ISO8601_TIMESTAMP_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2}),(\d{3})\s+(.+)/;
+  /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2}),(\d{3})\s+(.+)/s;
 
 // RFC 5424 header: VERSION (1-2 digits) followed by a space
 const RFC5424_VERSION_PATTERN = /^\s*\d{1,2} /;
@@ -89,6 +92,33 @@ const RFC5424_VERSION_PATTERN = /^\s*\d{1,2} /;
 // RFC 5424 / RFC 3339 timestamp, e.g. 2026-07-24T20:17:27.953000+01:00 or 2026-11-30T20:00:00Z
 const RFC5424_TIMESTAMP_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+// Line terminators and NUL bytes that many senders append to a datagram
+const TRAILING_TERMINATORS = /[\r\n\0]+$/;
+
+// Control characters that must not reach a log file line (everything below
+// 0x20 except TAB, plus DEL). Escaped like rsyslog does: "#" + 3-digit octal.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\x00-\x08\x0A-\x1F\x7F]/g;
+
+/**
+ * Escape control characters so that every message stays on a single line.
+ * Example: "line1\nline2" -> "line1#012line2"
+ */
+function escapeControlCharacters(value) {
+  if (!value) return value;
+  return value.replace(
+    CONTROL_CHARACTERS,
+    (char) => `#${char.charCodeAt(0).toString(8).padStart(3, '0')}`,
+  );
+}
+
+/**
+ * Join the non-empty fields of a log line with single spaces
+ */
+function joinFields(fields) {
+  return fields.filter((field) => field).join(' ');
+}
 
 // RFC 5424 NILVALUE and the optional byte order mark at the start of MSG
 const NILVALUE = '-';
@@ -101,7 +131,8 @@ const UTF8_BOM = '\uFEFF';
  */
 class SyslogMessage {
   constructor(rawMessage, receptionTime = new Date(), senderAddress = null) {
-    this.rawMessage = rawMessage;
+    // Strip trailing line terminators; embedded ones are escaped when formatting
+    this.rawMessage = String(rawMessage).replace(TRAILING_TERMINATORS, '');
     this.receptionTime = receptionTime;
     this.senderAddress = senderAddress;
     this.timestamp = null;
@@ -432,14 +463,17 @@ class SyslogMessage {
   /**
    * Get a formatted log line (for writing to file)
    * Format: TIMESTAMP HOSTNAME [TAG] MESSAGE (using local time, not UTC)
+   * Control characters are escaped (#ooo), so the result is always a single line.
    */
   getFormattedLine() {
     const timestamp = this.timestamp
       ? formatLocalDateTime(this.timestamp)
       : formatLocalDateTime(new Date(this.receptionTime));
 
-    const tag = this.tag ? `[${this.tag}]` : '';
-    return `${timestamp} ${this.hostname} ${tag} ${this.message}`.trim();
+    const tag = this.tag ? `[${escapeControlCharacters(this.tag)}]` : '';
+    const hostname = escapeControlCharacters(this.hostname);
+    const message = escapeControlCharacters(this.message);
+    return joinFields([timestamp, hostname, tag, message]);
   }
 
   /**
@@ -458,9 +492,11 @@ class SyslogMessage {
       : receptionTimestamp;
 
     const senderAddr = this.senderAddress || '-';
-    const tag = this.tag ? `[${this.tag}]` : '';
+    const tag = this.tag ? `[${escapeControlCharacters(this.tag)}]` : '';
+    const hostname = escapeControlCharacters(this.hostname);
+    const message = escapeControlCharacters(this.message);
 
-    return `${receptionTimestamp} ${senderAddr} ${messageTimestamp} ${this.hostname} ${tag} ${this.message}`.trim();
+    return joinFields([receptionTimestamp, senderAddr, messageTimestamp, hostname, tag, message]);
   }
 
   /**
