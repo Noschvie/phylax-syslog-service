@@ -57,11 +57,12 @@ For local development without Docker see [docs/development.md](docs/development.
 | [docs/monitoring.md](docs/monitoring.md) | `/health` checks, `/metrics`, Prometheus scrape config and alerts, Uptime Kuma |
 | [docs/development.md](docs/development.md) | Local setup, scripts, tests, CI/CD, release process |
 | [docs/roadmap.md](docs/roadmap.md) | Open issues and planned features |
+| [docs/design/gui-design-v0.1.md](docs/design/gui-design-v0.1.md) | Design of the planned web GUI (draft) |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## License
 
-Copyright (C) 2026 Norbert
+Copyright (C) 2026 Noschvie
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
