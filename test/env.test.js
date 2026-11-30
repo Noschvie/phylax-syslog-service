@@ -89,3 +89,36 @@ describe('default log directory', () => {
     }
   });
 });
+
+describe('SYSLOG_LOG_RETENTION_DAYS validation', () => {
+  let workDir;
+
+  beforeEach(() => {
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-env-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  });
+
+  const loadRetentionDays = (value) =>
+    runInDir(
+      workDir,
+      `const { default: config } = await import('${moduleUrl('src/config.js')}');
+       process.stdout.write('\\nDAYS=' + config.syslogLogRetentionDays);`,
+      {
+        ...cleanEnv(),
+        LOG_LEVEL: 'silent',
+        SYSLOG_LOG_DIR: workDir,
+        SYSLOG_LOG_RETENTION_DAYS: value,
+      },
+    );
+
+  test('accepts 0 to disable retention', () => {
+    expect(loadRetentionDays('0')).toContain('DAYS=0');
+  });
+
+  test('rejects negative values', () => {
+    expect(() => loadRetentionDays('-1')).toThrow(/SYSLOG_LOG_RETENTION_DAYS must be >= 0/);
+  });
+});

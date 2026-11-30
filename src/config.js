@@ -28,6 +28,14 @@ const validatePositiveNumber = (value, name, minValue = 0) => {
   return num;
 };
 
+const validateNonNegativeNumber = (value, name) => {
+  const num = parseInt(value, 10);
+  if (Number.isNaN(num) || num < 0) {
+    throw new Error(`${name} must be >= 0, got: ${value}`);
+  }
+  return num;
+};
+
 const validateDirectory = (dirPath, name) => {
   try {
     if (!fs.existsSync(dirPath)) {
@@ -119,11 +127,10 @@ const config = {
   ),
   heartbeatDestination: process.env.HEARTBEAT_DESTINATION || '127.0.0.1',
 
-  // Log Retention (Optional)
-  syslogLogRetentionDays: validatePositiveNumber(
+  // Log Retention: delete rotated files older than N days, 0 = keep forever
+  syslogLogRetentionDays: validateNonNegativeNumber(
     process.env.SYSLOG_LOG_RETENTION_DAYS || '30',
     'SYSLOG_LOG_RETENTION_DAYS',
-    0,
   ),
 };
 
@@ -135,6 +142,7 @@ logger.info({
   syslogLogDir: config.syslogLogDir,
   syslogFileSizeLimit: config.syslogFileSizeLimit,
   syslogFlushInterval: config.syslogFlushInterval,
+  syslogLogRetentionDays: config.syslogLogRetentionDays,
   heartbeatEnabled: config.heartbeatEnabled,
 }, 'Configuration loaded');
 
