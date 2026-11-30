@@ -4,7 +4,7 @@
 **Date:** 1 December 2026
 **Status:** Decisions of version 0.1 taken (section 11); basis for phase 1
 
-**Changes from 0.1:** name Phylax Syslog Viewer (image `phylax-syslog-viewer`, folder `viewer/`), Keycloak sign-in as in the PMSS API Tester with client role `syslog-viewer`, word and prefix full-text search, database retention 14 days, times in the browser's time zone, port 8090.
+**Changes from 0.1:** name Phylax Syslog Viewer (image `phylax-syslog-viewer`, folder `viewer/`), Keycloak sign-in as in the PMSS API Tester with client role `syslog-viewer`, word and prefix full-text search, database retention 14 days, times in the time zone of the container (`TZ`, same as the service), port 8090.
 
 ---
 
@@ -178,6 +178,7 @@ services:
     environment:
       - SYSLOG_DB_ENABLED=true
       - SYSLOG_DB_PATH=/var/lib/phylax/syslog.db
+      - TZ=Europe/Vienna             # log files and viewer show the same times
       - HEALTH_HOST=0.0.0.0          # reachable for the viewer inside the Compose network, not published
     volumes:
       - ./volumes/logs:/var/log/syslog
@@ -190,6 +191,7 @@ services:
     environment:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:8080
+      - TZ=Europe/Vienna             # same as the service
       - OIDC_ISSUER_URL=https://keycloak.example.org/realms/Tasmofleet
       - OIDC_CLIENT_ID=phylax-syslog-viewer
       - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET}
@@ -223,7 +225,7 @@ The service owns the schema and migrates it on start. The schema version is stor
 
 Indexes: `(received_at)`, `(hostname, received_at)`, `(severity, received_at)`.
 
-Times are stored in UTC and shown in the browser's time zone (section 5.6).
+Times are stored in UTC and shown in the time zone of the viewer container (section 5.6).
 
 ### 4.2 Full-text Search
 
@@ -289,11 +291,12 @@ New metrics of the service: rows written, write errors, batch duration, database
 
 ### 5.6 Time Zone
 
-All times are shown in the time zone of the browser. The pages are rendered on the server, so the server needs that zone:
+All times are shown in the time zone of the viewer container, set with `TZ` (e.g. `Europe/Vienna`). The Compose file sets the same `TZ` for the service and the viewer, so the viewer shows exactly the times that are in the log files.
 
-- `app.js` reads it with `Intl.DateTimeFormat().resolvedOptions().timeZone` and stores it in the cookie `tz` (no personal data, not used for anything else). If the cookie was missing or different, the page reloads once.
-- The server validates the name against the IANA time zone database and renders times and time-range filters ("today", custom dates) in that zone. Without a valid cookie it uses UTC and says so in the page footer.
-- Every displayed time carries the full UTC value in `<time datetime="…">`.
+- Time-range filters ("last 24 h", "today", custom dates) use the same zone.
+- The zone abbreviation (`CET` / `CEST`) is shown in the column header of times and in the page footer.
+- Every displayed time carries the full UTC value in `<time datetime="…">` (tooltip, copy).
+- The distroless image contains no time zone database. The binary embeds it with the Go package `time/tzdata` (about 450 KB), otherwise `TZ` would silently fall back to UTC. An unknown `TZ` stops the viewer at startup with an error.
 
 ## 6. Security and Privacy
 
@@ -323,6 +326,7 @@ All times are shown in the time zone of the browser. The pages are rendered on t
 | `SYSLOG_SERVICE_URL` | – | Base URL of the service for `/health` and `/metrics`; without it the status cards show "not configured" |
 | `LIVE_POLL_INTERVAL` | `1s` | Poll interval of the live view |
 | `HOST_QUIET_AFTER` | `24h` | Mark hosts without messages for this long |
+| `TZ` | `UTC` | Time zone for displayed times and time-range filters; set the same value as for the service |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL`, `OIDC_COOKIE_SECURE` | – | Keycloak sign-in, same names and meaning as in the PMSS API Tester |
 | `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role required for access |
 
@@ -359,7 +363,7 @@ All times are shown in the time zone of the browser. The pages are rendered on t
 | Role | Client role `syslog-viewer` |
 | Full-text search | Simple: `unicode61` word index, words searched as prefixes |
 | Database retention | 14 days |
-| Displayed time zone | Time zone of the browser |
+| Displayed time zone | `TZ` of the container, same as the service (e.g. `Europe/Vienna`) |
 | Name | Phylax Syslog Viewer, image `phylax-syslog-viewer`, folder `viewer/` |
 | Port | 8090, inside the container and on the host |
 
@@ -379,6 +383,6 @@ All times are shown in the time zone of the browser. The pages are rendered on t
 | viewer image | Static binary on distroless, `nonroot`, multi-arch by cross-compilation |
 | Sign-in | Keycloak OIDC as in the PMSS API Tester, realm `Tasmofleet`, client role `syslog-viewer` |
 | Full-text search | FTS5 `unicode61`, prefix search per word |
-| Times | Stored in UTC, shown in the browser's time zone |
+| Times | Stored in UTC, shown in the container's `TZ` (time zone database embedded) |
 | Port | 8090 |
 | Scope | Read-only |
