@@ -137,15 +137,20 @@ How the components work together: [architecture.md](architecture.md).
 
 ## Release Process
 
-Releases use date-based versions `vYYYY.MM.DD`.
+Releases use date-based versions `vYYYY.MM.DD`. A further release on the same day gets a sequence number: `vYYYY.MM.DD.1`, `.2`, …
 
-1. Make sure everything for the release is merged into `development` and listed under `Unreleased` in `CHANGELOG.md`.
+1. Make sure everything for the release is merged into `development`, CI is green, and the changes are listed under `Unreleased` in `CHANGELOG.md`.
 2. Run **Actions → Create Release → Run workflow** with the version, e.g. `v2026.12.01`.
+
+The workflow stops right away if the version format is invalid or the tag already exists.
 
 The workflow then
 
-1. inserts the release date as a heading below `Unreleased` in `CHANGELOG.md`, so the collected entries become the release section and an empty `Unreleased` stays on top, and commits this on `development`,
+1. inserts the release date (with sequence number, if any) as a heading below `Unreleased` in `CHANGELOG.md`, so the collected entries become the release section and an empty `Unreleased` stays on top, and commits this on `development`,
 2. merges `development` into `main`,
-3. creates and pushes the tag `vYYYY.MM.DD` (which triggers the image build with the version tags),
+3. creates and pushes the tag,
 4. merges `main` back into `development`,
-5. creates the GitHub release with a link to the changelog.
+5. creates the GitHub release with a link to the changelog,
+6. starts the **Docker Build** workflow for the tag, `main` and `development`.
+
+Step 6 is needed because pushes made with the workflow's `GITHUB_TOKEN` do not trigger other workflows. Without it, no images are built for releases. If a build has to be repeated, run **Actions → Docker Build & Push → Run workflow** and pick the tag or branch.
