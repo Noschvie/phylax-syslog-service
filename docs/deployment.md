@@ -11,7 +11,7 @@ ghcr.io/noschvie/phylax-syslog-service:<tag>
 | Tag | Source | Use |
 | --- | --- | --- |
 | `latest`, `main` | branch `main` | Latest release |
-| `<YYYY>.<MM>.<DD>`, `<YYYY>.<MM>` | release tag `vYYYY.MM.DD` | Pinned release (recommended for production) |
+| `<YYYY>.<MM>.<DD>[.<N>]` | release tag `vYYYY.MM.DD[.N]`, e.g. `2026.12.01.1` | Pinned release (recommended for production) |
 | `development` | branch `development` | Current development state |
 | `sha-<commit>` | every push | Single build; cleaned up regularly by the `cleanup-ghcr` workflow |
 
