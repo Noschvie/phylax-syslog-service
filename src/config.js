@@ -103,6 +103,19 @@ const config = {
     'SYSLOG_LOGGER_IDLE_TIMEOUT',
   ),
 
+  // Message database for the Phylax Syslog Viewer, in addition to the files
+  syslogDbEnabled: validateBoolean(process.env.SYSLOG_DB_ENABLED || 'false'),
+  syslogDbPath: process.env.SYSLOG_DB_PATH || '/var/lib/phylax/syslog.db',
+  syslogDbFlushInterval: validatePositiveNumber(
+    process.env.SYSLOG_DB_FLUSH_INTERVAL || '1000',
+    'SYSLOG_DB_FLUSH_INTERVAL',
+    0,
+  ),
+  syslogDbRetentionDays: validateNonNegativeNumber(
+    process.env.SYSLOG_DB_RETENTION_DAYS || '14',
+    'SYSLOG_DB_RETENTION_DAYS',
+  ),
+
   // Health and metrics endpoint (GET /health, GET /metrics)
   healthHost: process.env.HEALTH_HOST || '127.0.0.1',
   healthPort: validatePort(process.env.HEALTH_PORT || '8080', 'HEALTH_PORT'),
@@ -136,6 +149,9 @@ logger.info(
     syslogLogRetentionDays: config.syslogLogRetentionDays,
     syslogMaxLoggers: config.syslogMaxLoggers,
     syslogLoggerIdleTimeout: config.syslogLoggerIdleTimeout,
+    syslogDbEnabled: config.syslogDbEnabled,
+    syslogDbPath: config.syslogDbEnabled ? config.syslogDbPath : undefined,
+    syslogDbRetentionDays: config.syslogDbEnabled ? config.syslogDbRetentionDays : undefined,
     healthHost: config.healthHost,
     healthPort: config.healthPort,
     heartbeatEnabled: config.heartbeatEnabled,

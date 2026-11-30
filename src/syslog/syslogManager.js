@@ -6,6 +6,7 @@ import SyslogService from './syslogService.js';
 import SyslogLogger from './syslogLogger.js';
 import LogZipper from './logZipper.js';
 import LogRetention from './logRetention.js';
+import DatabaseWriter from '../db/databaseWriter.js';
 import {
   bufferedLines,
   compressionQueueLength,
@@ -41,6 +42,7 @@ class SyslogManager {
     this.lastFlushAt = null; // time of the last completed periodic flush
     this.logZipper = new LogZipper(config);
     this.logRetention = new LogRetention(config);
+    this.databaseWriter = config.syslogDbEnabled ? new DatabaseWriter(config) : null;
     this.isStopped = false;
 
     // Current state for GET /metrics
@@ -69,6 +71,11 @@ class SyslogManager {
 
       // Delete expired rotated files now and daily
       this.logRetention.start();
+
+      // Open the message database before the first message can arrive
+      if (this.databaseWriter) {
+        this.databaseWriter.start();
+      }
 
       // Start syslog service
       await this.syslogService.start();
@@ -104,6 +111,11 @@ class SyslogManager {
       await this._flushAllLoggers();
       logger.info('All loggers flushed');
 
+      // Write the last messages to the database and close it
+      if (this.databaseWriter) {
+        this.databaseWriter.stop();
+      }
+
       // Stop scheduled cleanup and compression queue
       this.logRetention.stop();
       await this.logZipper.stop();
@@ -133,6 +145,7 @@ class SyslogManager {
         overflowMessages: this.overflowMessagesTotal,
       },
       logZipper: this.logZipper.getStatus(),
+      database: this.databaseWriter ? this.databaseWriter.getStatus() : null,
     };
   }
 
@@ -149,6 +162,9 @@ class SyslogManager {
 
       // Log the message
       syslogLogger.log(message);
+      if (this.databaseWriter) {
+        this.databaseWriter.add(message);
+      }
 
       logger.debug(
         {

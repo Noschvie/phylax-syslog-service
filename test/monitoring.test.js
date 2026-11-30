@@ -32,7 +32,7 @@ describe('Monitoring endpoints', () => {
     expect(health.status).toBe('ok');
     expect(health.version).toBe('test-1.2.3');
     expect(Object.keys(health.checks).sort()).toEqual(
-      ['compression', 'flush', 'loggers', 'retention', 'storage', 'udp'].sort(),
+      ['compression', 'database', 'flush', 'loggers', 'retention', 'storage', 'udp'].sort(),
     );
   });
 

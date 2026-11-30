@@ -130,6 +130,43 @@ export const retentionDeletedFiles = registry.counter({
   help: 'Rotated files and archives deleted by the retention cleanup',
 });
 
+// --- Database (SYSLOG_DB_ENABLED) -------------------------------------------
+
+export const dbRowsWritten = registry.counter({
+  name: `${PREFIX}db_rows_written_total`,
+  help: 'Messages written to the database',
+});
+
+export const dbWriteErrors = registry.counter({
+  name: `${PREFIX}db_write_errors_total`,
+  help: 'Failed database batches (rows are kept and retried)',
+});
+
+export const dbRowsDropped = registry.counter({
+  name: `${PREFIX}db_rows_dropped_total`,
+  help: 'Messages dropped because the database buffer was full after repeated write errors',
+});
+
+export const dbRowsDeleted = registry.counter({
+  name: `${PREFIX}db_rows_deleted_total`,
+  help: 'Messages deleted from the database by the retention',
+});
+
+export const dbBatchDuration = registry.summary({
+  name: `${PREFIX}db_batch_duration_seconds`,
+  help: 'Duration of writing one batch to the database',
+});
+
+export const dbPendingRows = registry.gauge({
+  name: `${PREFIX}db_pending_rows`,
+  help: 'Messages waiting for the next database batch',
+});
+
+export const dbSizeBytes = registry.gauge({
+  name: `${PREFIX}db_size_bytes`,
+  help: 'Size of the database file including the WAL file',
+});
+
 // --- Process -----------------------------------------------------------------
 
 registry.gauge({
