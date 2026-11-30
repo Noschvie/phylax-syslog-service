@@ -117,6 +117,17 @@ const config = {
     .split(',')
     .map((s) => s.trim()),
 
+  // Logger limits: max. number of per-host loggers, release after idle time (0 = never)
+  syslogMaxLoggers: validatePositiveNumber(
+    process.env.SYSLOG_MAX_LOGGERS || '1000',
+    'SYSLOG_MAX_LOGGERS',
+    0,
+  ),
+  syslogLoggerIdleTimeout: validateNonNegativeNumber(
+    process.env.SYSLOG_LOGGER_IDLE_TIMEOUT || '3600000',
+    'SYSLOG_LOGGER_IDLE_TIMEOUT',
+  ),
+
   // Heartbeat Monitoring (Optional)
   heartbeatEnabled: validateBoolean(process.env.HEARTBEAT_ENABLED || 'false'),
   heartbeatPort: validatePort(process.env.HEARTBEAT_PORT || '11514', 'HEARTBEAT_PORT'),
@@ -143,6 +154,8 @@ logger.info({
   syslogFileSizeLimit: config.syslogFileSizeLimit,
   syslogFlushInterval: config.syslogFlushInterval,
   syslogLogRetentionDays: config.syslogLogRetentionDays,
+  syslogMaxLoggers: config.syslogMaxLoggers,
+  syslogLoggerIdleTimeout: config.syslogLoggerIdleTimeout,
   heartbeatEnabled: config.heartbeatEnabled,
 }, 'Configuration loaded');
 

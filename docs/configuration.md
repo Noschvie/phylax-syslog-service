@@ -43,6 +43,15 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | --- | --- | --- |
 | `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
 
+### Logger limits
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_MAX_LOGGERS` | `1000` | Maximum number of hosts with their own log file in memory. Further hosts are written to `_overflow.log`. Must be greater than 0. |
+| `SYSLOG_LOGGER_IDLE_TIMEOUT` | `3600000` (1 h) | Milliseconds without messages after which a host's logger is released from memory (the file stays). `0` = never release. |
+
+Details: [architecture.md](architecture.md#logger-limit-and-idle-release)
+
 ### Heartbeat (optional)
 
 | Variable | Default | Description |

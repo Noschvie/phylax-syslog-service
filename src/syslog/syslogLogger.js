@@ -32,10 +32,18 @@ class SyslogLogger {
     this.logFilePath = this._getLogFilePath();
     this.isStopped = false;
     this.ioChain = Promise.resolve();
+    this.lastActivityAt = Date.now();
 
     // Initialize file and pick up the size of an existing file (e.g. after a restart)
     this._ensureFileExists();
     this.currentFileSize = this._getExistingFileSize();
+
+    // An existing file that was last written on an earlier day still has to be
+    // rotated under that day with the next message.
+    const lastWriteDate = this._getExistingFileDate();
+    if (lastWriteDate && lastWriteDate < this.lastRotationDate) {
+      this.lastRotationDate = lastWriteDate;
+    }
   }
 
   /**
@@ -46,6 +54,7 @@ class SyslogLogger {
       logger.warn(`${this.name}: Logger stopped, ignoring message`);
       return;
     }
+    this.lastActivityAt = Date.now();
 
     // Rotate before buffering, so a message from the new day never ends up
     // in the previous day's file.
@@ -91,6 +100,7 @@ class SyslogLogger {
       fileSize: this.currentFileSize,
       filePath: this.logFilePath,
       isStopped: this.isStopped,
+      lastActivityAt: new Date(this.lastActivityAt).toISOString(),
     };
   }
 
@@ -253,10 +263,29 @@ class SyslogLogger {
   }
 
   /**
+   * Local date (YYYY-MM-DD) of the last write to a non-empty active file, or null
+   */
+  _getExistingFileDate() {
+    try {
+      const stats = fs.statSync(this.logFilePath);
+      return stats.size > 0 ? this._formatDate(stats.mtime) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Sanitize hostname to prevent path traversal
    */
   _getSanitizedName() {
-    return this.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    return SyslogLogger.sanitizeName(this.name);
+  }
+
+  /**
+   * File-system safe form of a hostname, used for the file name
+   */
+  static sanitizeName(name) {
+    return name.replace(/[^a-zA-Z0-9._-]/g, '_');
   }
 
   /**
@@ -295,10 +324,13 @@ class SyslogLogger {
    * Get the current date in YYYY-MM-DD format (using local time, not UTC)
    */
   _getCurrentDate() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
+    return this._formatDate(new Date());
+  }
+
+  _formatDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }
 }

@@ -115,6 +115,9 @@ Point the syslog target of your devices to the Docker host, UDP port 514.
 | No messages at all | Is the port published as UDP (`514:514/udp`)? Does the host firewall allow UDP 514? Test with `echo "<14>Nov 30 21:00:00 test app: hi" \| nc -u -w1 <host> 514` |
 | Startup error `... must be a valid port` / `Expected boolean value` | Invalid value in `.env`, see [configuration.md](configuration.md) |
 | Timestamps off by one or two hours | `TZ` missing or misspelled, see [configuration.md](configuration.md#time-zone) |
+| `_overflow.log` appears | More hosts than `SYSLOG_MAX_LOGGERS` sent messages within `SYSLOG_LOGGER_IDLE_TIMEOUT`. Check the warning `Logger limit reached` in the service log: legitimate hosts → raise the limit; unknown hostnames → someone is sending spoofed messages to port 514. |
+| Messages contain `#012` | Line breaks inside a message are written as `#012` so every message stays on one line, see [architecture.md](architecture.md#output-line-format). |
+| Container restarts repeatedly | The service exits with code 1 after fatal errors (`docker inspect --format '{{.State.ExitCode}}' phylax-syslog`); `unless-stopped` restarts it. Look for `"level":60` lines in the log. |
 | Disk filling up | Check `SYSLOG_LOG_RETENTION_DAYS` (logged at startup as `syslogLogRetentionDays`, `0` = keep forever) and the `LogRetention` lines in the service log. Lower the value or reduce `SYSLOG_FILE_SIZE_LIMIT`. |
 
 Service logs with only warnings and errors:

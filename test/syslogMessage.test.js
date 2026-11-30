@@ -194,6 +194,52 @@ describe('SyslogMessage', () => {
     });
   });
 
+  describe('Line terminators and control characters', () => {
+    test('should strip trailing newlines, carriage returns and NUL bytes', () => {
+      for (const ending of ['\n', '\r\n', '\0', '\n\0', '\r\n\r\n']) {
+        const msg = new SyslogMessage(`<14>Nov 30 21:00:00 server01 MyApp: Hello${ending}`);
+        expect(msg.message).toBe('Hello');
+      }
+    });
+
+    test('should strip trailing newlines from RFC 5424 messages', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - Hello\n');
+
+      expect(msg.message).toBe('Hello');
+    });
+
+    test('should keep trailing spaces and tabs inside the message', () => {
+      const msg = new SyslogMessage('<134>1 2026-11-30T20:00:00Z host1 app - - - a\tb\n');
+
+      expect(msg.message).toBe('a\tb');
+    });
+
+    test('should write a multi-line message as a single escaped line', () => {
+      const msg = new SyslogMessage(
+        '<14>Nov 30 21:00:00 server01 MyApp: line1\nline2\r\nline3',
+      );
+
+      expect(msg.message).toBe('line1\nline2\r\nline3'); // parsed value unchanged
+      for (const line of [msg.getFormattedLine(), msg.getExtendedFormattedLine()]) {
+        expect(line).not.toMatch(/[\r\n]/);
+        expect(line).toContain('line1#012line2#015#012line3');
+      }
+    });
+
+    test('should escape other control characters but keep tabs', () => {
+      const msg = new SyslogMessage('<14>Nov 30 21:00:00 server01 MyApp: a\x1bb\x7fc\td');
+
+      expect(msg.getFormattedLine()).toContain('a#033b#177c\td');
+    });
+
+    test('should escape control characters in the fallback hostname path', () => {
+      const msg = new SyslogMessage('raw\nmessage\n', new Date(), '10.0.0.1');
+
+      expect(msg.message).toBe('raw\nmessage');
+      expect(msg.getFormattedLine()).toMatch(/ 10\.0\.0\.1 raw#012message$/);
+    });
+  });
+
   describe('Formatting', () => {
     test('should format log line correctly', () => {
       const msg = new SyslogMessage('<14>Jul 24 10:30:45 server01 MyApp: Hello World');

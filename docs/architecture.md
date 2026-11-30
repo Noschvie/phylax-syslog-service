@@ -34,7 +34,7 @@ Messages are handed from component to component by direct method calls; there is
 | Service logger | `src/utils/logger.js` | pino instance for the service's own logs (JSON to stdout, `pino-pretty` when `NODE_ENV=development`) |
 | `SyslogService` | `src/syslog/syslogService.js` | UDP socket (`udp4`, `0.0.0.0`), sets receive/send buffer sizes, creates a `SyslogMessage` per datagram |
 | `SyslogMessage` | `src/syslog/syslogMessage.js` | Parses a raw message and formats the output line |
-| `SyslogManager` | `src/syslog/syslogManager.js` | Keeps one `SyslogLogger` per hostname, flushes all loggers, coordinates start/stop |
+| `SyslogManager` | `src/syslog/syslogManager.js` | Keeps one `SyslogLogger` per host (limited, idle ones are released), flushes all loggers, coordinates start/stop |
 | `SyslogLogger` | `src/syslog/syslogLogger.js` | Buffers lines for one host, appends them to the file, rotates by date and size |
 | `LogZipper` | `src/syslog/logZipper.js` | Compresses rotated files to ZIP (level 9) and deletes the original |
 | `LogRetention` | `src/syslog/logRetention.js` | Deletes rotated files and archives older than the retention period (node-cron) |
@@ -54,11 +54,12 @@ Each datagram is decoded as UTF-8 and the parsers are tried in this order. The f
 
 The parser extracts priority (facility and level), timestamp, hostname, tag and message text.
 
+Line terminators and NUL bytes at the end of a datagram (`\n`, `\r\n`, `\0`), which many senders append, are removed before parsing. Line breaks inside a message are kept in the parsed value; multi-line messages are parsed completely.
+
 - **RFC 5424**: the timestamp is parsed with its offset (`Z`, `+01:00`, `-03:30`, fractions of any length). `-` (NILVALUE) as timestamp or hostname is replaced by the reception time or the sender address. The APP-NAME becomes the tag. STRUCTURED-DATA (`[id param="value" ...]`, also with spaces and escaped characters in values) is separated from the message and kept in the `structuredData` property; it is not written to the log file. The message text is kept unchanged, a leading BOM is removed.
 - **RFC 3164** has no year in the timestamp. The year of the reception time is used; if that results in a time in the future, the previous year is taken.
 - **Fallback:** the complete raw message (including `<PRI>`) is stored as message text, the sender's IP address becomes the hostname, and the reception time becomes the timestamp. A message that ends up in a file named after an IP address therefore usually means that its format was not recognized.
 
-Known parser limitations are listed in the [roadmap](roadmap.md).
 
 ### Output line format
 
@@ -69,7 +70,18 @@ Timestamps are written in local time of the container (see `TZ` in [configuratio
 | `standard` (default) | `TIMESTAMP HOSTNAME [TAG] MESSAGE` |
 | `extended` | `RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE` |
 
-`TIMESTAMP` has the form `yyyy-MM-dd HH:mm:ss.fff`. `[TAG]` is omitted when the message has no tag.
+`TIMESTAMP` has the form `yyyy-MM-dd HH:mm:ss.fff`. `[TAG]` is omitted when the message has no tag. Fields are separated by single spaces.
+
+Every message is written as exactly one line. Control characters in hostname, tag and message are escaped like rsyslog does, as `#` followed by the three-digit octal code; tabs are kept:
+
+| Character | Written as |
+| --- | --- |
+| line feed `\n` | `#012` |
+| carriage return `\r` | `#015` |
+| escape `\x1b` | `#033` |
+| other characters below 0x20, DEL | `#000` … `#037`, `#177` |
+
+A multi-line stack trace therefore appears as `Exception: boom#012    at foo (app.js:1)#012    at ...`. To restore the line breaks when reading a file: `sed 's/#012/\n/g' host.log`.
 
 ## Writing and Rotation
 
@@ -95,7 +107,7 @@ All file operations of one logger (append, rotate) are chained into a single pro
 - **Daily:** with the first message after local midnight. Lines still buffered from the previous day are written to the old file first, then the file is rotated. A host that sends nothing after midnight is rotated with its next message.
 - **Size:** when the file size on disk plus the buffered bytes exceed `SYSLOG_FILE_SIZE_LIMIT`.
 
-Empty files are not rotated. After a restart the size of an existing `<host>.log` is taken into account.
+Empty files are not rotated. When a logger is created for an existing `<host>.log` (after a restart or after an idle logger was released), the file's size is taken into account, and a file last written on an earlier day is rotated under that day with the next message.
 
 ### Compression
 
@@ -106,6 +118,15 @@ Rotated files are passed to `LogZipper`, which processes them one at a time thro
 `LogRetention` deletes rotated files (`<host>.<date>[.<n>].log`) and archives (`….log.zip`) whose **file-name date** is more than `SYSLOG_LOG_RETENTION_DAYS` days before today. With the default of 30 days, a file dated exactly 30 days ago is kept and one dated 31 days ago is deleted. The active `<host>.log`, other files and directories are never touched.
 
 It runs once at startup and then daily at 00:30 local time (after the midnight rotation). Runs never overlap; failures are logged and retried with the next run. `SYSLOG_LOG_RETENTION_DAYS=0` disables it.
+
+### Logger limit and idle release
+
+Each host with its own file has a `SyslogLogger` in memory. Because hostnames come from the network and can be spoofed, their number is limited:
+
+- **Limit** (`SYSLOG_MAX_LOGGERS`, default 1000): when the limit is reached, messages of hosts without a logger are written to the shared file `_overflow.log`. The hostname is part of every line, so nothing is lost. A warning with the number of affected messages is logged at most once per minute.
+- **Idle release** (`SYSLOG_LOGGER_IDLE_TIMEOUT`, default 1 hour): after each periodic flush, loggers of hosts that sent nothing for that long and have nothing buffered are removed from memory, which frees their slot. The file stays; the next message of that host creates a new logger for it.
+
+Loggers are keyed by the sanitized file name, so hostnames that map to the same file share one logger.
 
 ## Health Endpoint
 
@@ -132,11 +153,20 @@ The Docker image uses this endpoint for its `HEALTHCHECK` (see [deployment.md](d
 
 **Shutdown** (`SIGTERM`, `SIGINT`, uncaught exception or unhandled rejection)
 
-1. Stop the flush timer and the heartbeat sender.
+1. Stop the flush timer, the heartbeat sender and the health server.
 2. Close the UDP socket (no new messages).
 3. Flush all loggers and wait for pending writes.
 4. Stop the retention schedule and the `WorkQueue`; a running compression is awaited for up to 60 seconds.
 5. Exit.
+
+The shutdown runs only once; further signals during the shutdown are logged as `Shutdown already in progress`.
+
+| Trigger | Exit code |
+| --- | --- |
+| `SIGTERM`, `SIGINT` | `0` |
+| uncaught exception, unhandled rejection (also during a running shutdown) | `1` |
+| error while stopping a component | `1` |
+| configuration error or failed start (e.g. port in use) | `1` |
 
 Docker's `stop_grace_period` in the Compose files is 30 seconds. A very large compression that is still running at that point is cut off by `SIGKILL`; the uncompressed rotated file remains on disk.
 

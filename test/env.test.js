@@ -122,3 +122,35 @@ describe('SYSLOG_LOG_RETENTION_DAYS validation', () => {
     expect(() => loadRetentionDays('-1')).toThrow(/SYSLOG_LOG_RETENTION_DAYS must be >= 0/);
   });
 });
+
+describe('Logger limit validation', () => {
+  let workDir;
+
+  beforeEach(() => {
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-env-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  });
+
+  const loadConfig = (vars) =>
+    runInDir(
+      workDir,
+      `const { default: config } = await import('${moduleUrl('src/config.js')}');
+       process.stdout.write('\\nLIMITS=' + config.syslogMaxLoggers + '/' + config.syslogLoggerIdleTimeout);`,
+      { ...cleanEnv(), LOG_LEVEL: 'silent', SYSLOG_LOG_DIR: workDir, ...vars },
+    );
+
+  test('uses 1000 loggers and 1 hour idle timeout by default', () => {
+    expect(loadConfig({})).toContain('LIMITS=1000/3600000');
+  });
+
+  test('accepts an idle timeout of 0 (never release)', () => {
+    expect(loadConfig({ SYSLOG_LOGGER_IDLE_TIMEOUT: '0' })).toContain('LIMITS=1000/0');
+  });
+
+  test('rejects a logger limit of 0', () => {
+    expect(() => loadConfig({ SYSLOG_MAX_LOGGERS: '0' })).toThrow(/SYSLOG_MAX_LOGGERS must be > 0/);
+  });
+});
