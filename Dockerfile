@@ -36,9 +36,9 @@ COPY src/ ./src/
 # Log directory, writable only for the service user.
 # The base image provides the unprivileged user "node" (UID/GID 1000), which
 # matches the default USER_ID/GROUP_ID of the Compose files.
-RUN mkdir -p /var/log/syslog && \
-    chown node:node /var/log/syslog && \
-    chmod 755 /var/log/syslog
+RUN mkdir -p /var/log/syslog /var/lib/phylax && \
+    chown node:node /var/log/syslog /var/lib/phylax && \
+    chmod 755 /var/log/syslog /var/lib/phylax
 
 USER node
 

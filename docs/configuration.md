@@ -43,6 +43,17 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | --- | --- | --- |
 | `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
 
+### Message database
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_DB_ENABLED` | `false` | Write every message into a SQLite database in addition to the log files (data source of the Phylax Syslog Viewer) |
+| `SYSLOG_DB_PATH` | `/var/lib/phylax/syslog.db` | Database file. In Docker inside the data volume (`./volumes/data`); locally e.g. `./data/syslog.db` |
+| `SYSLOG_DB_FLUSH_INTERVAL` | `1000` | Milliseconds between two database batches |
+| `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages older than this many days from the database (startup and daily at 00:45). Independent of `SYSLOG_LOG_RETENTION_DAYS`. `0` keeps everything. |
+
+Details: [database.md](database.md)
+
 ### Health and metrics
 
 | Variable | Default | Description |

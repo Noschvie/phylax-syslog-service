@@ -90,6 +90,28 @@ const checkRetention = (manager) => {
   );
 };
 
+const formatBytes = (bytes) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.round(bytes / 1024)} KB`;
+
+const checkDatabase = (manager) => {
+  const writer = manager.databaseWriter;
+  if (!writer) {
+    return ok('Disabled (SYSLOG_DB_ENABLED=false)');
+  }
+  if (!writer.isOpen) {
+    return fail(`Database ${writer.dbPath} is not open`);
+  }
+  if (writer.lastWriteError) {
+    return fail(`Writing to the database fails: ${writer.lastWriteError.message}`);
+  }
+  if (writer.lastRetentionError) {
+    return degraded(`Last database cleanup failed: ${writer.lastRetentionError.message}`);
+  }
+  return ok(`${formatBytes(writer.getSizeBytes())}, ${writer.pending.length} messages pending`);
+};
+
 const checkLoggers = (manager, config, now) => {
   const active = manager.loggers.size;
   const max = config.syslogMaxLoggers;
@@ -121,6 +143,7 @@ export function evaluateHealth({ manager, config, now = Date.now() }) {
     compression: checkCompression(manager),
     retention: checkRetention(manager),
     loggers: checkLoggers(manager, config, now),
+    database: checkDatabase(manager),
   };
 
   const status = Object.values(checks).reduce(

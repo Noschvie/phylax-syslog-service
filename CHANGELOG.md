@@ -9,6 +9,12 @@ Unreleased
 ----------
 
 ### Added
+- Optional message database (`SYSLOG_DB_ENABLED=true`): every message is written into a SQLite database in addition to the log files, as data source for the planned Phylax Syslog Viewer. Built-in `node:sqlite`, WAL mode, batches every second (`SYSLOG_DB_FLUSH_INTERVAL`), full-text index, hosts table, own retention (`SYSLOG_DB_RETENTION_DAYS`, default 14 days). Schema reference: `docs/database.md`.
+- `/health` check `database` and metrics `phylax_syslog_db_*`.
+- Data volume `./volumes/data` (`/var/lib/phylax`) in the Compose files and the image.
+- `npm run fixture:db`: contract fixture database for the viewer tests.
+
+### Added
 - Design document for the planned web GUI, the Phylax Syslog Viewer: `docs/design/viewer-design-v0.2.md`.
 
 ### Changed

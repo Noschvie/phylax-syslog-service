@@ -39,7 +39,7 @@ To run a pinned release with the pre-built image, copy `docker-compose_dev.yml` 
 Both files:
 
 - publish `514:514/udp`
-- mount `./volumes/logs` to `/var/log/syslog`
+- mount `./volumes/logs` to `/var/log/syslog` and `./volumes/data` to `/var/lib/phylax` (message database, only used with `SYSLOG_DB_ENABLED=true`)
 - run the container as `${USER_ID:-1000}:${GROUP_ID:-1000}`
 - restart with `unless-stopped`
 - give the service 30 s to shut down (`stop_grace_period`)
@@ -49,8 +49,8 @@ Both files:
 
 ```bash
 cp .env.example .env              # then set TZ
-mkdir -p volumes/logs
-sudo chown 1000:1000 volumes/logs # or the USER_ID/GROUP_ID you use
+mkdir -p volumes/logs volumes/data
+sudo chown 1000:1000 volumes/logs volumes/data # or the USER_ID/GROUP_ID you use
 
 docker compose -f docker-compose_dev.yml up -d
 docker compose -f docker-compose_dev.yml logs -f

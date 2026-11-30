@@ -56,6 +56,7 @@ describe('evaluateHealth', () => {
       'compression',
       'retention',
       'loggers',
+      'database',
     ]);
     Object.values(health.checks).forEach((check) => expect(check.status).toBe(STATUS.OK));
     expect(health.version).toEqual(expect.any(String));
@@ -133,6 +134,38 @@ describe('evaluateHealth', () => {
 
     manager.lastOverflowAt = now - OVERFLOW_ATTENTION_MS - 1;
     expect(evaluate().checks.loggers.status).toBe(STATUS.OK);
+  });
+
+  test('database check is ok when the database is disabled', () => {
+    manager.databaseWriter = null;
+
+    expect(evaluate().checks.database.status).toBe(STATUS.OK);
+    expect(evaluate().checks.database.message).toContain('Disabled');
+  });
+
+  test('database check fails when the database is closed or cannot be written', () => {
+    manager.databaseWriter = {
+      isOpen: true,
+      dbPath: '/data/syslog.db',
+      lastWriteError: null,
+      lastRetentionError: null,
+      pending: [],
+      getSizeBytes: () => 2 * 1024 * 1024,
+    };
+    expect(evaluate().checks.database).toEqual({
+      status: STATUS.OK,
+      message: '2.0 MB, 0 messages pending',
+    });
+
+    manager.databaseWriter.lastRetentionError = { at: now, message: 'busy' };
+    expect(evaluate().checks.database.status).toBe(STATUS.DEGRADED);
+
+    manager.databaseWriter.lastWriteError = { at: now, message: 'disk I/O error' };
+    expect(evaluate().status).toBe(STATUS.FAIL);
+    expect(evaluate().checks.database.message).toContain('disk I/O error');
+
+    manager.databaseWriter.isOpen = false;
+    expect(evaluate().checks.database.message).toContain('not open');
   });
 
   test('fail wins over degraded', () => {

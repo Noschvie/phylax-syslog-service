@@ -13,12 +13,16 @@ flowchart LR
         Manager --> Logger["SyslogLogger<br/>one per host"]
         Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
         Retention["LogRetention<br/>daily 00:30"]
+        DbWriter["DatabaseWriter<br/>batch every 1 s"]
         Health["HTTP server :8080<br/>/health, /metrics"]
         Heartbeat["HeartbeatSender<br/>(optional)"]
     end
     Logger -- "append" --> Files[("hostname.log")]
     Zipper -- "compress" --> Archives[("hostname.date.log.zip")]
     Retention -- "delete expired" --> Archives
+    Manager -- "optional" --> DbWriter
+    DbWriter -- "insert" --> Db[("syslog.db<br/>SQLite")]
+    Db -. "read-only" .-> Viewer["Phylax Syslog Viewer"]
     Heartbeat -- "UDP" --> Monitor["Monitoring"]
 ```
 
@@ -41,6 +45,8 @@ Messages are handed from component to component by direct method calls; there is
 | `SyslogLogger` | `src/syslog/syslogLogger.js` | Buffers lines for one host, appends them to the file, rotates by date and size |
 | `LogZipper` | `src/syslog/logZipper.js` | Compresses rotated files to ZIP (level 9) and deletes the original |
 | `LogRetention` | `src/syslog/logRetention.js` | Deletes rotated files and archives older than the retention period (node-cron) |
+| `DatabaseWriter` | `src/db/databaseWriter.js` | Optional (`SYSLOG_DB_ENABLED`): writes every message into the SQLite database in batches, maintains the hosts table, database retention |
+| Schema | `src/db/schema.js` | Schema and migrations of the database, see [database.md](database.md) |
 | `WorkQueue` | `src/utils/workQueue.js` | Sequential FIFO queue for asynchronous tasks (used by `LogZipper`) |
 | `HeartbeatSender` | `src/heartbeat/heartbeatSender.js` | Optionally sends `HEARTBEAT\|<count>\|<ISO time>\|phylax-syslog-service` via UDP at a fixed interval |
 
@@ -147,17 +153,19 @@ Checks, metrics and examples: [monitoring.md](monitoring.md).
 1. Load and validate configuration, create the log directory if needed (aborts with an error if it is not writable).
 2. Start `LogZipper` and its `WorkQueue`.
 3. Start `LogRetention` (first cleanup runs in the background).
-4. Bind the UDP socket and configure buffer sizes.
-5. Start the heartbeat sender (if enabled).
-6. Start the periodic flush timer and the HTTP server.
+4. Open the database, create or migrate it, start the batch timer and the database retention (if `SYSLOG_DB_ENABLED`).
+5. Bind the UDP socket and configure buffer sizes.
+6. Start the heartbeat sender (if enabled).
+7. Start the periodic flush timer and the HTTP server.
 
 **Shutdown** (`SIGTERM`, `SIGINT`, uncaught exception or unhandled rejection)
 
 1. Stop the flush timer, the heartbeat sender and the HTTP server.
 2. Close the UDP socket (no new messages).
 3. Flush all loggers and wait for pending writes.
-4. Stop the retention schedule and the `WorkQueue`; a running compression is awaited for up to 60 seconds.
-5. Exit.
+4. Write the last batch to the database, fold the WAL into the database file and close it.
+5. Stop the retention schedule and the `WorkQueue`; a running compression is awaited for up to 60 seconds.
+6. Exit.
 
 The shutdown runs only once; further signals during the shutdown are logged as `Shutdown already in progress`.
 
