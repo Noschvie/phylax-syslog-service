@@ -23,18 +23,21 @@ describe('Config', () => {
 
     test('should have valid file size limits', () => {
       expect(config.syslogFileSizeLimit).toBeGreaterThan(1048576); // At least 1 MB
-      expect(config.syslogUnzippedFileSizeLimit).toBeGreaterThan(0);
     });
 
     test('should have valid timing configurations', () => {
-      expect(config.syslogFlushInterval).toBeGreaterThanOrEqual(0);
-      expect(config.syslogDaySwitchMessageDelay).toBeGreaterThanOrEqual(0);
-      expect(config.syslogMaxProcessingDelay).toBeGreaterThanOrEqual(0);
+      expect(config.syslogFlushInterval).toBeGreaterThan(0);
     });
 
-    test('should have delay check loggers as array', () => {
-      expect(Array.isArray(config.syslogNoDelayCheckLoggers)).toBe(true);
-      expect(config.syslogNoDelayCheckLoggers.length).toBeGreaterThan(0);
+    test('should not expose removed settings', () => {
+      [
+        'syslogUnzippedFileSizeLimit',
+        'syslogDateTimeFormat',
+        'syslogDaySwitchMessageDelay',
+        'syslogMaxProcessingDelay',
+        'syslogMaxReceptionDelay',
+        'syslogNoDelayCheckLoggers',
+      ].forEach((key) => expect(config).not.toHaveProperty(key));
     });
 
     test('should have heartbeat configuration', () => {

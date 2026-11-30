@@ -81,11 +81,6 @@ const config = {
     'SYSLOG_FILE_SIZE_LIMIT',
     1048576, // At least 1 MB
   ),
-  syslogUnzippedFileSizeLimit: validatePositiveNumber(
-    process.env.SYSLOG_UNZIPPED_FILE_SIZE_LIMIT || '5242880',
-    'SYSLOG_UNZIPPED_FILE_SIZE_LIMIT',
-  ),
-  syslogDateTimeFormat: process.env.SYSLOG_DATE_TIME_FORMAT || 'yyyy-MM-dd HH:mm:ss.fff',
   syslogLogFormat: process.env.SYSLOG_LOG_FORMAT || 'standard',
   // standard: TIMESTAMP HOSTNAME [TAG] MESSAGE
   // extended: RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE
@@ -96,26 +91,6 @@ const config = {
     'SYSLOG_FLUSH_INTERVAL',
     0,
   ),
-  syslogDaySwitchMessageDelay: validatePositiveNumber(
-    process.env.SYSLOG_DAY_SWITCH_MESSAGE_DELAY || '15000',
-    'SYSLOG_DAY_SWITCH_MESSAGE_DELAY',
-    0,
-  ),
-
-  // Message Quality Checks
-  syslogMaxProcessingDelay: validatePositiveNumber(
-    process.env.SYSLOG_MAX_PROCESSING_DELAY || '10000',
-    'SYSLOG_MAX_PROCESSING_DELAY',
-    0,
-  ),
-  syslogMaxReceptionDelay: validatePositiveNumber(
-    process.env.SYSLOG_MAX_RECEPTION_DELAY || '2000',
-    'SYSLOG_MAX_RECEPTION_DELAY',
-    0,
-  ),
-  syslogNoDelayCheckLoggers: (process.env.SYSLOG_NO_DELAY_CHECK_LOGGERS || 'PhylaxSyslogService')
-    .split(',')
-    .map((s) => s.trim()),
 
   // Logger limits: max. number of per-host loggers, release after idle time (0 = never)
   syslogMaxLoggers: validatePositiveNumber(
