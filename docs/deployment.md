@@ -115,7 +115,7 @@ Point the syslog target of your devices to the Docker host, UDP port 514.
 | No messages at all | Is the port published as UDP (`514:514/udp`)? Does the host firewall allow UDP 514? Test with `echo "<14>Nov 30 21:00:00 test app: hi" \| nc -u -w1 <host> 514` |
 | Startup error `... must be a valid port` / `Expected boolean value` | Invalid value in `.env`, see [configuration.md](configuration.md) |
 | Timestamps off by one or two hours | `TZ` missing or misspelled, see [configuration.md](configuration.md#time-zone) |
-| Disk filling up | Archives are not deleted automatically yet. Remove old `*.zip` files manually or with a cron job, e.g. `find volumes/logs -name '*.zip' -mtime +30 -delete` |
+| Disk filling up | Check `SYSLOG_LOG_RETENTION_DAYS` (logged at startup as `syslogLogRetentionDays`, `0` = keep forever) and the `LogRetention` lines in the service log. Lower the value or reduce `SYSLOG_FILE_SIZE_LIMIT`. |
 
 Service logs with only warnings and errors:
 

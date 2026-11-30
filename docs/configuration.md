@@ -37,6 +37,12 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | `SYSLOG_LOG_FORMAT` | `standard` | `standard`: `TIMESTAMP HOSTNAME [TAG] MESSAGE`<br>`extended`: `RECEPTION_TIME SENDER_ADDRESS TIMESTAMP HOSTNAME [TAG] MESSAGE` |
 | `SYSLOG_FLUSH_INTERVAL` | `5000` | Interval in milliseconds in which buffered lines are written to disk. Lower values mean fresher files and more write operations (relevant for SD cards). |
 
+### Retention
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_LOG_RETENTION_DAYS` | `30` | Rotated files and `.zip` archives whose file-name date is older than this many days are deleted at startup and daily at 00:30 local time. `0` keeps everything. Details: [architecture.md](architecture.md#retention) |
+
 ### Heartbeat (optional)
 
 | Variable | Default | Description |
@@ -54,7 +60,6 @@ These variables are read and validated, but have **no effect** in the current ve
 
 | Variable | Default | Intended purpose |
 | --- | --- | --- |
-| `SYSLOG_LOG_RETENTION_DAYS` | `30` | Delete archives older than this many days |
 | `SYSLOG_MAX_PROCESSING_DELAY` | `10000` | Warn when a message's timestamp lags behind its reception |
 | `SYSLOG_MAX_RECEPTION_DELAY` | `2000` | Warn about delays before parsing |
 | `SYSLOG_NO_DELAY_CHECK_LOGGERS` | `PhylaxSyslogService` | Hosts excluded from delay checks (comma-separated) |

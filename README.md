@@ -15,6 +15,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Parsers** for RFC 5424, RFC 3164 and the Phylax ISO format, with a raw fallback for anything else
 - **One file per host** (`<hostname>.log`), file names sanitized against path traversal
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
+- **Retention**: rotated files and archives are deleted after a configurable number of days
 - **Buffered writes** with a configurable flush interval
 - **Health endpoint** for the Docker health check, optional **UDP heartbeat** to a monitoring system
 - **Structured JSON logging** of the service itself (pino)

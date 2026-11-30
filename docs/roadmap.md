@@ -4,9 +4,6 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ## Known Issues
 
-- [ ] **Parser: RFC 5424 timestamps with `Z`** (UTC) are not recognized and fall back to the raw format.
-- [ ] **Parser: RFC 5424 offsets with minutes** below zero (e.g. `-03:30`) are converted with a wrong sign for the minutes. `new Date(isoString)` handles offsets correctly and can replace the manual calculation.
-- [ ] **Parser: RFC 5424 structured data with spaces** (`[id@1 a="1" b="2"]`) is split at the spaces, parts end up in the message text. Multiple spaces in the message are collapsed.
 - [ ] **Trailing newlines and multi-line messages** produce empty or broken lines in the log files.
 - [ ] **Exit code on fatal errors:** after an uncaught exception the process exits with code 0; it should be 1. Shutdown can run twice if two signals arrive.
 - [ ] **Unbounded number of loggers:** every new hostname creates a logger and a file that are never released. Anyone who can reach UDP 514 can create arbitrarily many with spoofed hostnames. Needs a limit and idle eviction.
@@ -17,7 +14,6 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ### Operations
 
-- [ ] Retention: delete archives older than `SYSLOG_LOG_RETENTION_DAYS` (daily job, `node-cron` is already a dependency)
 - [ ] Delay checks: warn when message timestamps lag behind reception (`SYSLOG_MAX_PROCESSING_DELAY`, `SYSLOG_MAX_RECEPTION_DELAY`, `SYSLOG_NO_DELAY_CHECK_LOGGERS`)
 - [ ] Day-switch grace period for late messages of the previous day (`SYSLOG_DAY_SWITCH_MESSAGE_DELAY`)
 - [ ] Remove reserved variables that will not be implemented, and the unused dependencies `ini` and `supertest`
@@ -39,5 +35,5 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 ### Tests
 
 - [ ] Tests for `index.js` (startup, shutdown, health endpoint), `HeartbeatSender` and `LogZipper`
-- [ ] Parser tests for the known issues above
+- [ ] Parser tests for trailing newlines and multi-line messages
 - [ ] Load test (messages per second on a Raspberry Pi)
