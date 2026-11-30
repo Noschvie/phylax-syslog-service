@@ -63,19 +63,6 @@ Details: [architecture.md](architecture.md#logger-limit-and-idle-release)
 
 Payload: `HEARTBEAT|<counter>|<ISO 8601 UTC time>|phylax-syslog-service`
 
-### Reserved (validated, not yet used)
-
-These variables are read and validated, but have **no effect** in the current version. They exist for features listed in the [roadmap](roadmap.md).
-
-| Variable | Default | Intended purpose |
-| --- | --- | --- |
-| `SYSLOG_MAX_PROCESSING_DELAY` | `10000` | Warn when a message's timestamp lags behind its reception |
-| `SYSLOG_MAX_RECEPTION_DELAY` | `2000` | Warn about delays before parsing |
-| `SYSLOG_NO_DELAY_CHECK_LOGGERS` | `PhylaxSyslogService` | Hosts excluded from delay checks (comma-separated) |
-| `SYSLOG_DAY_SWITCH_MESSAGE_DELAY` | `15000` | Grace period for late messages of the previous day |
-| `SYSLOG_UNZIPPED_FILE_SIZE_LIMIT` | `5242880` | – |
-| `SYSLOG_DATE_TIME_FORMAT` | `yyyy-MM-dd HH:mm:ss.fff` | Timestamp format (currently fixed) |
-
 ### Docker Compose only
 
 | Variable | Default | Description |

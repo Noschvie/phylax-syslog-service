@@ -10,9 +10,8 @@ None at the moment. Please report problems as GitHub issues.
 
 ### Operations
 
-- [ ] Delay checks: warn when message timestamps lag behind reception (`SYSLOG_MAX_PROCESSING_DELAY`, `SYSLOG_MAX_RECEPTION_DELAY`, `SYSLOG_NO_DELAY_CHECK_LOGGERS`)
-- [ ] Day-switch grace period for late messages of the previous day (`SYSLOG_DAY_SWITCH_MESSAGE_DELAY`)
-- [ ] Remove reserved variables that will not be implemented, and the unused dependencies `ini` and `supertest`
+- [ ] Delay checks: warn when message timestamps lag behind reception, with a list of hosts to exclude (the former `SYSLOG_MAX_PROCESSING_DELAY`, `SYSLOG_MAX_RECEPTION_DELAY`, `SYSLOG_NO_DELAY_CHECK_LOGGERS` were removed until this is implemented)
+- [ ] Day-switch grace period for late messages of the previous day (formerly `SYSLOG_DAY_SWITCH_MESSAGE_DELAY`)
 - [ ] Health endpoint: configurable port, report flush and compression state, not only the socket
 - [ ] Metrics: messages per second, active loggers, queue depth, rotation and compression durations
 
