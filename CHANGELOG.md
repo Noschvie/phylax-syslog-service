@@ -9,7 +9,7 @@ Unreleased
 ----------
 
 ### Added
-- Design document for the planned web GUI: `docs/design/gui-design-v0.1.md` (draft).
+- Design document for the planned web GUI, the Phylax Syslog Viewer: `docs/design/viewer-design-v0.2.md`.
 
 ### Changed
 - Copyright holder in SPDX headers and the README license notice is `Noschvie`.
