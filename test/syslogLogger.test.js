@@ -108,7 +108,6 @@ describe('SyslogLogger', () => {
     const total = 40;
     for (let i = 0; i < total; i += 1) {
       logger.log(makeMessage(i));
-      // eslint-disable-next-line no-await-in-loop
       await logger.flush();
     }
 

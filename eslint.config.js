@@ -5,14 +5,16 @@ import js from '@eslint/js';
 import prettierConfig from 'eslint-config-prettier';
 import globals from 'globals';
 
+// ESLint checks code quality, Prettier owns the formatting (.prettierrc).
+// eslint-config-prettier comes last and switches off every rule that would
+// conflict with Prettier.
 export default [
   {
-    ignores: ['node_modules/', 'coverage/', 'dist/', 'logs/'],
+    ignores: ['node_modules/', 'coverage/', 'dist/', 'logs/', 'volumes/'],
   },
   js.configs.recommended,
-  prettierConfig,
   {
-    files: ['src/**/*.js'],
+    files: ['**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -20,17 +22,22 @@ export default [
         ...globals.node,
       },
     },
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+    },
     rules: {
-      'indent': ['error', 2],
-      'quotes': ['error', 'single'],
-      'semi': ['error', 'always'],
-      'comma-dangle': ['error', 'always-multiline'],
-      'object-curly-spacing': ['error', 'always'],
-      'space-before-function-paren': ['error', 'never'],
-      'eol-last': ['error', 'always'],
       'no-console': 'off',
       'no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],
       'no-unused-private-class-members': 'error',
     },
   },
+  {
+    files: ['test/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.jest,
+      },
+    },
+  },
+  prettierConfig,
 ];

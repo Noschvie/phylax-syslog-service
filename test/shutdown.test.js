@@ -46,7 +46,6 @@ const startService = ({ preload } = {}) => {
       if (Date.now() - start > timeoutMs) {
         throw new Error(`Timeout waiting for "${text}". Output:\n${output}`);
       }
-      // eslint-disable-next-line no-await-in-loop
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
