@@ -8,6 +8,13 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- License changed from MIT to the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). All JavaScript files carry an SPDX header.
+- Documentation restructured: `README.md` is a short overview, details moved to `docs/` (`architecture.md`, `configuration.md`, `deployment.md`, `development.md`, `roadmap.md`) and were checked against the current code.
+
+### Removed
+- Outdated or duplicate documents: `README_NODEJS.md`, `ARCHITECTURE.md`, `ENV_CONFIGURATION.md`, `DOCKER_TIMEZONE.md`, `IMPLEMENTATION_ROADMAP.md`, `IMPLEMENTATION_SUMMARY.md`, `SETUP_SUMMARY.md` (content merged into `docs/` where still accurate).
+
 ### Fixed
 - Messages arriving while a flush was writing to disk were silently dropped (the buffer was cleared after the asynchronous write). The buffer is now swapped out before writing, and all file operations of a logger (append, rotate) are serialized, so a rotation can no longer rename a file that is still being written.
 - Daily rotation named the previous day's file with the new day's date. Rotated files are now named after the day their messages belong to.
