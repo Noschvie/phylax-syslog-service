@@ -38,7 +38,7 @@ class SyslogManager {
 
       logger.info('Syslog Manager fully started');
     } catch (error) {
-      logger.error('Failed to start Syslog Manager', { error: error.message });
+      logger.error({ err: error }, 'Failed to start Syslog Manager');
       throw error;
     }
   }
@@ -76,7 +76,7 @@ class SyslogManager {
 
       logger.info('Syslog Manager fully stopped');
     } catch (error) {
-      logger.error('Error stopping Syslog Manager', { error: error.message });
+      logger.error({ err: error }, 'Error stopping Syslog Manager');
     }
   }
 
@@ -111,12 +111,12 @@ class SyslogManager {
       // Log the message
       syslogLogger.log(message);
 
-      logger.debug(`Message logged to ${loggerKey}`, {
+      logger.debug({
         facility: message.facilityName,
         level: message.levelName,
-      });
+      }, `Message logged to ${loggerKey}`);
     } catch (error) {
-      logger.error('Error handling syslog message', { error: error.message });
+      logger.error({ err: error }, 'Error handling syslog message');
     }
   }
 
@@ -127,7 +127,7 @@ class SyslogManager {
     const promises = Array.from(this.loggers.entries()).map(([name, syslogLogger]) => {
       logger.debug(`Flushing logger: ${name}`);
       return syslogLogger.flush().catch((error) => {
-        logger.error(`Failed to flush ${name}`, { error: error.message });
+        logger.error({ err: error }, `Failed to flush ${name}`);
       });
     });
 
@@ -142,7 +142,7 @@ class SyslogManager {
     try {
       await this._flushAllLoggers();
     } catch (error) {
-      logger.error('Error during periodic flush', { error: error.message });
+      logger.error({ err: error }, 'Error during periodic flush');
     }
   }
 }

@@ -53,7 +53,7 @@ async function gracefulShutdown(signal) {
  * Handle uncaught exceptions
  */
 process.on('uncaughtException', (error) => {
-  logger.fatal('Uncaught exception', { error: error.message, stack: error.stack });
+  logger.fatal({ err: error }, 'Uncaught exception');
   gracefulShutdown('uncaughtException');
 });
 
@@ -61,7 +61,7 @@ process.on('uncaughtException', (error) => {
  * Handle unhandled promise rejections
  */
 process.on('unhandledRejection', (reason, promise) => {
-  logger.fatal('Unhandled rejection', { promise: promise.toString(), reason });
+  logger.fatal({ promise: promise.toString(), reason }, 'Unhandled rejection');
   gracefulShutdown('unhandledRejection');
 });
 
@@ -93,6 +93,11 @@ async function main() {
       await manager.periodicFlush();
     }, config.syslogFlushInterval);
 
+    // A failing health endpoint (e.g. port already in use) must not take down
+    // the syslog receiver - Docker will report the container as unhealthy instead.
+    healthServer.on('error', (error) => {
+      logger.error({ err: error }, 'Health server error');
+    });
     healthServer.listen(8080, '127.0.0.1');
 
     logger.info('Application fully started and ready to receive syslog messages');
@@ -101,7 +106,7 @@ async function main() {
     logger.info(`Flush interval: ${config.syslogFlushInterval}ms`);
     logger.info('='.repeat(60));
   } catch (error) {
-    logger.fatal('Failed to start application', { error: error.message, stack: error.stack });
+    logger.fatal({ err: error }, 'Failed to start application');
     process.exit(1);
   }
 }

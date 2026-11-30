@@ -8,6 +8,18 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- Messages arriving while a flush was writing to disk were silently dropped (the buffer was cleared after the asynchronous write). The buffer is now swapped out before writing, and all file operations of a logger (append, rotate) are serialized, so a rotation can no longer rename a file that is still being written.
+- Daily rotation named the previous day's file with the new day's date. Rotated files are now named after the day their messages belong to.
+- A second size-based rotation on the same day overwrote the first rotated file / its `.zip`. Further rotations now get a counter suffix (`host.YYYY-MM-DD.1.log`, `.2.log`, ...).
+- After a restart the size of an existing log file was ignored until the first flush.
+- Structured log data and error details were silently discarded: all pino calls used `logger.x(msg, obj)` instead of `logger.x(obj, msg)`. Errors are now logged as `err` including the stack trace.
+- `docker-compose_dev.yml` overrode the image's HTTP health check with a TCP check on port 514 (which is UDP), so the container always became unhealthy. The override was removed; `npm run healthcheck` now queries `/health` as well.
+- An error of the internal health server (e.g. port 8080 in use) no longer terminates the service.
+
+### Added
+- Regression tests for `SyslogLogger` (flush race, daily and size rotation, restart).
+
 2026-11-30
 ----------
 
