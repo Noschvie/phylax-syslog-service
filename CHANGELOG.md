@@ -8,6 +8,16 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.1
+------------
+
+### Fixed
+- Releases never produced Docker images: the release workflow pushes `main` and the tag with `GITHUB_TOKEN`, which does not trigger other workflows. It now starts the Docker Build explicitly for the tag, `main` and `development`; the Docker Build workflow can also be run manually.
+- Image version tags: date versions are not valid SemVer (leading zeros), so `type=semver` produced no or wrong tags. Release images are now tagged with the version without `v`, e.g. `2026.12.01.1`. The `YYYY.MM` tag is no longer created.
+
+### Added
+- Release versions with sequence number for further releases on the same day (`vYYYY.MM.DD.N`). The release workflow checks the version format and stops if the tag already exists.
+
 2026-12-01
 ----------
 
