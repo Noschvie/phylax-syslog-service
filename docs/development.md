@@ -61,8 +61,8 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm run test:integration` | Integration tests: UDP service on port 5514 with real messages; the complete service in a child process (shutdown, exit codes) |
 | `npm run test:watch` | Jest watch mode |
 | `npm run test:coverage` | Coverage as text report |
-| `npm run lint` / `lint:fix` | ESLint for `src/` |
-| `npm run format` / `format:check` | Prettier |
+| `npm run lint` / `lint:fix` | ESLint for the whole repository (code quality) |
+| `npm run format` / `format:check` | Prettier for the whole repository (formatting) |
 | `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service |
 | `npm run docker:build` | Build a local image `phylax-syslog:latest` |
 | `npm run docker:run` / `docker:logs` / `docker:stop` | Docker Compose with `docker-compose.yml` |
@@ -107,7 +107,9 @@ How the components work together: [architecture.md](architecture.md).
 ## Code Style
 
 - ES modules (`"type": "module"`), Node.js built-ins without the `node:` prefix are fine
-- ESLint flat config in `eslint.config.js` (2-space indent, single quotes, semicolons, trailing commas in multiline literals, no space before function parentheses)
+- **Prettier owns the formatting** (`.prettierrc`: 2 spaces, single quotes, semicolons, trailing commas, 100 characters per line). Run `npm run format` before committing; CI fails on unformatted files.
+- **ESLint checks code quality only** (`eslint.config.js`: recommended rules, unused variables, unused disable directives). `eslint-config-prettier` switches off all rules that would conflict with Prettier. `src/`, `test/` (with Jest globals), `scripts/` and the config files are linted.
+- Formatting-only commits are listed in `.git-blame-ignore-revs`; GitHub hides them in the blame view. Locally: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - Service logs through pino with the object first: `logger.info({ count }, 'Message')`; errors as `logger.error({ err: error }, 'What failed')`
 - New source files start with the SPDX header:
 
@@ -128,7 +130,7 @@ How the components work together: [architecture.md](architecture.md).
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `test.yml` | push / PR to `main`, `development` | `npm ci`, lint, unit tests, integration tests (Node 26) |
+| `test.yml` | push / PR to `main`, `development` | `npm ci`, lint, format check, unit tests, integration tests (Node 26) |
 | `docker-build.yml` | push to `main`, `development`, tags `v*`; PRs (build only) | Multi-arch build (QEMU + Buildx), push to GHCR with SBOM and provenance |
 | `create-release.yml` | manual | Release process, see below |
 | `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions; keeps `latest`, `main`, `development` and `v*` |

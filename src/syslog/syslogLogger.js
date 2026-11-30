@@ -138,7 +138,7 @@ class SyslogLogger {
   _scheduleRotation(fileDate) {
     const lines = this._takeBuffer();
     this.currentFileSize = 0;
-    this._enqueueIo(async() => {
+    this._enqueueIo(async () => {
       await this._writeLines(lines);
       await this._rotateFile(fileDate);
     });
@@ -304,7 +304,7 @@ class SyslogLogger {
     const base = path.join(this.config.syslogLogDir, `${this._getSanitizedName()}.${fileDate}`);
     for (let index = 0; ; index += 1) {
       const candidate = index === 0 ? `${base}.log` : `${base}.${index}.log`;
-       
+
       if (!(await this._exists(candidate)) && !(await this._exists(`${candidate}.zip`))) {
         return candidate;
       }

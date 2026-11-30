@@ -8,6 +8,15 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- The Docker image runs as the unprivileged user `node` (UID/GID 1000) instead of root. Only `/var/log/syslog` is writable for it (previously `chmod 777`).
+- The image health check uses BusyBox `wget`; `curl` was removed from the image.
+- Prettier is the only formatter, ESLint checks code quality only. Lint and format cover the whole repository, including `test/`; CI checks the formatting.
+
+### Added
+- `.dockerignore`, so `.git`, `node_modules`, local `.env` files and logs are no longer sent as Docker build context.
+- `.git-blame-ignore-revs` for the formatting commit.
+
 ### Added
 - Logger limit `SYSLOG_MAX_LOGGERS` (default 1000): when reached, messages of new hosts are written to `_overflow.log` instead of a new file per host. Protects memory and file count against spoofed hostnames.
 - Idle release `SYSLOG_LOGGER_IDLE_TIMEOUT` (default 1 hour, `0` = never): loggers of hosts that sent nothing for that long are removed from memory; their file stays.

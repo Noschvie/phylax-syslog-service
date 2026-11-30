@@ -48,7 +48,7 @@ function gracefulShutdown(reason, exitCode = 0) {
     return shutdownPromise;
   }
 
-  shutdownPromise = (async() => {
+  shutdownPromise = (async () => {
     logger.info({ reason, exitCode }, `Received ${reason}, starting graceful shutdown`);
 
     try {
@@ -120,7 +120,7 @@ async function main() {
     await heartbeatSender.start();
 
     // Set up periodic flush interval
-    flushInterval = setInterval(async() => {
+    flushInterval = setInterval(async () => {
       await manager.periodicFlush();
     }, config.syslogFlushInterval);
 

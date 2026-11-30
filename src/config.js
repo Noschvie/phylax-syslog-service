@@ -46,7 +46,9 @@ const validateDirectory = (dirPath, name) => {
     fs.accessSync(dirPath, fs.constants.W_OK);
     return dirPath;
   } catch (error) {
-    throw new Error(`${name} directory is not accessible: ${dirPath}. Error: ${error.message}`, { cause: error });
+    throw new Error(`${name} directory is not accessible: ${dirPath}. Error: ${error.message}`, {
+      cause: error,
+    });
   }
 };
 
@@ -111,9 +113,7 @@ const config = {
     'SYSLOG_MAX_RECEPTION_DELAY',
     0,
   ),
-  syslogNoDelayCheckLoggers: (
-    process.env.SYSLOG_NO_DELAY_CHECK_LOGGERS || 'PhylaxSyslogService'
-  )
+  syslogNoDelayCheckLoggers: (process.env.SYSLOG_NO_DELAY_CHECK_LOGGERS || 'PhylaxSyslogService')
     .split(',')
     .map((s) => s.trim()),
 
@@ -146,17 +146,20 @@ const config = {
 };
 
 // Log all settings on startup
-logger.info({
-  nodeEnv: config.nodeEnv,
-  logLevel: config.logLevel,
-  syslogPort: config.syslogPort,
-  syslogLogDir: config.syslogLogDir,
-  syslogFileSizeLimit: config.syslogFileSizeLimit,
-  syslogFlushInterval: config.syslogFlushInterval,
-  syslogLogRetentionDays: config.syslogLogRetentionDays,
-  syslogMaxLoggers: config.syslogMaxLoggers,
-  syslogLoggerIdleTimeout: config.syslogLoggerIdleTimeout,
-  heartbeatEnabled: config.heartbeatEnabled,
-}, 'Configuration loaded');
+logger.info(
+  {
+    nodeEnv: config.nodeEnv,
+    logLevel: config.logLevel,
+    syslogPort: config.syslogPort,
+    syslogLogDir: config.syslogLogDir,
+    syslogFileSizeLimit: config.syslogFileSizeLimit,
+    syslogFlushInterval: config.syslogFlushInterval,
+    syslogLogRetentionDays: config.syslogLogRetentionDays,
+    syslogMaxLoggers: config.syslogMaxLoggers,
+    syslogLoggerIdleTimeout: config.syslogLoggerIdleTimeout,
+    heartbeatEnabled: config.heartbeatEnabled,
+  },
+  'Configuration loaded',
+);
 
 export default config;

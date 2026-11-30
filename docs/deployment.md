@@ -18,6 +18,7 @@ ghcr.io/noschvie/phylax-syslog-service:<tag>
 Image details:
 
 - Base `node:26-alpine`, production dependencies only
+- Runs as the unprivileged user `node` (UID/GID 1000); application files are read-only for it, only `/var/log/syslog` is writable
 - `dumb-init` as PID 1, so `SIGTERM` reaches Node.js and the service shuts down cleanly
 - `tzdata` for the `TZ` variable
 - Exposes `514/udp`, log directory `/var/log/syslog`
@@ -63,7 +64,12 @@ docker compose -f docker-compose_dev.yml up -d
 
 ### Permissions and port 514
 
-The container runs as a non-root user. Binding port 514 inside the container still works, because Docker allows unprivileged ports from 0 inside containers by default (`net.ipv4.ip_unprivileged_port_start=0`, Docker 20.10 and newer). If the service fails with `EACCES` on bind, the host's Docker version or a hardened runtime overrides this; publish a high container port instead, e.g. `514:5514/udp` with `SYSLOG_PORT=5514`.
+The image runs as user `node` (UID/GID 1000), the Compose files as `${USER_ID:-1000}:${GROUP_ID:-1000}`. The log directory must be writable for that user:
+
+- **Bind mount** (`./volumes/logs`, as in the Compose files): the host directory must belong to the UID/GID the container runs as, e.g. `sudo chown 1000:1000 volumes/logs`.
+- **Named volume** (`-v syslog-logs:/var/log/syslog`): Docker initializes it from the image with owner 1000:1000. Works as long as the container runs as UID 1000; with a different `USER_ID` change the owner of the volume once.
+
+Binding port 514 inside the container still works, because Docker allows unprivileged ports from 0 inside containers by default (`net.ipv4.ip_unprivileged_port_start=0`, Docker 20.10 and newer). If the service fails with `EACCES` on bind, the host's Docker version or a hardened runtime overrides this; publish a high container port instead, e.g. `514:5514/udp` with `SYSLOG_PORT=5514`.
 
 If the log directory is not writable for the container user, the service stops at startup with `SYSLOG_LOG_DIR directory is not accessible`.
 
@@ -73,16 +79,16 @@ The image defines:
 
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+  CMD wget -q -T 3 -O /dev/null http://127.0.0.1:8080/health || exit 1
 ```
 
-The endpoint returns `200` as long as the UDP socket is bound (details in [architecture.md](architecture.md#health-endpoint)). Port 8080 is only reachable inside the container and does not need to be published.
+`wget` is part of BusyBox in the Alpine base image and fails on connection errors and on HTTP status 400 or higher. The endpoint returns `200` as long as the UDP socket is bound (details in [architecture.md](architecture.md#health-endpoint)). Port 8080 is only reachable inside the container and does not need to be published.
 
 **Do not override the health check in a Compose file with a TCP check on port 514.** Syslog uses UDP, a TCP connection is always refused and the container stays `unhealthy`. If you need to set it in Compose, use the same command as the image:
 
 ```yaml
 healthcheck:
-  test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+  test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
   interval: 30s
   timeout: 5s
   retries: 3

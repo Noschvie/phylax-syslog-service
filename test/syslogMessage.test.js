@@ -107,9 +107,7 @@ describe('SyslogMessage', () => {
     });
 
     test('should keep fractions of any length', () => {
-      const msg = new SyslogMessage(
-        '<134>1 2026-07-24T20:17:27.953000+01:00 host1 app - - - msg',
-      );
+      const msg = new SyslogMessage('<134>1 2026-07-24T20:17:27.953000+01:00 host1 app - - - msg');
 
       expect(msg.timestamp.toISOString()).toBe('2026-07-24T19:17:27.953Z');
     });
@@ -215,9 +213,7 @@ describe('SyslogMessage', () => {
     });
 
     test('should write a multi-line message as a single escaped line', () => {
-      const msg = new SyslogMessage(
-        '<14>Nov 30 21:00:00 server01 MyApp: line1\nline2\r\nline3',
-      );
+      const msg = new SyslogMessage('<14>Nov 30 21:00:00 server01 MyApp: line1\nline2\r\nline3');
 
       expect(msg.message).toBe('line1\nline2\r\nline3'); // parsed value unchanged
       for (const line of [msg.getFormattedLine(), msg.getExtendedFormattedLine()]) {

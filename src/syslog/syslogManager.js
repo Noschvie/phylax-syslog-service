@@ -130,10 +130,13 @@ class SyslogManager {
       // Log the message
       syslogLogger.log(message);
 
-      logger.debug({
-        facility: message.facilityName,
-        level: message.levelName,
-      }, `Message logged to ${loggerKey}`);
+      logger.debug(
+        {
+          facility: message.facilityName,
+          level: message.levelName,
+        },
+        `Message logged to ${loggerKey}`,
+      );
     } catch (error) {
       logger.error({ err: error }, 'Error handling syslog message');
     }

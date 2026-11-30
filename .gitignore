@@ -30,9 +30,6 @@ coverage/
 dist/
 build/
 
-# Docker
-.dockerignore
-
 # OS
 .DS_Store
 Thumbs.db

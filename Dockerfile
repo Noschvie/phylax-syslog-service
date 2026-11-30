@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Norbert
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Multi-stage build for smaller image size
 FROM node:26-alpine AS builder
 
@@ -6,7 +9,7 @@ WORKDIR /app
 # Copy package files
 COPY package*.json ./
 
-# Install dependencies
+# Install production dependencies only
 RUN npm ci --omit=dev && \
     npm cache clean --force
 
@@ -15,35 +18,33 @@ FROM node:26-alpine
 
 WORKDIR /app
 
-# Install dumb-init and timezone data
-# This allows the container to use different timezones via TZ environment variable
+# dumb-init: forwards signals to Node.js (graceful shutdown)
+# tzdata:    allows the time zone to be set via the TZ environment variable
 RUN apk add --no-cache \
     dumb-init \
-    tzdata \
-    curl
+    tzdata
 
-# Copy from builder
+# Application files belong to root and are read-only for the service user
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package*.json ./
-
-# Copy application
 COPY src/ ./src/
 
-# Create log directory
+# Log directory, writable only for the service user.
+# The base image provides the unprivileged user "node" (UID/GID 1000), which
+# matches the default USER_ID/GROUP_ID of the Compose files.
 RUN mkdir -p /var/log/syslog && \
-    chmod 777 /var/log/syslog
+    chown node:node /var/log/syslog && \
+    chmod 755 /var/log/syslog
 
-# Create non-root user for security
-RUN addgroup -g 1001 appgroup && \
-    adduser -u 1001 -G appgroup -s /sbin/nologin -D appuser && \
-    chown -R appuser:appgroup /app
+USER node
 
 # Expose syslog UDP port
 EXPOSE 514/udp
 
-# Health check
+# Health check via the internal endpoint (BusyBox wget, no extra package needed).
+# wget exits with 1 on connection errors and on HTTP status >= 400.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+  CMD wget -q -T 3 -O /dev/null http://127.0.0.1:8080/health || exit 1
 
 # Use dumb-init to handle signals properly
 ENTRYPOINT ["dumb-init", "--"]

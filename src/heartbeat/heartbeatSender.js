@@ -24,11 +24,14 @@ class HeartbeatSender {
       return;
     }
 
-    logger.info({
-      destination: this.config.heartbeatDestination,
-      port: this.config.heartbeatPort,
-      interval: this.config.heartbeatInterval,
-    }, 'Starting heartbeat sender');
+    logger.info(
+      {
+        destination: this.config.heartbeatDestination,
+        port: this.config.heartbeatPort,
+        interval: this.config.heartbeatInterval,
+      },
+      'Starting heartbeat sender',
+    );
 
     // Send initial heartbeat
     this.sendHeartbeat();
