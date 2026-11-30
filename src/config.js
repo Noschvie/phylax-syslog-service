@@ -67,7 +67,7 @@ const config = {
   // Syslog Service Configuration
   syslogPort: validatePort(process.env.SYSLOG_PORT || '514', 'SYSLOG_PORT'),
   syslogUdpBufferSize: validatePositiveNumber(
-    process.env.SYSLOG_UDP_BUFFER_SIZE || '81920',
+    process.env.SYSLOG_UDP_BUFFER_SIZE || '1048576',
     'SYSLOG_UDP_BUFFER_SIZE',
   ),
 
