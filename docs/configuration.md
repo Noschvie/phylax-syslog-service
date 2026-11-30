@@ -26,7 +26,7 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SYSLOG_PORT` | `514` | UDP port to listen on (1–65535) |
-| `SYSLOG_UDP_BUFFER_SIZE` | `81920` | Requested socket receive and send buffer size in bytes. The kernel may cap the value (`net.core.rmem_max`); the actual value is logged at `debug` level. |
+| `SYSLOG_UDP_BUFFER_SIZE` | `1048576` (1 MiB) | Socket receive buffer in bytes. Messages arriving in a burst wait here; when it is full, the kernel drops them. Linux caps the value at `net.core.rmem_max` of the host and the service logs a warning; see [deployment.md](deployment.md#udp-receive-buffer). The effective size is logged at startup and exported as metric. |
 
 ### Log files
 

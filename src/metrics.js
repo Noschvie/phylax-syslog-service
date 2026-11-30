@@ -38,6 +38,21 @@ export const socketErrors = registry.counter({
   help: 'Errors reported by the UDP socket',
 });
 
+export const udpReceiveDrops = registry.counter({
+  name: `${PREFIX}udp_receive_drops_total`,
+  help: 'Datagrams dropped by the kernel because the socket receive buffer was full (Linux)',
+});
+
+export const udpReceiveQueueBytes = registry.gauge({
+  name: `${PREFIX}udp_receive_queue_bytes`,
+  help: 'Bytes waiting in the socket receive buffer (Linux)',
+});
+
+export const udpReceiveBufferBytes = registry.gauge({
+  name: `${PREFIX}udp_receive_buffer_bytes`,
+  help: 'Effective socket receive buffer size as reported by the kernel',
+});
+
 // --- Writing -----------------------------------------------------------------
 
 export const linesWritten = registry.counter({

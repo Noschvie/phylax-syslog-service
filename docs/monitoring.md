@@ -97,6 +97,9 @@ All service metrics start with `phylax_syslog_`. Counters start at 0 and are res
 | `phylax_syslog_received_bytes_total` | counter | Bytes received |
 | `phylax_syslog_message_errors_total` | counter | Messages that could not be processed (internal error) |
 | `phylax_syslog_socket_errors_total` | counter | Errors of the UDP socket |
+| `phylax_syslog_udp_receive_drops_total` | counter | Datagrams dropped by the kernel because the receive buffer was full (Linux, read from `/proc/net/udp`) |
+| `phylax_syslog_udp_receive_queue_bytes` | gauge | Bytes waiting in the receive buffer (Linux) |
+| `phylax_syslog_udp_receive_buffer_bytes` | gauge | Effective receive buffer as reported by the kernel (Linux reports twice the granted value) |
 
 ### Writing
 
@@ -184,6 +187,11 @@ Example alerts:
 groups:
   - name: phylax-syslog
     rules:
+      - alert: PhylaxSyslogUdpDrops
+        expr: increase(phylax_syslog_udp_receive_drops_total[10m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: 'Syslog messages dropped by the kernel (receive buffer full)' }
+
       - alert: PhylaxSyslogWriteErrors
         expr: increase(phylax_syslog_write_errors_total[10m]) > 0
         labels: { severity: critical }

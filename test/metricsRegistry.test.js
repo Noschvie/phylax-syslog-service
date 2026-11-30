@@ -132,6 +132,19 @@ describe('MetricsRegistry', () => {
     expect(summary.count).toBe(1);
   });
 
+  test('counters can take their value from an external source', () => {
+    let kernelValue = 5;
+    registry.counter({ name: 'test_drops_total', help: 'Drops', collect: () => kernelValue });
+    const missing = registry.counter({ name: 'test_missing_total', help: 'Missing' });
+    missing.setCollector(() => null);
+
+    expect(registry.render()).toContain('test_drops_total 5');
+    kernelValue = 8;
+    const output = registry.render();
+    expect(output).toContain('test_drops_total 8');
+    expect(output).not.toMatch(/^test_missing_total /m);
+  });
+
   test('reset() keeps counters without labels and initial label sets at 0', () => {
     const counter = registry.counter({ name: 'test_total', help: 'x' });
     counter.inc({}, 5);

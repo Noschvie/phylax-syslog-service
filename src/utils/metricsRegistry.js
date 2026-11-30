@@ -92,6 +92,26 @@ class Counter extends Metric {
     }
     this.initialLabels = options.initialLabels || [];
     this.initialLabels.forEach((labels) => this._entry(labels));
+    this.collector = options.collect || null;
+  }
+
+  /**
+   * Take the value from an external source on every scrape (e.g. a kernel
+   * counter) instead of inc(). The function returns a number or null (no sample).
+   */
+  setCollector(collect) {
+    this.collector = collect;
+  }
+
+  _samples() {
+    if (this.collector) {
+      const value = this.collector();
+      this.values.clear();
+      if (typeof value === 'number') {
+        this._entry({}).value = value;
+      }
+    }
+    return super._samples();
   }
 
   reset() {

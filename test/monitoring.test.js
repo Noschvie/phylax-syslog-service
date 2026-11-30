@@ -74,6 +74,10 @@ describe('Monitoring endpoints', () => {
     expect(metrics).toContain('phylax_syslog_build_info{version="test-1.2.3"');
     expect(metrics).toContain('# TYPE phylax_syslog_write_duration_seconds summary');
     expect(metricValue(metrics, 'process_resident_memory_bytes')).toBeGreaterThan(0);
+    expect(metricValue(metrics, 'phylax_syslog_udp_receive_buffer_bytes')).toBeGreaterThan(0);
+    if (process.platform === 'linux') {
+      expect(metricValue(metrics, 'phylax_syslog_udp_receive_drops_total')).toBe(0);
+    }
   });
 
   test('HEAD works, unknown paths answer 404 and other methods 405', async () => {
