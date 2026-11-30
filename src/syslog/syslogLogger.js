@@ -32,6 +32,7 @@ class SyslogLogger {
     this.logFilePath = this._getLogFilePath();
     this.isStopped = false;
     this.ioChain = Promise.resolve();
+    this.lastActivityAt = Date.now();
 
     // Initialize file and pick up the size of an existing file (e.g. after a restart)
     this._ensureFileExists();
@@ -53,6 +54,7 @@ class SyslogLogger {
       logger.warn(`${this.name}: Logger stopped, ignoring message`);
       return;
     }
+    this.lastActivityAt = Date.now();
 
     // Rotate before buffering, so a message from the new day never ends up
     // in the previous day's file.
@@ -98,6 +100,7 @@ class SyslogLogger {
       fileSize: this.currentFileSize,
       filePath: this.logFilePath,
       isStopped: this.isStopped,
+      lastActivityAt: new Date(this.lastActivityAt).toISOString(),
     };
   }
 
@@ -275,7 +278,14 @@ class SyslogLogger {
    * Sanitize hostname to prevent path traversal
    */
   _getSanitizedName() {
-    return this.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    return SyslogLogger.sanitizeName(this.name);
+  }
+
+  /**
+   * File-system safe form of a hostname, used for the file name
+   */
+  static sanitizeName(name) {
+    return name.replace(/[^a-zA-Z0-9._-]/g, '_');
   }
 
   /**

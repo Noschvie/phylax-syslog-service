@@ -9,6 +9,12 @@ import LogRetention from './logRetention.js';
 
 const logger = getLogger('SyslogManager');
 
+// Shared logger for hosts that arrive while the logger limit is reached
+export const OVERFLOW_LOGGER_NAME = '_overflow';
+
+// Minimum time between two "logger limit reached" warnings
+const OVERFLOW_WARNING_INTERVAL_MS = 60000;
+
 /**
  * Manages all syslog components
  * Coordinates SyslogService, SyslogLoggers, and LogZipper
@@ -17,7 +23,11 @@ class SyslogManager {
   constructor(config) {
     this.config = config;
     this.syslogService = new SyslogService(config, (message) => this._onSyslogMessage(message));
-    this.loggers = new Map(); // hostname -> SyslogLogger
+    this.loggers = new Map(); // sanitized hostname -> SyslogLogger
+    this.overflowLogger = null; // created when SYSLOG_MAX_LOGGERS is reached
+    this.overflowMessages = 0; // messages routed to the overflow logger since the last warning
+    this.overflowMessagesTotal = 0;
+    this.lastOverflowWarningAt = 0;
     this.logZipper = new LogZipper(config);
     this.logRetention = new LogRetention(config);
     this.isStopped = false;
@@ -81,6 +91,7 @@ class SyslogManager {
 
       // Clear all loggers
       this.loggers.clear();
+      this.overflowLogger = null;
       logger.info('All loggers cleared');
 
       logger.info('Syslog Manager fully stopped');
@@ -96,6 +107,11 @@ class SyslogManager {
     return {
       syslogService: this.syslogService.getStatus(),
       loggers: Array.from(this.loggers.values()).map((syslogLogger) => syslogLogger.getStatus()),
+      loggerLimit: {
+        active: this.loggers.size,
+        max: this.config.syslogMaxLoggers,
+        overflowMessages: this.overflowMessagesTotal,
+      },
       logZipper: this.logZipper.getStatus(),
     };
   }
@@ -105,17 +121,11 @@ class SyslogManager {
    */
   _onSyslogMessage(message) {
     try {
-      // Get or create logger for this hostname
-      const loggerKey = message.hostname || 'unknown';
-      let syslogLogger = this.loggers.get(loggerKey);
-
-      if (!syslogLogger) {
-        syslogLogger = new SyslogLogger(this.config, loggerKey, (filePath) =>
-          this.logZipper.queueForCompression(filePath),
-        );
-        this.loggers.set(loggerKey, syslogLogger);
-        logger.info(`Created logger for: ${loggerKey}`);
-      }
+      // Get or create logger for this hostname. The key is the sanitized name,
+      // i.e. the file name, so two hostnames never write to the same file
+      // through different loggers.
+      const loggerKey = SyslogLogger.sanitizeName(message.hostname || 'unknown');
+      const syslogLogger = this.loggers.get(loggerKey) || this._createLogger(loggerKey);
 
       // Log the message
       syslogLogger.log(message);
@@ -130,10 +140,93 @@ class SyslogManager {
   }
 
   /**
+   * Create a logger for a new host, or return the shared overflow logger when
+   * SYSLOG_MAX_LOGGERS is reached
+   */
+  _createLogger(loggerKey) {
+    if (this.loggers.size >= this.config.syslogMaxLoggers) {
+      return this._getOverflowLogger(loggerKey);
+    }
+
+    const syslogLogger = this._newSyslogLogger(loggerKey);
+    this.loggers.set(loggerKey, syslogLogger);
+    logger.info(`Created logger for: ${loggerKey}`);
+    return syslogLogger;
+  }
+
+  _getOverflowLogger(loggerKey) {
+    if (!this.overflowLogger) {
+      this.overflowLogger = this._newSyslogLogger(OVERFLOW_LOGGER_NAME);
+    }
+
+    this.overflowMessages += 1;
+    this.overflowMessagesTotal += 1;
+    const now = Date.now();
+    if (now - this.lastOverflowWarningAt >= OVERFLOW_WARNING_INTERVAL_MS) {
+      logger.warn(
+        {
+          maxLoggers: this.config.syslogMaxLoggers,
+          hostname: loggerKey,
+          messagesSinceLastWarning: this.overflowMessages,
+        },
+        `Logger limit reached, writing messages of new hosts to ${OVERFLOW_LOGGER_NAME}.log`,
+      );
+      this.lastOverflowWarningAt = now;
+      this.overflowMessages = 0;
+    }
+    return this.overflowLogger;
+  }
+
+  _newSyslogLogger(name) {
+    return new SyslogLogger(this.config, name, (filePath) =>
+      this.logZipper.queueForCompression(filePath),
+    );
+  }
+
+  /**
+   * Release loggers of hosts that sent nothing for SYSLOG_LOGGER_IDLE_TIMEOUT.
+   * Must run right after a flush: only loggers with an empty buffer are
+   * released, their file stays and is reopened with the next message.
+   */
+  _releaseIdleLoggers(now = Date.now()) {
+    const idleTimeout = this.config.syslogLoggerIdleTimeout;
+    if (!idleTimeout) {
+      return [];
+    }
+
+    const released = [];
+    for (const [key, syslogLogger] of this.loggers) {
+      if (now - syslogLogger.lastActivityAt > idleTimeout && syslogLogger.buffer.length === 0) {
+        this.loggers.delete(key);
+        released.push(key);
+      }
+    }
+
+    if (released.length > 0) {
+      logger.info(
+        { count: released.length, active: this.loggers.size },
+        `Released ${released.length} idle loggers`,
+      );
+    }
+    return released;
+  }
+
+  /**
+   * All loggers including the overflow logger
+   */
+  _allLoggers() {
+    const entries = Array.from(this.loggers.entries());
+    if (this.overflowLogger) {
+      entries.push([OVERFLOW_LOGGER_NAME, this.overflowLogger]);
+    }
+    return entries;
+  }
+
+  /**
    * Flush all buffered messages from all loggers
    */
   async _flushAllLoggers() {
-    const promises = Array.from(this.loggers.entries()).map(([name, syslogLogger]) => {
+    const promises = this._allLoggers().map(([name, syslogLogger]) => {
       logger.debug(`Flushing logger: ${name}`);
       return syslogLogger.flush().catch((error) => {
         logger.error({ err: error }, `Failed to flush ${name}`);
@@ -150,6 +243,7 @@ class SyslogManager {
   async periodicFlush() {
     try {
       await this._flushAllLoggers();
+      this._releaseIdleLoggers();
     } catch (error) {
       logger.error({ err: error }, 'Error during periodic flush');
     }
