@@ -63,6 +63,26 @@ docker compose -f docker-compose_dev.yml pull
 docker compose -f docker-compose_dev.yml up -d
 ```
 
+### UDP receive buffer
+
+Syslog over UDP has no flow control: when messages arrive faster than the service processes them, they wait in the socket receive buffer, and when that is full, the kernel drops them silently. The service requests `SYSLOG_UDP_BUFFER_SIZE` (default 1 MiB).
+
+Linux grants at most `net.core.rmem_max`. This is a host setting that also applies to containers and cannot be changed per container. On many systems, including Raspberry Pi OS, it is about 208 KB. The service then logs at startup:
+
+```
+UDP receive buffer limited by the kernel to 425984 bytes. Raise net.core.rmem_max on the host ...
+```
+
+Raise the limit on the Docker host:
+
+```bash
+sudo sysctl -w net.core.rmem_max=1048576
+echo 'net.core.rmem_max=1048576' | sudo tee /etc/sysctl.d/90-phylax-syslog.conf   # permanent
+docker compose restart
+```
+
+Whether messages are lost shows the metric `phylax_syslog_udp_receive_drops_total` (see [monitoring.md](monitoring.md#reception)). Measured with a burst of 5,000 messages sent without pause over loopback: 1,573 received with a buffer of 80 KB, 3,659 with 1 MiB. Real devices send far less at once; the buffer covers bursts such as many devices reconnecting after a power failure.
+
 ### Permissions and port 514
 
 The image runs as user `node` (UID/GID 1000), the Compose files as `${USER_ID:-1000}:${GROUP_ID:-1000}`. The log directory must be writable for that user:

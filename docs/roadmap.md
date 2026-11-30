@@ -4,7 +4,7 @@ Open issues and planned features. Completed work is recorded in [CHANGELOG.md](.
 
 ## Known Issues
 
-- [ ] **UDP receive buffer is reduced by the default setting:** `SYSLOG_UDP_BUFFER_SIZE=81920` sets the socket receive buffer to about 160 KB (the kernel doubles the value), which is less than the Linux default of about 208 KB. In a burst test with 2,000 messages, 513 arrived with the default and 1,844 with 1 MB. The default should be raised (the kernel caps it at `net.core.rmem_max`) and the documentation should mention `rmem_max`.
+None at the moment. Please report problems as GitHub issues.
 
 ## Planned
 
