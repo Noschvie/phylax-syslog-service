@@ -14,7 +14,13 @@ const paths = require('./paths');
 const origin = 'http://127.0.0.1:4174';
 const issuer = `${origin}/realms/test`;
 const clientId = 'phylax-syslog-viewer';
-const callback = 'http://127.0.0.1:4173/auth/callback';
+// Registered redirect URIs and the matching post-logout URIs: the viewer at
+// the root and the one below /syslog behind base-path-proxy.js.
+const clients = {
+  'http://127.0.0.1:4173/auth/callback': 'http://127.0.0.1:4173/',
+  'http://127.0.0.1:4176/syslog/auth/callback': 'http://127.0.0.1:4176/syslog/',
+};
+const postLogoutURIs = Object.values(clients);
 // alice has the client role, bob is a valid user without it.
 const users = { alice: ['syslog-viewer'], bob: ['other-role'] };
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -55,7 +61,7 @@ function authorizedClient(req, params) {
 function validAuthRequest(q) {
   return (
     q.get('client_id') === clientId &&
-    q.get('redirect_uri') === callback &&
+    Object.hasOwn(clients, q.get('redirect_uri')) &&
     q.get('response_type') === 'code' &&
     q.get('code_challenge_method') === 'S256' &&
     q.get('state') &&
@@ -113,8 +119,13 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { error: 'invalid_login' });
       }
       const code = crypto.randomBytes(24).toString('base64url');
-      codes.set(code, { username, nonce: q.get('nonce'), challenge: q.get('code_challenge') });
-      const dest = new URL(callback);
+      codes.set(code, {
+        username,
+        nonce: q.get('nonce'),
+        challenge: q.get('code_challenge'),
+        redirectUri: q.get('redirect_uri'),
+      });
+      const dest = new URL(q.get('redirect_uri'));
       dest.searchParams.set('state', q.get('state'));
       dest.searchParams.set('code', code);
       return redirect(res, dest.toString());
@@ -132,7 +143,7 @@ const server = http.createServer(async (req, res) => {
         params.get('grant_type') !== 'authorization_code' ||
         !code ||
         code.challenge !== challenge ||
-        params.get('redirect_uri') !== callback
+        params.get('redirect_uri') !== code.redirectUri
       ) {
         return json(res, 400, { error: 'invalid_grant' });
       }
@@ -162,13 +173,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/realms/test/protocol/openid-connect/logout') {
       // Like Keycloak: post_logout_redirect_uri needs id_token_hint or client_id.
-      if (
-        url.searchParams.get('post_logout_redirect_uri') !== 'http://127.0.0.1:4173/' ||
-        url.searchParams.get('client_id') !== clientId
-      )
+      const postLogout = url.searchParams.get('post_logout_redirect_uri');
+      if (!postLogoutURIs.includes(postLogout) || url.searchParams.get('client_id') !== clientId)
         return json(res, 400, { error: 'invalid_logout' });
       logouts.push({ idTokenHint: Boolean(url.searchParams.get('id_token_hint')) });
-      return redirect(res, 'http://127.0.0.1:4173/');
+      return redirect(res, postLogout);
     }
     json(res, 404, { error: 'not_found' });
   } catch (error) {
