@@ -21,6 +21,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/config"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/web"
@@ -64,12 +65,26 @@ func run() error {
 		logger.Warn("message database not available yet", "path", cfg.DBPath, "reason", err.Error())
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// One poller for all live views. It stops with the signal, which also
+	// ends all open event streams, so Shutdown does not wait for them.
+	broker := live.NewBroker(messages, cfg.LivePollInterval, logger)
+	brokerDone := make(chan struct{})
+	go func() {
+		broker.Run(ctx)
+		close(brokerDone)
+	}()
+
 	handler := web.NewHandler(web.Dependencies{
-		Store:    messages,
-		Service:  service.New(cfg.ServiceURL),
-		Location: cfg.Location,
-		Version:  version,
-		Logger:   logger,
+		Store:          messages,
+		Service:        service.New(cfg.ServiceURL),
+		Location:       cfg.Location,
+		Live:           broker,
+		HostQuietAfter: cfg.HostQuietAfter,
+		Version:        version,
+		Logger:         logger,
 	})
 
 	server := &http.Server{
@@ -81,14 +96,12 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	errs := make(chan error, 1)
 	go func() {
 		logger.Info("Phylax Syslog Viewer started",
 			"version", version, "addr", cfg.HTTPAddr, "database", cfg.DBPath,
-			"service", cfg.ServiceURL, "timeZone", cfg.Location.String())
+			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
+			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String())
 		errs <- server.ListenAndServe()
 	}()
 
@@ -99,6 +112,7 @@ func run() error {
 		}
 	case <-ctx.Done():
 		logger.Info("shutting down")
+		<-brokerDone
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {

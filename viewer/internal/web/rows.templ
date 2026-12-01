@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
+)
+
+// messageHead is the header row of every message table.
+templ messageHead(zoneAbbr string) {
+	<tr>
+		<th>RECEIVED <span class="zone">{ zoneAbbr }</span></th>
+		<th>HOST</th>
+		<th>SEVERITY</th>
+		<th class="col-facility">FACILITY</th>
+		<th class="col-tag">TAG</th>
+		<th>MESSAGE</th>
+	</tr>
+}
+
+// messageRow is one row of the message list, the context of the detail page
+// and the live view (sent as HTML over server-sent events). The time links to
+// the detail page; hostHref is the target of the host link.
+templ messageRow(message store.Message, location *time.Location, hostHref string, current bool) {
+	<tr data-id={ fmt.Sprint(message.ID) } class={ templ.KV("current", current) }>
+		<td class="col-time"><a href={ templ.SafeURL(detailLink(message.ID)) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
+		<td class="col-host"><a href={ templ.SafeURL(hostHref) } title={ message.Sender }>{ message.Hostname }</a></td>
+		<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
+		<td class="col-facility">{ facilityName(message.Facility) }</td>
+		<td class="col-tag">{ message.Tag }</td>
+		<td class="col-message"><span class="message-text" title={ message.Text }>{ singleLine(message.Text) }</span></td>
+	</tr>
+}

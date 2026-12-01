@@ -9,6 +9,16 @@ Unreleased
 ----------
 
 ### Added
+- Phylax Syslog Viewer, phase 3:
+  - **Message detail** (`/messages/{id}`): all fields, reception and message time with their difference, multi-line text, structured data, and the 25 messages of the same host before and after.
+  - **Live view** (`/live`): new messages within about a second via server-sent events, filtered by host, severity and text, with pause and resume. One database poller serves all browsers. It resumes without gaps after a lost connection.
+  - **Host list** (`/hosts`): last sender address, first and last seen, message count, last severity; quiet hosts are marked.
+- Viewer variables `LIVE_POLL_INTERVAL` (default `1s`) and `HOST_QUIET_AFTER` (default `24h`, also in the Compose files and `.env.example`).
+
+2026-12-01.4
+------------
+
+### Added
 - Phylax Syslog Viewer, phase 2 (`viewer/`, image `ghcr.io/noschvie/phylax-syslog-viewer`): read-only web GUI in Go (templ, HTMX) in the look of TasmoFleet and the PMSS API Tester. Overview with service status, messages and errors of the last 24 hours, hourly chart, most active hosts and database size; message list with filters (time range, host, severity, facility, tag), full-text search and paging. Strict Content Security Policy, distroless image with built-in health check. Docs: `viewer/README.md`.
 - Compose profile `viewer` (`docker compose --profile viewer up -d`, port 8090), variables `VIEWER_PORT` and `VIEWER_TAG`.
 - CI job for the viewer; `docker-build` and `cleanup-ghcr` handle both images.
