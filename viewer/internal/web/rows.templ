@@ -27,8 +27,8 @@ templ messageHead(zoneAbbr string) {
 // the detail page; hostHref is the target of the host link.
 templ messageRow(message store.Message, location *time.Location, hostHref string, current bool) {
 	<tr data-id={ fmt.Sprint(message.ID) } class={ templ.KV("current", current) }>
-		<td class="col-time"><a href={ templ.SafeURL(detailLink(message.ID)) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
-		<td class="col-host"><a href={ templ.SafeURL(hostHref) } title={ message.Sender }>{ message.Hostname }</a></td>
+		<td class="col-time"><a href={ appURL(ctx, detailLink(message.ID)) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
+		<td class="col-host"><a href={ appURL(ctx, hostHref) } title={ message.Sender }>{ message.Hostname }</a></td>
 		<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
 		<td class="col-facility">{ facilityName(message.Facility) }</td>
 		<td class="col-tag">{ message.Tag }</td>

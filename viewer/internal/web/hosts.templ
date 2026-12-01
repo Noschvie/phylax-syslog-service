@@ -31,7 +31,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 					<tbody>
 						for _, host := range view.Hosts {
 							<tr class={ templ.KV("quiet", host.Quiet) }>
-								<td class="col-host"><a href={ templ.SafeURL(allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
+								<td class="col-host"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
 								<td>
 									if host.Quiet {
 										<span class="host-state quiet">Quiet</span>

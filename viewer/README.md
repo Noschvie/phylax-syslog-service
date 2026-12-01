@@ -34,11 +34,12 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `TZ` | `UTC` | Time zone of all times shown (Compose passes the `TZ` of `.env`) |
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
+| `BASE_PATH` | (empty) | Path prefix when a reverse proxy publishes the viewer below a path, e.g. `/syslog` for `https://server.example.com/syslog/`. Empty: the viewer is at the root. Leading and trailing slashes are optional. See [Below a path (BASE_PATH)](#below-a-path-base_path) |
 | `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
 | `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
 | `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
 | `OIDC_CLIENT_SECRET` | (empty) | Client secret; required with `OIDC_ISSUER_URL` |
-| `OIDC_CALLBACK_URL` | `http://localhost:8090/auth/callback` | Public URL of the viewer + `/auth/callback` |
+| `OIDC_CALLBACK_URL` | `http://localhost:8090` + `BASE_PATH` + `/auth/callback` | Public URL of the viewer (including `BASE_PATH`) + `/auth/callback`. The viewer refuses to start when it does not end in `BASE_PATH/auth/callback` |
 | `OIDC_COOKIE_SECURE` | `true` | Session cookie only over HTTPS; `false` only for plain-HTTP tests |
 | `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role of `OIDC_CLIENT_ID` that grants access |
 
@@ -48,6 +49,8 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 
 ## Endpoints
 
+All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overview is `/syslog/` and the message list `/syslog/messages`. Requests outside the base path get 404; `/syslog` redirects to `/syslog/`.
+
 | Path | Description |
 | --- | --- |
 | `/` | Overview |
@@ -56,7 +59,7 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 | `/hosts` | Host list |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
-| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed) |
+| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |
 | `/auth/login`, `/auth/callback`, `/auth/logout` | Sign-in with Keycloak; logout is a POST with CSRF token |
 | `/static/…` | CSS, fonts, htmx |
 
@@ -98,6 +101,18 @@ OIDC_CALLBACK_URL=https://syslog.example.org/auth/callback
 Behind Nginx Proxy Manager: one proxy host for the viewer with HTTPS (the session cookie is `Secure`), *Websockets support* not needed, but buffering must stay off for `/live/stream` (the viewer sends `X-Accel-Buffering: no`). Keycloak must name its public URL as issuer (`KC_HOSTNAME`), otherwise the viewer rejects the metadata with an issuer mismatch.
 
 Without `OIDC_ISSUER_URL` the viewer starts without sign-in, logs a warning and shows **No sign-in** in the top bar: use that only for tests or in a trusted network.
+
+### Below a path (BASE_PATH)
+
+The viewer can share a host name with other applications, e.g. `https://server.example.com/syslog/`. Set `BASE_PATH=/syslog`; all links, assets, forms, the live stream and redirects then use `/syslog/…`, the session cookie has the path `/syslog` and the state cookie `/syslog/auth`. The proxy must pass the path **unchanged** (no rewrite, no stripping of `/syslog`). The viewer builds its URLs from `BASE_PATH` and `OIDC_CALLBACK_URL` only and ignores `X-Forwarded-*` headers.
+
+Keycloak client URLs for this example:
+
+- Valid redirect URIs: `https://server.example.com/syslog/auth/callback` (exactly `OIDC_CALLBACK_URL`)
+- Valid post logout redirect URIs: `https://server.example.com/syslog/`
+- Web origins: `https://server.example.com`
+
+Nginx Proxy Manager setup: [docs/deployment.md](../docs/deployment.md#below-a-path-of-an-existing-host).
 
 ## Development
 

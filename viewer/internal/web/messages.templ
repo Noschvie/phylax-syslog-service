@@ -11,7 +11,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
-		<form class="info-panel filter-bar" method="get" action="/messages" role="search">
+		<form class="info-panel filter-bar" method="get" action={ appURL(ctx, "/messages") } role="search">
 			<label class="field">
 				<span>Time range</span>
 				<select name="range">
@@ -57,7 +57,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 			</label>
 			<div class="filter-actions">
 				<button class="button" type="submit">Apply</button>
-				<a class="button secondary" href="/messages">Reset</a>
+				<a class="button secondary" href={ appURL(ctx, "/messages") }>Reset</a>
 			</div>
 		</form>
 		if view.Error != "" {
@@ -83,12 +83,12 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 				<span>{ view.PageInfo() }</span>
 				<span class="pager-links">
 					if view.Page.HasNewer {
-						<a class="button secondary" href={ templ.SafeURL(view.NewerLink()) }>‹ Newer</a>
+						<a class="button secondary" href={ appURL(ctx, view.NewerLink()) }>‹ Newer</a>
 					} else {
 						<span class="button disabled">‹ Newer</span>
 					}
 					if view.Page.HasOlder {
-						<a class="button secondary" href={ templ.SafeURL(view.OlderLink()) }>Older ›</a>
+						<a class="button secondary" href={ appURL(ctx, view.OlderLink()) }>Older ›</a>
 					} else {
 						<span class="button disabled">Older ›</span>
 					}

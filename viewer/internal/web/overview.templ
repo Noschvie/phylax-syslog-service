@@ -19,10 +19,10 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 			</article>
 			<article class="status-card">
 				<div class="card-topline"><span>Messages · 24 h</span><span class="card-symbol blue" aria-hidden="true">≡</span></div>
-				<div class="card-value"><a href={ templ.SafeURL("/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
+				<div class="card-value"><a href={ appURL(ctx, "/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
 				<div class="card-note">
 					if view.Overview.Errors24h > 0 {
-						<a href={ templ.SafeURL(fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
+						<a href={ appURL(ctx, fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
 					} else {
 						No errors
 					}
@@ -59,7 +59,7 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					<ul class="host-list">
 						for _, host := range view.Overview.TopHosts {
 							<li>
-								<a href={ templ.SafeURL(hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+								<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
 								<span class="host-count">
 									{ formatCount(host.Count) }
 									if host.Errors > 0 {

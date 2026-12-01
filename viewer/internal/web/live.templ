@@ -11,7 +11,7 @@ templ LivePage(meta PageMeta, view LiveView) {
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
-		<form class="info-panel filter-bar live-filter" method="get" action="/live" role="search">
+		<form class="info-panel filter-bar live-filter" method="get" action={ appURL(ctx, "/live") } role="search">
 			<label class="field">
 				<span>Host</span>
 				<select name="host">
@@ -36,10 +36,10 @@ templ LivePage(meta PageMeta, view LiveView) {
 			</label>
 			<div class="filter-actions">
 				<button class="button" type="submit">Apply</button>
-				<a class="button secondary" href="/live">Reset</a>
+				<a class="button secondary" href={ appURL(ctx, "/live") }>Reset</a>
 			</div>
 		</form>
-		<section class="info-panel panel table-panel" aria-label="Live messages" data-live-stream={ view.StreamURL() } data-live-max={ fmt.Sprint(view.MaxRows) }>
+		<section class="info-panel panel table-panel" aria-label="Live messages" data-live-stream={ string(appURL(ctx, view.StreamURL())) } data-live-max={ fmt.Sprint(view.MaxRows) }>
 			<div class="pager live-bar">
 				<span class="live-status" data-live-status aria-live="polite"><span class="status-indicator muted"></span><span data-live-status-text>Connecting…</span></span>
 				<span class="pager-links">
