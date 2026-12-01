@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const { test, expect } = require('@playwright/test');
+const { watchConsole, signIn, addMessage, providerLogouts, nav } = require('./helpers');
+
+test('sign-in protects the pages and returns to the requested page', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages?host=nas&range=all');
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.locator('.message-table')).toHaveCount(0);
+
+  await signIn(page, 'alice');
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=all$/);
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(4);
+  await expect(page.locator('.auth-user')).toHaveText('alice');
+  await expect(page.getByText('No sign-in')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('navigation, filters and message detail', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  // 12 of the 14 fixture messages are from the last 24 hours, 3 of them errors.
+  await expect(page.locator('.status-card').nth(1)).toContainText('12');
+  await expect(page.locator('.status-card').nth(1)).toContainText('3 errors or worse');
+
+  // Sidebar links are boosted by htmx; the page changes without a reload.
+  await nav(page, 'Messages').click();
+  await expect(page).toHaveURL(/\/messages$/);
+  await page.getByLabel('Search').fill('panic');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/q=panic/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.message-table tbody')).toContainText('Kernel panic - not syncing');
+
+  await page.locator('.message-table tbody tr').first().locator('.col-time a').click();
+  await expect(page.getByRole('heading', { name: 'router', exact: true })).toBeVisible();
+  await expect(page.locator('.message-full')).toHaveText('Kernel panic - not syncing');
+  await expect(page.locator('tr.current')).toHaveCount(1);
+
+  await nav(page, 'Hosts').click();
+  await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
+  await page.getByRole('link', { name: 'kitchen-display' }).click();
+  await expect(page.locator('.message-table tbody')).toContainText('Grüße aus der Küche');
+  expect(problems).toEqual([]);
+});
+
+test('live view shows new messages and pauses', async ({ page, request }) => {
+  const problems = watchConsole(page);
+  await page.goto('/live');
+  await signIn(page);
+  await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
+  await expect(page.locator('[data-live-rows] tr')).toHaveCount(14);
+
+  await addMessage(request, 'e2e-host', 3, 'E2E live message');
+  await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E live message');
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await addMessage(request, 'e2e-host', 3, 'E2E while paused');
+  await expect(page.locator('[data-live-count]')).toHaveText('1 new while paused');
+  await expect(page.locator('[data-live-rows]')).not.toContainText('E2E while paused');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E while paused');
+
+  // Filter: only errors and worse of e2e-host (new host: reload the list).
+  await page.reload();
+  await page.getByLabel('Host').selectOption('e2e-host');
+  await page.getByLabel('Severity').selectOption('3');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('[data-live-rows] tr')).toHaveCount(2);
+  await addMessage(request, 'e2e-host', 6, 'E2E info is filtered');
+  await addMessage(request, 'e2e-host', 2, 'E2E critical passes');
+  await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E critical passes');
+  await expect(page.locator('[data-live-rows]')).not.toContainText('E2E info is filtered');
+  expect(problems).toEqual([]);
+});
+
+test('a user without the client role is denied and can sign out', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'bob');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  await expect(page.getByText('syslog-viewer', { exact: true })).toBeVisible();
+  await expect(page.locator('.message-table')).toHaveCount(0);
+  await page.goto('/messages');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+
+  await page.getByLabel('Access denied').getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
+test('sign-out ends the Keycloak session too', async ({ page, request }) => {
+  await request.delete('http://127.0.0.1:4174/test/logouts');
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.locator('.auth-user')).toHaveText('alice');
+
+  await page.locator('.topbar').getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:4173/');
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(await providerLogouts(request)).toEqual([{ idTokenHint: true }]);
+
+  // The old session cookie no longer opens pages.
+  await page.goto('/hosts');
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
+test('the theme choice is kept across pages', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Toggle color scheme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.goto('/hosts');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});

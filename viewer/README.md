@@ -2,7 +2,7 @@
 
 Read-only web GUI for the message database of the Phylax Syslog Service, in the look and feel of TasmoFleet and the PMSS API Tester. Design: [../docs/design/viewer-design-v0.2.md](../docs/design/viewer-design-v0.2.md).
 
-Status: phase 3. Pages:
+Status: phase 4 (version 1 complete). Pages:
 
 - **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size, health checks of the service.
 - **Messages:** filter by time range, host, severity, facility and tag, full-text search, paging. The time of a row opens the detail page.
@@ -10,7 +10,7 @@ Status: phase 3. Pages:
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 500 rows.
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet.
 
-Sign-in (Keycloak) follows in phase 4; until then, publish the port only in a trusted network.
+Sign-in with Keycloak (single sign-on as in the PMSS API Tester): only users with the client role `syslog-viewer` see messages. Without Keycloak configuration the viewer runs open and says so in the top bar; see [Sign-in](#sign-in-keycloak).
 
 ## Run
 
@@ -22,7 +22,7 @@ docker compose --profile viewer up -d
 # http://<host>:8090
 ```
 
-Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `development`, release `2026.12.01.3`, …), `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
+Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `development`, release `2026.12.01.5`, …); `IMAGE_TAG` in `.env` selects the version of both, `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
 
 ## Configuration
 
@@ -30,10 +30,17 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | --- | --- | --- |
 | `HTTP_ADDR` | `:8090` | Listen address |
 | `DB_PATH` | `/var/lib/phylax/syslog.db` | Message database written by the service; opened read-only |
-| `SYSLOG_SERVICE_URL` | (empty) | Base URL of the service's health endpoint, e.g. `http://syslog:8080`. Empty: no service status on the overview |
+| `SYSLOG_SERVICE_URL` | (empty) | Base URL of the service's health endpoint, e.g. `http://phylax-syslog:8080`. Empty: no service status on the overview |
 | `TZ` | `UTC` | Time zone of all times shown (Compose passes the `TZ` of `.env`) |
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
+| `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
+| `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
+| `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
+| `OIDC_CLIENT_SECRET` | (empty) | Client secret; required with `OIDC_ISSUER_URL` |
+| `OIDC_CALLBACK_URL` | `http://localhost:8090/auth/callback` | Public URL of the viewer + `/auth/callback` |
+| `OIDC_COOKIE_SECURE` | `true` | Session cookie only over HTTPS; `false` only for plain-HTTP tests |
+| `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role of `OIDC_CLIENT_ID` that grants access |
 
 The container must run with the same UID/GID as the service (Compose: `USER_ID`/`GROUP_ID`): SQLite readers of a WAL database need write access to the `-shm` file. The database itself is opened with `mode=ro` and `query_only`; the viewer never writes.
 
@@ -49,10 +56,48 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 | `/hosts` | Host list |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
-| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read |
+| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed) |
+| `/auth/login`, `/auth/callback`, `/auth/logout` | Sign-in with Keycloak; logout is a POST with CSRF token |
 | `/static/…` | CSS, fonts, htmx |
 
-All responses carry a strict Content Security Policy (no inline scripts or styles), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: same-origin`.
+All responses carry a strict Content Security Policy (no inline scripts or styles; `form-action` also allows the Keycloak origin for the logout redirect), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: same-origin`.
+
+## Sign-in (Keycloak)
+
+The viewer signs users in like the PMSS API Tester: realm `Tasmofleet`, authorization code flow with PKCE, a confidential client, a server-side session (8 hours, in memory: a restart of the viewer signs everybody out), CSRF protection for the logout. The TasmoFleet login theme applies because the login page is Keycloak's. Pages and the live stream need a session whose **access token** carried the client role; `/healthz` and `/static/` do not.
+
+| Situation | Answer |
+| --- | --- |
+| Not signed in | Sign-in page (401) with "Sign in with Keycloak"; afterwards the browser returns to the requested page |
+| Signed in without the role | "Access denied" (403) naming the missing role, with sign-out |
+| Signed in with the role | Pages; user name and "Sign out" in the top bar |
+| Sign-out | Ends the viewer session and, via Keycloak's end-session endpoint (`id_token_hint`), the Keycloak session |
+
+### Set up Keycloak
+
+1. **Client** (realm `Tasmofleet` → Clients → Create client): type *OpenID Connect*, client ID `phylax-syslog-viewer`; *Client authentication* **on** (confidential), *Standard flow* on, *Direct access grants* off.
+2. **URLs** of the client:
+   - Valid redirect URIs: `https://syslog.example.org/auth/callback` (exactly `OIDC_CALLBACK_URL`)
+   - Valid post logout redirect URIs: `https://syslog.example.org/`
+   - Web origins: `https://syslog.example.org`
+3. **Secret:** Credentials tab → client secret → `OIDC_CLIENT_SECRET` in `.env`.
+4. **Role:** Roles tab of the client → *Create role* `syslog-viewer`.
+5. **Assign** the role to users or, better, to a group (Groups → *Role mapping* → *Assign role* → filter by clients → `phylax-syslog-viewer syslog-viewer`).
+6. Keep the default client scope **`roles`** assigned to the client: it writes `resource_access.phylax-syslog-viewer.roles` into the access token, which the viewer checks (together with `azp`).
+
+`.env` of the viewer (or the Compose file):
+
+```bash
+OIDC_ISSUER_URL=https://keycloak.example.org/realms/Tasmofleet
+OIDC_CLIENT_SECRET=<secret from step 3>
+OIDC_CALLBACK_URL=https://syslog.example.org/auth/callback
+# only if the container cannot reach the public Keycloak URL:
+# OIDC_INTERNAL_URL=http://keycloak:8080/realms/Tasmofleet
+```
+
+Behind Nginx Proxy Manager: one proxy host for the viewer with HTTPS (the session cookie is `Secure`), *Websockets support* not needed, but buffering must stay off for `/live/stream` (the viewer sends `X-Accel-Buffering: no`). Keycloak must name its public URL as issuer (`KC_HOSTNAME`), otherwise the viewer rejects the metadata with an issuer mismatch.
+
+Without `OIDC_ISSUER_URL` the viewer starts without sign-in, logs a warning and shows **No sign-in** in the top bar: use that only for tests or in a trusted network.
 
 ## Development
 
@@ -75,7 +120,9 @@ go run ./cmd/phylax-syslog-viewer   # DB_PATH=../build/fixture/syslog.db
 | `internal/store/` | Read-only database access, schema check, queries (keyset paging, FTS5) |
 | `internal/service/` | Client for the service's `/health` |
 | `internal/live/` | Live view: one poller for all browsers, fan-out, filter |
-| `internal/web/` | Handlers, templ templates, view models, server-sent events, `static/` |
+| `internal/auth/` | Keycloak sign-in: PKCE flow, token and role checks, sessions, logout; `authtest/` is the provider test double |
+| `internal/web/` | Handlers, templ templates, view models, server-sent events, sign-in pages, `static/` |
+| `e2e/` | Playwright browser tests with a Keycloak test double, `seed/` prepares the test database |
 
 Rules:
 
@@ -91,7 +138,9 @@ A new connection starts with the matching messages among the latest 1,000. Every
 
 Behind a reverse proxy (Nginx Proxy Manager), buffering must be off for `/live/stream`; the viewer sends `X-Accel-Buffering: no`, which nginx honours. A comment line every 15 s keeps idle connections open.
 
-CI (`test.yml`, job `viewer`): `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build.
+CI (`test.yml`): job `viewer` runs `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e` runs the Playwright flows ([e2e/README.md](e2e/README.md)).
+
+The sign-in is tested against `internal/auth/authtest`, a small OpenID Connect provider that signs real RS256 tokens with Keycloak's claims (role present or missing, token for another client, wrong nonce, foreign state, CSRF on logout).
 
 ## License
 

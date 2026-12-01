@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,7 +27,31 @@ type Config struct {
 	LivePollInterval time.Duration
 	// HostQuietAfter marks hosts without messages for this long as quiet, default 24h.
 	HostQuietAfter time.Duration
+	// OIDC is the Keycloak sign-in; disabled when no issuer is configured.
+	OIDC OIDCConfig
 }
+
+// OIDCConfig configures the sign-in with Keycloak. The variable names are
+// those of the PMSS API Tester (viewer design, section 6).
+type OIDCConfig struct {
+	// IssuerURL is the realm URL as the browser sees it, e.g.
+	// https://keycloak.example.org/realms/Tasmofleet. Empty disables sign-in.
+	IssuerURL string
+	// InternalURL optionally reaches the same realm from the container,
+	// e.g. http://keycloak:8080/realms/Tasmofleet (OIDC_INTERNAL_URL).
+	InternalURL  string
+	ClientID     string
+	ClientSecret string
+	// CallbackURL is the redirect URI registered in Keycloak, ending in /auth/callback.
+	CallbackURL string
+	// CookieSecure marks the session cookie Secure (HTTPS only), default true.
+	CookieSecure bool
+	// RequiredRole is the client role of ClientID that grants access.
+	RequiredRole string
+}
+
+// Enabled reports whether sign-in is configured.
+func (c OIDCConfig) Enabled() bool { return c.IssuerURL != "" }
 
 // Load reads and validates the configuration. lookup is os.LookupEnv in production.
 func Load(lookup func(string) (string, bool)) (Config, error) {
@@ -69,6 +94,12 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		*d.target = parsed
 	}
 
+	oidc, err := loadOIDC(get)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.OIDC = oidc
+
 	// The binary embeds the time zone database (time/tzdata), so every IANA
 	// name works in the distroless image. An unknown name is an error instead
 	// of a silent fallback to UTC.
@@ -79,6 +110,51 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.Location = location
 
+	return cfg, nil
+}
+
+func loadOIDC(get func(name, fallback string) string) (OIDCConfig, error) {
+	cfg := OIDCConfig{
+		IssuerURL:    strings.TrimRight(get("OIDC_ISSUER_URL", ""), "/"),
+		InternalURL:  strings.TrimRight(get("OIDC_INTERNAL_URL", ""), "/"),
+		ClientID:     get("OIDC_CLIENT_ID", "phylax-syslog-viewer"),
+		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
+		CallbackURL:  get("OIDC_CALLBACK_URL", "http://localhost:8090/auth/callback"),
+		RequiredRole: get("OIDC_REQUIRED_ROLE", "syslog-viewer"),
+		CookieSecure: true,
+	}
+	secure := get("OIDC_COOKIE_SECURE", "true")
+	parsed, err := strconv.ParseBool(secure)
+	if err != nil {
+		return OIDCConfig{}, fmt.Errorf("OIDC_COOKIE_SECURE must be true or false, got %q", secure)
+	}
+	cfg.CookieSecure = parsed
+
+	if !cfg.Enabled() {
+		if cfg.ClientSecret != "" {
+			return OIDCConfig{}, fmt.Errorf("OIDC_CLIENT_SECRET is set but OIDC_ISSUER_URL is empty")
+		}
+		return cfg, nil
+	}
+	if cfg.ClientSecret == "" {
+		return OIDCConfig{}, fmt.Errorf("OIDC_CLIENT_SECRET is required with OIDC_ISSUER_URL (confidential client)")
+	}
+	for name, value := range map[string]string{
+		"OIDC_ISSUER_URL":   cfg.IssuerURL,
+		"OIDC_INTERNAL_URL": cfg.InternalURL,
+		"OIDC_CALLBACK_URL": cfg.CallbackURL,
+	} {
+		if value == "" {
+			continue
+		}
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL, got %q", name, value)
+		}
+	}
+	if !strings.HasSuffix(cfg.CallbackURL, "/auth/callback") {
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with /auth/callback, got %q", cfg.CallbackURL)
+	}
 	return cfg, nil
 }
 

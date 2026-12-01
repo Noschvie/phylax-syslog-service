@@ -8,6 +8,24 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.6
+------------
+
+### Security
+- npm `overrides` lift three transitive dependencies to fixed versions, for which the direct dependencies do not allow an update yet:
+  - `readdir-glob` 4 (via `archiver`, **in the image**) with `minimatch` 11: GHSA-g3hv-75wg-m249, denial of service through glob patterns. The service only uses `archive.file()`, so the vulnerable code was not reached.
+  - `glob` 14.0.6 or later (via Jest, development only): GHSA-3g3m-2fjr-6pw4 and a second GitHub advisory for `glob` 13.0.5 to 14.0.5, which `npm audit` does not list yet. This is outside Jest's own `^13` range; unit, integration and coverage runs pass with it.
+  - `minimatch` 11 (via nodemon and Jest coverage, development only).
+  `npm audit` reports no vulnerabilities. Remove the overrides once `archiver`, Jest and nodemon require the fixed versions themselves.
+
+### Added
+- Phylax Syslog Viewer, phase 4:
+  - **Sign-in with Keycloak** as in the PMSS API Tester: authorization code flow with PKCE, confidential client `phylax-syslog-viewer`, server-side session (8 h), CSRF-protected sign-out that also ends the Keycloak session. Only users with the client role `syslog-viewer` (from the signed access token) see messages; others get "Access denied". Variables `OIDC_ISSUER_URL`, `OIDC_INTERNAL_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL`, `OIDC_COOKIE_SECURE`, `OIDC_REQUIRED_ROLE` (also in both Compose files and `.env.example`). Without `OIDC_ISSUER_URL` the viewer stays open and shows "No sign-in" in the top bar.
+  - **Browser tests** with Playwright (`viewer/e2e/`) against a Keycloak test double, run in CI (job `viewer-e2e`); visual regression tests for the pinned container.
+
+### Changed
+- Compose files swapped roles: `docker-compose.yml` now runs the **pre-built images** from GHCR (for operation), `docker-compose_dev.yml` **builds** service and viewer from the checkout (for development). The new variable `IMAGE_TAG` selects the version of both images (default `latest`) and replaces `VIEWER_TAG`. Both files name the services `phylax-syslog` and `phylax-syslog-viewer` and read `.env` only if it exists. `npm run docker:run` builds and starts both from source.
+
 2026-12-01.5
 ------------
 

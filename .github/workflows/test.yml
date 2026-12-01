@@ -97,3 +97,51 @@ jobs:
 
       - name: Build
         run: go build -o /dev/null ./cmd/phylax-syslog-viewer
+
+  # Playwright flows of the viewer against the Keycloak test double in
+  # viewer/e2e/. The visual regression tests need the pinned container with
+  # checked-in baselines and are run manually (viewer/e2e/README.md).
+  viewer-e2e:
+    runs-on: ubuntu-latest
+    needs: viewer
+    # Same pinned image as viewer/e2e/Dockerfile: Chromium and its system
+    # libraries of Playwright 1.56.1, independent of the runner OS.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use Node.js 26.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: 'npm'
+
+      - name: Use Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: viewer/go.mod
+          cache-dependency-path: viewer/go.sum
+
+      - name: Write contract fixture
+        run: |
+          npm ci
+          npm run fixture:db
+
+      - name: Install Playwright
+        working-directory: viewer/e2e
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser tests
+        working-directory: viewer/e2e
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: viewer-playwright-report
+          path: |
+            viewer/e2e/playwright-report
+            viewer/e2e/test-results

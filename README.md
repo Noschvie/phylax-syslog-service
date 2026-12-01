@@ -17,7 +17,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
 - **Retention**: rotated files and archives are deleted after a configurable number of days
 - **Message database** (optional): all messages additionally in SQLite, as data source for the Phylax Syslog Viewer
-- **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, filters and full-text search ([viewer/README.md](viewer/README.md))
+- **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, full-text search, message detail, live view and host list, sign-in with Keycloak ([viewer/README.md](viewer/README.md))
 - **Buffered writes** with a configurable flush interval
 - **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
 - **Structured JSON logging** of the service itself (pino)
@@ -33,12 +33,12 @@ cp .env.example .env
 # In .env set your time zone, e.g. TZ=Europe/Vienna
 mkdir -p volumes/logs
 
-# Pre-built image (ghcr.io/noschvie/phylax-syslog-service:development)
-docker compose -f docker-compose_dev.yml up -d
-docker compose -f docker-compose_dev.yml ps        # becomes "healthy" after ~10 s
+# Pre-built images from GHCR, version from IMAGE_TAG in .env (default: latest release)
+docker compose up -d
+docker compose ps        # becomes "healthy" after ~10 s
 ```
 
-`docker-compose.yml` builds the image from source instead (`docker compose up -d --build`). Image tags and production setup: [docs/deployment.md](docs/deployment.md).
+With the web GUI: set `SYSLOG_DB_ENABLED=true` and `HEALTH_HOST=0.0.0.0` in `.env`, then `docker compose --profile viewer up -d` and open `http://<host>:8090`. `docker-compose_dev.yml` builds both images from source instead. Image tags and production setup: [docs/deployment.md](docs/deployment.md).
 
 Send a test message and look at the result:
 

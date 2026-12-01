@@ -1,0 +1,13 @@
+{
+  "name": "phylax-syslog-viewer-e2e",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "test:e2e": "playwright test --project=chromium",
+    "test:visual": "playwright test --project=visual",
+    "test:visual:update": "playwright test --project=visual --update-snapshots"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}

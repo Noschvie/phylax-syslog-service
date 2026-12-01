@@ -29,18 +29,20 @@ Image details:
 
 The repository contains two Compose files:
 
-| File | Image | Defaults |
-| --- | --- | --- |
-| `docker-compose.yml` | built from source (`docker compose up -d --build`) | `NODE_ENV=production`, `LOG_LEVEL=info`, limits 2 CPUs / 512 MB |
-| `docker-compose_dev.yml` | `ghcr.io/noschvie/phylax-syslog-service:development` | `NODE_ENV=development`, `LOG_LEVEL=debug`, limits 1 CPU / 256 MB |
+| File | Use | Images | Defaults |
+| --- | --- | --- | --- |
+| `docker-compose.yml` | Operation | pre-built from GHCR, tag `IMAGE_TAG` | `NODE_ENV=production`, `LOG_LEVEL=info`, limits 2 CPUs / 512 MB |
+| `docker-compose_dev.yml` | Work on the code | built from this checkout (`--build`) | `NODE_ENV=development`, `LOG_LEVEL=debug`, limits 1 CPU / 256 MB |
 
-To run a pinned release with the pre-built image, copy `docker-compose_dev.yml` and change the `image:` tag, e.g. `:2026.11.30`.
+`IMAGE_TAG` in `.env` selects the version of **both** images, so service and viewer always match: `latest` (newest release, default), `development`, or a pinned release such as `2026.12.01.5` (recommended for production).
 
 Both files:
 
 - publish `514:514/udp`
 - mount `./volumes/logs` to `/var/log/syslog` and `./volumes/data` to `/var/lib/phylax` (message database, only used with `SYSLOG_DB_ENABLED=true`)
-- run the container as `${USER_ID:-1000}:${GROUP_ID:-1000}`
+- name the services and containers `phylax-syslog` and `phylax-syslog-viewer`
+- run the containers as `${USER_ID:-1000}:${GROUP_ID:-1000}`
+- read `.env` if it exists
 - restart with `unless-stopped`
 - give the service 30 s to shut down (`stop_grace_period`)
 - rotate the container's own log (`json-file`, size-limited)
@@ -52,13 +54,13 @@ cp .env.example .env              # then set TZ
 mkdir -p volumes/logs volumes/data
 sudo chown 1000:1000 volumes/logs volumes/data # or the USER_ID/GROUP_ID you use
 
-docker compose -f docker-compose_dev.yml up -d
-docker compose -f docker-compose_dev.yml logs -f
+docker compose up -d
+docker compose logs -f
 ```
 
 ### Web GUI (Phylax Syslog Viewer)
 
-Both Compose files contain the viewer as opt-in profile `viewer` (image `ghcr.io/noschvie/phylax-syslog-viewer`, tag `VIEWER_TAG`; default `latest` in `docker-compose.yml`, `development` in `docker-compose_dev.yml`):
+Both Compose files contain the viewer as opt-in profile `viewer` (image `ghcr.io/noschvie/phylax-syslog-viewer`, same `IMAGE_TAG` as the service):
 
 ```bash
 # .env
@@ -69,14 +71,16 @@ docker compose --profile viewer up -d
 # http://<host>:8090  (VIEWER_PORT)
 ```
 
-The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. There is no sign-in yet (phase 4); publish the port only in a trusted network or behind a reverse proxy with authentication. Details: [../viewer/README.md](../viewer/README.md).
+The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. With `OIDC_ISSUER_URL` set, users sign in with Keycloak and need the client role `syslog-viewer`; without it the viewer is open to everyone who reaches the port ("No sign-in" in the top bar). Keycloak setup and all variables: [../viewer/README.md](../viewer/README.md#sign-in-keycloak).
 
 ### Update
 
 ```bash
-docker compose -f docker-compose_dev.yml pull
-docker compose -f docker-compose_dev.yml up -d
+docker compose pull
+docker compose up -d                       # with the viewer: --profile viewer
 ```
+
+With a pinned release, first set the new `IMAGE_TAG` in `.env`.
 
 ### UDP receive buffer
 

@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Command seed prepares the message database for the browser tests.
+//
+//	seed prepare <fixture.db> <target.db>   copy the contract fixture and move
+//	                                        its times so the newest message is
+//	                                        one minute old
+//	seed insert <target.db> <host> <severity> <text>
+//	                                        add a message as the service would
+//
+// Test tool only; not part of the image.
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "seed:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	switch {
+	case len(args) == 3 && args[0] == "prepare":
+		return prepare(args[1], args[2])
+	case len(args) == 5 && args[0] == "insert":
+		severity, err := strconv.Atoi(args[3])
+		if err != nil {
+			return err
+		}
+		return insert(args[1], args[2], severity, args[4])
+	default:
+		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text>")
+	}
+}
+
+func open(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+}
+
+func prepare(fixture, target string) error {
+	data, err := os.ReadFile(fixture)
+	if err != nil {
+		return fmt.Errorf("%w (run `npm run fixture:db` in the repository root)", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		os.Remove(target + suffix)
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		return err
+	}
+	db, err := open(target)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var newest int64
+	if err := db.QueryRow("SELECT max(received_at) FROM messages").Scan(&newest); err != nil {
+		return err
+	}
+	shift := time.Now().Add(-time.Minute).UnixMilli() - newest
+	for _, statement := range []string{
+		"UPDATE messages SET received_at = received_at + ?, timestamp = timestamp + ?",
+		"UPDATE hosts SET first_seen = first_seen + ?, last_seen = last_seen + ?",
+	} {
+		if _, err := db.Exec(statement, shift, shift); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insert(target, host string, severity int, text string) error {
+	db, err := open(target)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	now := time.Now().UnixMilli()
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO messages (received_at, timestamp, sender, hostname, facility, severity, tag, message, format)
+		VALUES (?, ?, '192.168.1.99', ?, 1, ?, 'e2e', ?, 'rfc3164')`, now, now, host, severity, text); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO hosts (hostname, sender, first_seen, last_seen, message_count, last_severity)
+		VALUES (?, '192.168.1.99', ?, ?, 1, ?)
+		ON CONFLICT (hostname) DO UPDATE SET last_seen = excluded.last_seen,
+		  message_count = message_count + 1, last_severity = excluded.last_severity`, host, now, now, severity); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

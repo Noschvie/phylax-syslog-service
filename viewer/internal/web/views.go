@@ -22,6 +22,32 @@ type PageMeta struct {
 	Version  string
 	TimeZone string // "Europe/Vienna (CET)"
 	ZoneAbbr string // "CET"
+	// AuthEnabled is false when no Keycloak is configured (notice in the top bar).
+	AuthEnabled bool
+	// Username and CSRFToken of the signed-in user, for the logout form.
+	Username  string
+	CSRFToken string
+}
+
+// SignInView is the sign-in page.
+type SignInView struct {
+	Next  string
+	Error string
+}
+
+// LoginURL starts the sign-in and returns to Next afterwards.
+func (v SignInView) LoginURL() string {
+	if v.Next == "" || v.Next == "/" {
+		return "/auth/login"
+	}
+	return "/auth/login?" + url.Values{"next": {v.Next}}.Encode()
+}
+
+// ForbiddenView is the page for users without the client role.
+type ForbiddenView struct {
+	Username string
+	Role     string
+	ClientID string
 }
 
 const (
