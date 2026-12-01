@@ -67,25 +67,11 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 			<div class="table-scroll">
 				<table class="message-table">
 					<thead>
-						<tr>
-							<th>RECEIVED <span class="zone">{ meta.ZoneAbbr }</span></th>
-							<th>HOST</th>
-							<th>SEVERITY</th>
-							<th class="col-facility">FACILITY</th>
-							<th class="col-tag">TAG</th>
-							<th>MESSAGE</th>
-						</tr>
+						@messageHead(meta.ZoneAbbr)
 					</thead>
 					<tbody>
 						for _, message := range view.Page.Messages {
-							<tr>
-								<td class="col-time"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) } title={ view.FormatTime(message.Timestamp) + " message time" }>{ view.FormatTime(message.ReceivedAt) }</time></td>
-								<td class="col-host"><a href={ templ.SafeURL(view.WithHost(message.Hostname)) } title={ message.Sender }>{ message.Hostname }</a></td>
-								<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
-								<td class="col-facility">{ facilityName(message.Facility) }</td>
-								<td class="col-tag">{ message.Tag }</td>
-								<td class="col-message"><span class="message-text" title={ message.Text }>{ singleLine(message.Text) }</span></td>
-							</tr>
+							@messageRow(message, view.location, view.WithHost(message.Hostname), false)
 						}
 					</tbody>
 				</table>

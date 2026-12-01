@@ -8,13 +8,17 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/a-h/templ"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
@@ -32,8 +36,12 @@ type Dependencies struct {
 	Store    *store.Store
 	Service  *service.Client
 	Location *time.Location
-	Version  string
-	Logger   *slog.Logger
+	// Live distributes new messages to the live view; its Run loop is started by the caller.
+	Live *live.Broker
+	// HostQuietAfter marks hosts without messages for this long as quiet.
+	HostQuietAfter time.Duration
+	Version        string
+	Logger         *slog.Logger
 	// Now returns the current time; tests set a fixed clock.
 	Now func() time.Time
 }
@@ -53,6 +61,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.Location == nil {
 		deps.Location = time.UTC
 	}
+	if deps.HostQuietAfter <= 0 {
+		deps.HostQuietAfter = 24 * time.Hour
+	}
 	h := &handler{deps}
 
 	static, err := fs.Sub(staticFiles, "static")
@@ -64,6 +75,10 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("GET /messages", h.messages)
+	mux.HandleFunc("GET /messages/{id}", h.detail)
+	mux.HandleFunc("GET /hosts", h.hosts)
+	mux.HandleFunc("GET /live", h.live)
+	mux.HandleFunc("GET /live/stream", h.liveStream)
 	mux.HandleFunc("GET /{$}", h.overview)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not found", http.StatusNotFound)
@@ -137,6 +152,207 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	view.Page = page
 	h.render(w, r, MessagesPage(h.meta("Messages", "messages"), view))
 }
+
+func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.notFound(w, r, "There is no message with this number.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+
+	view := DetailView{location: h.Location}
+	meta := h.meta("Message", "messages")
+	message, err := h.Store.Message(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		h.notFound(w, r, fmt.Sprintf("Message #%d does not exist, or retention has deleted it.", id))
+		return
+	case store.IsUnavailable(err):
+		view.Unavailable = err.Error()
+	case err != nil:
+		h.Logger.Error("message query failed", "id", id, "error", err)
+		view.Unavailable = "The message could not be loaded: " + err.Error()
+	default:
+		view.Message = message
+		meta.Title = fmt.Sprintf("Message #%d", id)
+		view.Context, err = h.Store.MessageContext(ctx, message, contextSize)
+		if err != nil {
+			h.Logger.Error("context query failed", "id", id, "error", err)
+		}
+	}
+	h.render(w, r, DetailPage(meta, view))
+}
+
+func (h *handler) notFound(w http.ResponseWriter, r *http.Request, text string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNotFound)
+	if err := NotFoundPage(h.meta("Not found", ""), text).Render(r.Context(), w); err != nil {
+		h.Logger.Error("render failed", "path", r.URL.Path, "error", err)
+	}
+}
+
+func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	hosts, err := h.Store.Hosts(ctx)
+	view := newHostsView(hosts, h.Now(), h.HostQuietAfter, h.Location)
+	switch {
+	case store.IsUnavailable(err):
+		view.Unavailable = err.Error()
+	case err != nil:
+		h.Logger.Error("host query failed", "error", err)
+		view.Error = "The hosts could not be loaded."
+	}
+	h.render(w, r, HostsPage(h.meta("Hosts", "hosts"), view))
+}
+
+func (h *handler) live(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	form, _, _, _ := parseLiveQuery(r.URL.Query())
+	view := LiveView{Form: form, MaxRows: liveMaxRows}
+	hosts, err := h.Store.Hostnames(ctx)
+	switch {
+	case store.IsUnavailable(err):
+		view.Unavailable = err.Error()
+	case err != nil:
+		h.Logger.Error("host query failed", "error", err)
+	}
+	view.Hosts = hosts
+	h.render(w, r, LivePage(h.meta("Live", "live"), view))
+}
+
+// liveStream sends new messages matching the filter as server-sent events.
+// Each event carries one rendered table row and the message id; after a
+// reconnect the browser sends the last id (Last-Event-ID) and the stream
+// continues from there. The first connection starts with the matching
+// messages among the latest liveBackfill messages.
+func (h *handler) liveStream(w http.ResponseWriter, r *http.Request) {
+	if h.Live == nil {
+		http.Error(w, "live view not available", http.StatusServiceUnavailable)
+		return
+	}
+	_, host, severity, text := parseLiveQuery(r.URL.Query())
+	filter := live.NewFilter(host, severity, text)
+
+	// Subscribe before reading the backlog: every message is then either in
+	// the backlog or in the subscription (duplicates are skipped by id).
+	sub, err := h.Live.Subscribe()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	defer h.Live.Unsubscribe(sub)
+
+	// The server's write timeout does not apply to this long-lived response.
+	rc := http.NewResponseController(w)
+	if err := rc.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		h.Logger.Warn("cannot clear write deadline", "error", err)
+	}
+	header := w.Header()
+	header.Set("Content-Type", "text/event-stream")
+	header.Set("Cache-Control", "no-store")
+	header.Set("X-Accel-Buffering", "no") // nginx: do not buffer the stream
+	w.WriteHeader(http.StatusOK)
+
+	ctx := r.Context()
+	stream := &eventStream{w: w, rc: rc, ctx: ctx, location: h.Location}
+	if err := stream.retry(liveRetry); err != nil {
+		return
+	}
+
+	last, backlogErr := h.backlog(ctx, stream, filter, r.Header.Get("Last-Event-ID"))
+	if backlogErr != nil {
+		if ctx.Err() == nil {
+			h.Logger.Warn("live backlog failed", "error", backlogErr)
+		}
+		// Not fatal: new messages still arrive through the subscription.
+	}
+	if err := stream.flush(); err != nil {
+		return
+	}
+
+	heartbeat := time.NewTicker(liveHeartbeat)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-heartbeat.C:
+			if err := stream.comment("ping"); err != nil {
+				return
+			}
+		case batch, ok := <-sub.C:
+			if !ok {
+				return // broker stopped or the browser fell behind: it reconnects
+			}
+			for _, message := range batch {
+				if message.ID <= last {
+					continue
+				}
+				last = message.ID
+				if !filter.Match(message) {
+					continue
+				}
+				if err := stream.message(message); err != nil {
+					return
+				}
+			}
+			if err := stream.flush(); err != nil {
+				return
+			}
+		}
+	}
+}
+
+const (
+	// liveBackfill is how far back the first connection of a live view looks.
+	liveBackfill = 1000
+	// liveRetry is the reconnect delay the browser is told (milliseconds).
+	liveRetry = 3000
+	// liveHeartbeat keeps proxies from closing an idle stream.
+	liveHeartbeat = 15 * time.Second
+)
+
+// backlog sends the matching messages after lastEventID, or among the latest
+// liveBackfill messages on a first connection. It returns the highest id read.
+func (h *handler) backlog(ctx context.Context, stream *eventStream, filter live.Filter, lastEventID string) (int64, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	after, err := strconv.ParseInt(lastEventID, 10, 64)
+	if err != nil || after < 0 {
+		latest, err := h.Store.LatestID(queryCtx)
+		if err != nil {
+			return 0, err
+		}
+		after = max(latest-liveBackfill, 0)
+	}
+	last := after
+	for range liveBackfill/liveBackfillBatch + 1 {
+		messages, err := h.Store.MessagesAfter(queryCtx, last, liveBackfillBatch)
+		if err != nil {
+			return last, err
+		}
+		for _, message := range messages {
+			last = message.ID
+			if filter.Match(message) {
+				if err := stream.message(message); err != nil {
+					return last, err
+				}
+			}
+		}
+		if len(messages) < liveBackfillBatch {
+			break
+		}
+	}
+	return last, nil
+}
+
+const liveBackfillBatch = 250
 
 // healthz is the liveness check of the viewer container: 200 when the
 // database can be read and has a supported schema.
