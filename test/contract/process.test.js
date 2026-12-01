@@ -239,7 +239,7 @@ describe('Contract Tests - Service Process', () => {
         // Remove log directory to cause failure
         try {
           fs.rmSync(service.workDir, { recursive: true, force: true });
-        } catch (_e) {
+        } catch {
           // Windows may have file locks
           console.log('Could not remove directory (expected on Windows)');
         }
@@ -264,7 +264,7 @@ describe('Contract Tests - Service Process', () => {
       } finally {
         try {
           await service.cleanup();
-        } catch (_e) {
+        } catch {
           // Cleanup may fail if directory is damaged
         }
       }

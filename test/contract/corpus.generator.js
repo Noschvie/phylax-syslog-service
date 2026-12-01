@@ -46,7 +46,6 @@ function toHex(str) {
 /**
  * Convert hex back to string (unused, kept for reference)
  */
-// eslint-disable-next-line no-unused-vars
 function _fromHex(hex) {
   return Buffer.from(hex, 'hex').toString('utf-8');
 }
@@ -266,7 +265,6 @@ function generateCorpus() {
 
   // RFC 3164 - Year inference (across year boundary)
   const decemberEnd = new Date('2026-12-31T23:59:00Z');
-  // eslint-disable-next-line no-unused-vars
   const _januaryStart = new Date('2027-01-01T00:00:30Z');
   testCases.push(
     createTestCase('year_inference_dec_to_jan', '<14>Jan  1 00:00:05 server01 app: New year', decemberEnd),
