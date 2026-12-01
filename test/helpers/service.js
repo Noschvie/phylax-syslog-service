@@ -9,11 +9,15 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// Starts the real service (src/index.js) in a child process with random ports
+// Starts the real service in a child process with random ports
 // and a temporary log directory.
+//
+// Supports both Node.js (src/index.js) and Go (service/phylax-syslog-service)
+// Set PHYLAX_SERVICE_COMMAND environment variable to override the service command.
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const entryPoint = path.join(projectRoot, 'src/index.js');
+const nodeEntryPoint = path.join(projectRoot, 'src/index.js');
+const goEntryPoint = path.join(projectRoot, 'service/phylax-syslog-service.exe');
 
 const randomPort = () => String(20000 + Math.floor(Math.random() * 20000));
 
@@ -34,8 +38,28 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
     extraEnv,
   );
 
-  const args = preload ? ['--import', `data:text/javascript,${preload}`, entryPoint] : [entryPoint];
-  const child = spawn(process.execPath, args, { cwd: workDir, env });
+  // Determine which service to run
+  let command, args, execOptions;
+  const serviceCmd = process.env.PHYLAX_SERVICE_COMMAND;
+
+  if (serviceCmd) {
+    // Use specified command
+    command = serviceCmd;
+    args = [];
+    execOptions = { cwd: workDir, env };
+  } else if (fs.existsSync(goEntryPoint)) {
+    // Use Go service if available
+    command = goEntryPoint;
+    args = [];
+    execOptions = { cwd: workDir, env };
+  } else {
+    // Fall back to Node.js
+    command = process.execPath;
+    args = preload ? ['--import', `data:text/javascript,${preload}`, nodeEntryPoint] : [nodeEntryPoint];
+    execOptions = { cwd: workDir, env };
+  }
+
+  const child = spawn(command, args, execOptions);
 
   let output = '';
   child.stdout.on('data', (chunk) => {

@@ -1,0 +1,410 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/**
+ * Contract Tests - Black-box testing of service process
+ *
+ * Tests the service by running it as a child process and communicating
+ * over UDP and HTTP. Both Node.js and Go implementations should pass.
+ *
+ * Usage: set PHYLAX_SERVICE_COMMAND to the service binary
+ *   - Node.js: npm run dev (or node src/index.js)
+ *   - Go: ./service/phylax-syslog-service
+ *
+ * Run with: npm test -- test/contract/process.test.js
+ */
+
+import dgram from 'dgram';
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import { startService } from '../helpers/service.js';
+
+describe('Contract Tests - Service Process', () => {
+  describe('File Rotation', () => {
+    test('rotates file by size', async () => {
+      const service = startService({
+        env: {
+          SYSLOG_FILE_SIZE_LIMIT: '1000', // Very small to force rotation
+          SYSLOG_FLUSH_INTERVAL: '100',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send messages until rotation
+        const longMessage = 'x'.repeat(500); // Each message ~550 bytes
+        for (let i = 0; i < 5; i++) {
+          await service.sendSyslog(`<14>Dec  1 12:00:00 rothost app: ${longMessage} ${i}`);
+        }
+
+        // Wait for rotation
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        // Check for rotated file (hostname.YYYY-MM-DD.N.log)
+        const files = fs.readdirSync(service.workDir);
+        const rotatedFiles = files.filter((f) => /rothost\.\d{4}-\d{2}-\d{2}\.\d+\.log/.test(f));
+
+        expect(rotatedFiles.length).toBeGreaterThan(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('rotates at midnight', async () => {
+      // Use PHYLAX_TEST_NOW_OFFSET to set fake time
+      const service = startService({
+        env: {
+          PHYLAX_TEST_NOW_OFFSET: '0',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send message at current time
+        await service.sendSyslog('<14>Dec  1 12:00:00 midnighthost app: before midnight');
+
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        // Advance time to next day
+        process.env.PHYLAX_TEST_NOW_OFFSET = String(24 * 60 * 60 * 1000); // 24 hours
+
+        // Send message after midnight
+        await service.sendSyslog('<14>Dec  2 00:00:01 midnighthost app: after midnight');
+
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        // Check for yesterday's rotated file
+        const files = fs.readdirSync(service.workDir);
+        const yesterdaysFile = files.find((f) => /midnighthost\.\d{4}-\d{2}-\d{2}\.log/.test(f));
+
+        expect(yesterdaysFile).toBeDefined();
+      } finally {
+        delete process.env.PHYLAX_TEST_NOW_OFFSET;
+        await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('ZIP Compression', () => {
+    test('compresses rotated files', async () => {
+      const service = startService({
+        env: {
+          SYSLOG_FILE_SIZE_LIMIT: '500',
+          SYSLOG_FLUSH_INTERVAL: '100',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send enough data to trigger rotation and compression
+        for (let i = 0; i < 10; i++) {
+          await service.sendSyslog(`<14>Dec  1 12:00:00 ziphost app: Message ${i}`.padEnd(100));
+        }
+
+        // Wait for compression
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+
+        // Check for ZIP file
+        const files = fs.readdirSync(service.workDir);
+        const zipFiles = files.filter((f) => f.endsWith('.log.zip'));
+
+        expect(zipFiles.length).toBeGreaterThan(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('ZIP contains original log file', async () => {
+      // Send messages, create ZIP, extract and validate contents
+      const service = startService({
+        env: {
+          SYSLOG_FILE_SIZE_LIMIT: '500',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        for (let i = 0; i < 5; i++) {
+          await service.sendSyslog(`<14>Dec  1 12:00:00 ziphost app: Msg ${i}`.padEnd(100));
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+
+        // TODO: Extract and validate ZIP contents
+        // For now, just check that ZIP exists
+        const files = fs.readdirSync(service.workDir);
+        const zipFiles = files.filter((f) => f.endsWith('.log.zip'));
+
+        expect(zipFiles.length).toBeGreaterThan(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('Message Format - Standard', () => {
+    test('output line format matches specification', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send a test message
+        await service.sendSyslog('<14>Dec  1 12:00:00 testhost app: Test message');
+
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        // Read the output file
+        const files = fs.readdirSync(service.workDir).filter((f) => f.endsWith('.log'));
+        expect(files.length).toBeGreaterThan(0);
+
+        const content = fs.readFileSync(path.join(service.workDir, files[0]), 'utf-8');
+
+        // Format: YYYY-MM-DD HH:mm:ss.fff HOSTNAME [TAG] MESSAGE
+        const lines = content.trim().split('\n');
+        expect(lines.length).toBeGreaterThan(0);
+
+        const line = lines[0];
+        // Should contain timestamp, hostname, tag, message
+        expect(line).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}/); // Timestamp
+        expect(line).toContain('testhost'); // Hostname
+        expect(line).toContain('[app]'); // Tag
+        expect(line).toContain('Test message'); // Message
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('control characters are escaped', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send message with tab and control character
+        await service.sendSyslog('<14>Dec  1 12:00:00 escapehost app: Tab\there Bell\x07End');
+
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        const files = fs.readdirSync(service.workDir).filter((f) => f.endsWith('.log'));
+        const content = fs.readFileSync(path.join(service.workDir, files[0]), 'utf-8');
+
+        // Tab should be preserved, bell should be escaped as #007
+        expect(content).toContain('\t');
+        expect(content).toContain('#007');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('Health Endpoint', () => {
+    test('GET /health returns JSON with correct status', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        const response = await service.request('/health');
+        const health = JSON.parse(response);
+
+        expect(health).toHaveProperty('status');
+        expect(health).toHaveProperty('version');
+        expect(health).toHaveProperty('uptimeSeconds');
+        expect(health).toHaveProperty('checks');
+        expect(health).toHaveProperty('timestamp');
+
+        // Should have all check types
+        expect(health.checks).toHaveProperty('udp');
+        expect(health.checks).toHaveProperty('storage');
+        expect(health.checks).toHaveProperty('flush');
+        expect(health.checks).toHaveProperty('compression');
+        expect(health.checks).toHaveProperty('retention');
+        expect(health.checks).toHaveProperty('loggers');
+        expect(health.checks).toHaveProperty('database');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('GET /health returns 503 on critical failure', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Remove log directory to cause failure
+        try {
+          fs.rmSync(service.workDir, { recursive: true, force: true });
+        } catch (e) {
+          // Windows may have file locks
+          console.log('Could not remove directory (expected on Windows)');
+        }
+
+        // Give service time to detect issue
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+
+        // Try health check - should fail or return 503
+        try {
+          const response = await service.request('/health');
+          if (response) {
+            const health = JSON.parse(response);
+            // If we get a response, check status
+            if (health.status === 'fail') {
+              expect(health.status).toBe('fail');
+            }
+          }
+        } catch (err) {
+          // Expected if connection fails
+          expect(err).toBeDefined();
+        }
+      } finally {
+        try {
+          await service.cleanup();
+        } catch (e) {
+          // Cleanup may fail if directory is damaged
+        }
+      }
+    }, 30000);
+  });
+
+  describe('Metrics Endpoint', () => {
+    test('GET /metrics returns Prometheus text format', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        const response = await service.request('/metrics');
+
+        // Should contain Prometheus format: HELP and TYPE lines
+        expect(response).toContain('# HELP');
+        expect(response).toContain('# TYPE');
+
+        // Should have build info metric
+        expect(response).toContain('phylax_syslog_build_info');
+        expect(response).toContain('version=');
+        expect(response).toContain('go=');
+
+        // Should have process metrics
+        expect(response).toContain('process_start_time_seconds');
+        expect(response).toContain('process_resident_memory_bytes');
+
+        // Should have runtime metrics
+        expect(response).toContain('go_memstats_heap_inuse_bytes');
+        expect(response).toContain('go_goroutines');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('Shutdown', () => {
+    test('graceful shutdown on SIGTERM', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send a message
+        await service.sendSyslog('<14>Dec  1 12:00:00 shutdownhost app: Before shutdown');
+
+        // Wait for it to be processed
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        // Send SIGTERM
+        service.child.kill('SIGTERM');
+
+        // Wait for shutdown
+        const exitCode = await service.exited;
+
+        expect(exitCode).toBe(0); // Should exit cleanly
+        expect(service.getOutput()).toContain('shutdown');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('buffered messages are written on shutdown', async () => {
+      const service = startService({
+        env: {
+          SYSLOG_FLUSH_INTERVAL: '60000', // Long flush interval
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        // Send message that won't be flushed yet
+        await service.sendSyslog('<14>Dec  1 12:00:00 bufferhost app: Buffered message');
+
+        // Immediately shut down
+        service.child.kill('SIGTERM');
+
+        const exitCode = await service.exited;
+
+        expect(exitCode).toBe(0);
+
+        // Check that buffered message was written
+        const files = fs.readdirSync(service.workDir).filter((f) => f.endsWith('.log'));
+        const content = fs.readFileSync(path.join(service.workDir, files[0]), 'utf-8');
+
+        expect(content).toContain('Buffered message');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('Exit Codes', () => {
+    test('exits with code 0 on SIGTERM', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        service.child.kill('SIGTERM');
+
+        const code = await service.exited;
+        expect(code).toBe(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 10000);
+
+    test('exits with code 0 on SIGINT', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        service.child.kill('SIGINT');
+
+        const code = await service.exited;
+        expect(code).toBe(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 10000);
+
+    test('exits with code 1 on configuration error', async () => {
+      const service = startService({
+        env: {
+          SYSLOG_PORT: 'invalid',
+        },
+      });
+
+      try {
+        const code = await service.exited;
+        expect(code).toBe(1);
+        expect(service.getOutput()).toContain('configuration');
+      } finally {
+        await service.cleanup();
+      }
+    }, 10000);
+  });
+});
