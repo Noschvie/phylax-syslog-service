@@ -21,20 +21,20 @@ type Datagram struct {
 
 // Message represents a parsed syslog message
 type Message struct {
-	Priority       int        `json:"priority"`
-	Facility       int        `json:"facility"`
-	Level          int        `json:"level"`
-	FacilityName   string     `json:"facilityName"`
-	LevelName      string     `json:"levelName"`
-	Hostname       string     `json:"hostname"`
-	Tag            string     `json:"tag"`
-	Content        string     `json:"message"`
-	Timestamp      time.Time  `json:"timestamp"`
-	ParseError     bool       `json:"parseError"`
-	ReceptionTime  time.Time  `json:"-"`
-	SenderAddress  *string    `json:"senderAddress,omitempty"`
-	Format         string     `json:"format"`
-	StructuredData *string    `json:"structuredData,omitempty"`
+	Priority       int       `json:"priority"`
+	Facility       int       `json:"facility"`
+	Level          int       `json:"level"`
+	FacilityName   string    `json:"facilityName"`
+	LevelName      string    `json:"levelName"`
+	Hostname       string    `json:"hostname"`
+	Tag            string    `json:"tag"`
+	Content        string    `json:"message"`
+	Timestamp      time.Time `json:"timestamp"`
+	ParseError     bool      `json:"parseError"`
+	ReceptionTime  time.Time `json:"-"`
+	SenderAddress  *string   `json:"senderAddress,omitempty"`
+	Format         string    `json:"format"`
+	StructuredData *string   `json:"structuredData,omitempty"`
 }
 
 // Facility names

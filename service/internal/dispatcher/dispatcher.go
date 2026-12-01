@@ -13,19 +13,19 @@ import (
 // Dispatcher routes parsed syslog messages to appropriate handlers
 // (logger, database writer, file writer, etc.)
 type Dispatcher struct {
-	config        *config.Config
-	logger        *logging.Logger
-	fileWriter    *writer.FileWriter
-	dbWriter      *database.Writer
+	config     *config.Config
+	logger     *logging.Logger
+	fileWriter *writer.FileWriter
+	dbWriter   *database.Writer
 }
 
 // New creates a new Dispatcher.
 func New(cfg *config.Config, logger *logging.Logger, fileWriter *writer.FileWriter, dbWriter *database.Writer) *Dispatcher {
 	return &Dispatcher{
-		config:        cfg,
-		logger:        logger,
-		fileWriter:    fileWriter,
-		dbWriter:      dbWriter,
+		config:     cfg,
+		logger:     logger,
+		fileWriter: fileWriter,
+		dbWriter:   dbWriter,
 	}
 }
 
