@@ -22,6 +22,17 @@ Read-only web GUI in its own container, in the look and feel of TasmoFleet and t
 - [x] Phase 3: message detail, live view (SSE), host list
 - [x] Phase 4: Keycloak sign-in (client role `syslog-viewer`), browser tests
 
+### Port of the service to Go
+
+Design: [design/service-go-design-v0.1.md](design/service-go-design-v0.1.md) (draft, decisions open)
+
+- [ ] Phase 0: golden corpus and contract tests against the Node.js service
+- [ ] Phase 1: Go skeleton, receiver, parser and formatter
+- [ ] Phase 2: files (rotation, limit, ZIP, retention, shutdown)
+- [ ] Phase 3: database, heartbeat, health and metrics
+- [ ] Phase 4: preview image, replay of real traffic, measurements
+- [ ] Phase 5: switch and removal of the Node.js implementation
+
 ### Tests
 
 - [ ] Tests for `HeartbeatSender` and `LogZipper`
