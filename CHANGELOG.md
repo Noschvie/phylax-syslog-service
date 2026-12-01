@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.6
+------------
+
 ### Security
 - npm `overrides` lift three transitive dependencies to fixed versions, for which the direct dependencies do not allow an update yet:
   - `readdir-glob` 4 (via `archiver`, **in the image**) with `minimatch` 11: GHSA-g3hv-75wg-m249, denial of service through glob patterns. The service only uses `archive.file()`, so the vulnerable code was not reached.
