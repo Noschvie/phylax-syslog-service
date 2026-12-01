@@ -33,7 +33,7 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
       SYSLOG_PORT: randomPort(),
       HEALTH_PORT: randomPort(),
       SYSLOG_LOG_DIR: workDir,
-      SYSLOG_FLUSH_INTERVAL: '60000', // only the shutdown flushes
+      SYSLOG_FLUSH_INTERVAL: '100', // Fast flush for responsive file I/O in tests
     },
     extraEnv,
   );
