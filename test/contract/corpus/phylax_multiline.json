@@ -1,0 +1,28 @@
+{
+  "name": "phylax_multiline",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>2026-12-01 11:07:00,123 nas backup: Backup finished\nfiles: 1234\nsize: 5 GB",
+    "hex": "3c31343e323032362d31322d30312031313a30373a30302c313233206e6173206261636b75703a204261636b75702066696e69736865640a66696c65733a20313233340a73697a653a2035204742"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 11:07:00.123 nas [backup] Backup finished#012files: 1234#012size: 5 GB",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 11:07:00.123 nas [backup] Backup finished#012files: 1234#012size: 5 GB"
+  },
+  "parsed": {
+    "format": "phylax",
+    "hostname": "nas",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "backup",
+    "message": "Backup finished\nfiles: 1234\nsize: 5 GB",
+    "structuredData": null,
+    "timestamp": "2026-12-01T10:07:00.123Z",
+    "parseError": false
+  }
+}

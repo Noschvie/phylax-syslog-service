@@ -1,5 +1,6 @@
 {
   "name": "rfc3164_with_pid",
+  "timeZone": "Europe/Berlin",
   "datagram": {
     "raw": "<14>Dec  1 12:00:01 server01 MyApp[1234]: Message with PID",
     "hex": "3c31343e4465632020312031323a30303a3031207365727665723031204d794170705b313233345d3a204d657373616765207769746820504944"
@@ -7,10 +8,11 @@
   "receptionTime": "2026-12-01T12:00:00.000Z",
   "senderAddr": "192.0.2.1",
   "outputs": {
-    "standard": "2026-12-01 12:00:01.000 server01[MyApp] Message with PID",
-    "extended": "2026-12-01 12:00:01.000 014 01 6 server01[MyApp] Message with PID"
+    "standard": "2026-12-01 12:00:01.000 server01 [MyApp] Message with PID",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:01.000 server01 [MyApp] Message with PID"
   },
   "parsed": {
+    "format": "rfc3164",
     "hostname": "server01",
     "priority": 14,
     "facility": 1,
@@ -19,6 +21,7 @@
     "levelName": "INFO",
     "tag": "MyApp",
     "message": "Message with PID",
+    "structuredData": null,
     "timestamp": "2026-12-01T11:00:01.000Z",
     "parseError": false
   }

@@ -1,0 +1,28 @@
+{
+  "name": "priority_not_a_number",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<abc>Dec  1 12:00:00 server01 app: bad priority",
+    "hex": "3c6162633e4465632020312031323a30303a3030207365727665723031206170703a20626164207072696f72697479"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 192.0.2.1 <abc>Dec  1 12:00:00 server01 app: bad priority",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 192.0.2.1 <abc>Dec  1 12:00:00 server01 app: bad priority"
+  },
+  "parsed": {
+    "format": "fallback",
+    "hostname": "192.0.2.1",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "<abc>Dec  1 12:00:00 server01 app: bad priority",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": true
+  }
+}

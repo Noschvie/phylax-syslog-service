@@ -34,21 +34,13 @@ func New(cfg *config.Config, logger *logging.Logger, fileWriter *writer.FileWrit
 // 1. Parses the message
 // 2. Routes to appropriate handlers (logger, database, file rotation, metrics)
 func (d *Dispatcher) HandleMessage(ctx context.Context, dg *message.Datagram) {
-	// Convert bytes to string
-	payload := string(dg.Payload)
-
-	// Parse the message
-	msg := message.Parse(payload, dg.ReceivedAt)
-	if msg == nil {
-		metrics.MessageErrors.Inc()
-		d.logger.Error("failed to parse message")
-		return
-	}
+	// Decode like Node.js (invalid UTF-8 becomes U+FFFD) and parse; Parse
+	// always returns a message, unknown formats become "fallback"
+	msg := message.Parse(message.DecodeUTF8(dg.Payload), dg.ReceivedAt, dg.RemoteAddr)
 	metrics.MessagesReceived.WithLabelValues(msg.Format).Inc()
 
-	// Log the parsed message (for JSON/text output) to stdout
-	output := msg.FormatOutput(d.config.SyslogLogFormat)
-	d.logger.Info(output)
+	output := msg.FormatLine(d.config.SyslogLogFormat)
+	d.logger.Debug("Message received", logging.Any("hostname", msg.Hostname), logging.Any("format", msg.Format))
 
 	// Write to log file
 	if d.fileWriter != nil {

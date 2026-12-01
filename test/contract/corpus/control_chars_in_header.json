@@ -1,0 +1,28 @@
+{
+  "name": "control_chars_in_header",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>Dec  1 12:00:09 ser\u0001ver ap\u0002p: header with control chars",
+    "hex": "3c31343e4465632020312031323a30303a3039207365720176657220617002703a20686561646572207769746820636f6e74726f6c206368617273"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 12:00:09.000 ser#001ver [ap#002p] header with control chars",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:09.000 ser#001ver [ap#002p] header with control chars"
+  },
+  "parsed": {
+    "format": "rfc3164",
+    "hostname": "ser\u0001ver",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "ap\u0002p",
+    "message": "header with control chars",
+    "structuredData": null,
+    "timestamp": "2026-12-01T11:00:09.000Z",
+    "parseError": false
+  }
+}

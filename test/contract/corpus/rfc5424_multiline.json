@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_multiline",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1 2026-12-01T12:00:00Z host app - - - first\nsecond",
+    "hex": "3c31343e3120323032362d31322d30315431323a30303a30305a20686f737420617070202d202d202d2066697273740a7365636f6e64"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app] first#012second",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app] first#012second"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "first\nsecond",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

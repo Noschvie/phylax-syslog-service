@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_procid_msgid",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<165>1 2026-12-01T10:03:00.003Z router evntslog 812 ID47 [exampleSDID@32473 iut=\"3\" eventSource=\"Application\"] An application event log entry",
+    "hex": "3c3136353e3120323032362d31322d30315431303a30333a30302e3030335a20726f757465722065766e74736c6f67203831322049443437205b6578616d706c6553444944403332343733206975743d223322206576656e74536f757263653d224170706c69636174696f6e225d20416e206170706c69636174696f6e206576656e74206c6f6720656e747279"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 11:03:00.003 router [evntslog] An application event log entry",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 11:03:00.003 router [evntslog] An application event log entry"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "router",
+    "priority": 165,
+    "facility": 20,
+    "facilityName": "LOCAL4",
+    "level": 5,
+    "levelName": "NOTICE",
+    "tag": "evntslog",
+    "message": "An application event log entry",
+    "structuredData": "[exampleSDID@32473 iut=\"3\" eventSource=\"Application\"]",
+    "timestamp": "2026-12-01T10:03:00.003Z",
+    "parseError": false
+  }
+}

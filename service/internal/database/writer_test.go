@@ -47,9 +47,9 @@ func TestWriterCreatesSchemaAndStoresMessages(t *testing.T) {
 	w, path := newTestWriter(t, 0)
 
 	now := time.Now()
-	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app[42]: first", now))
-	w.Add(message.Parse("<131>Dec  1 12:00:01 host-a app[42]: second", now.Add(time.Second)))
-	w.Add(message.Parse("<14>Dec  1 12:00:02 host-b other: third", now.Add(2*time.Second)))
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app[42]: first", now, ""))
+	w.Add(message.Parse("<131>Dec  1 12:00:01 host-a app[42]: second", now.Add(time.Second), ""))
+	w.Add(message.Parse("<14>Dec  1 12:00:02 host-b other: third", now.Add(2*time.Second), ""))
 
 	n, err := w.Flush()
 	if err != nil {
@@ -104,7 +104,7 @@ func TestWriterCreatesSchemaAndStoresMessages(t *testing.T) {
 
 func TestWriterReopensExistingDatabase(t *testing.T) {
 	w, path := newTestWriter(t, 0)
-	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: one", time.Now()))
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: one", time.Now(), ""))
 	if err := w.Stop(); err != nil { // Stop flushes the pending row
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestWriterReopensExistingDatabase(t *testing.T) {
 	if err := w2.Start(); err != nil {
 		t.Fatalf("second Start: %v", err)
 	}
-	w2.Add(message.Parse("<134>Dec  1 12:00:01 host-a app: two", time.Now()))
+	w2.Add(message.Parse("<134>Dec  1 12:00:01 host-a app: two", time.Now(), ""))
 	if err := w2.Stop(); err != nil {
 		t.Fatal(err)
 	}
@@ -136,8 +136,8 @@ func TestWriterRetentionDeletesOldMessages(t *testing.T) {
 	w, path := newTestWriter(t, 14)
 
 	now := time.Now()
-	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: old", now.Add(-20*24*time.Hour)))
-	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: new", now))
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: old", now.Add(-20*24*time.Hour), ""))
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: new", now, ""))
 	if _, err := w.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestWriterAddIsNoOpWhenNotStarted(t *testing.T) {
 	cfg := &config.Config{SyslogDBPath: filepath.Join(t.TempDir(), "x.db")}
 	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	w := New(cfg, log)
-	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: x", time.Now()))
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: x", time.Now(), ""))
 	if n, err := w.Flush(); n != 0 || err != nil {
 		t.Fatalf("Flush on unstarted writer = %d, %v", n, err)
 	}

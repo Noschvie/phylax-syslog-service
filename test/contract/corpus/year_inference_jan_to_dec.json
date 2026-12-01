@@ -1,0 +1,28 @@
+{
+  "name": "year_inference_jan_to_dec",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>Dec 31 23:59:58 server01 app: Old year",
+    "hex": "3c31343e4465632033312032333a35393a3538207365727665723031206170703a204f6c642079656172"
+  },
+  "receptionTime": "2026-12-31T23:00:01.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-31 23:59:58.000 server01 [app] Old year",
+    "extended": "2027-01-01 00:00:01.000 192.0.2.1 2026-12-31 23:59:58.000 server01 [app] Old year"
+  },
+  "parsed": {
+    "format": "rfc3164",
+    "hostname": "server01",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "Old year",
+    "structuredData": null,
+    "timestamp": "2026-12-31T22:59:58.000Z",
+    "parseError": false
+  }
+}

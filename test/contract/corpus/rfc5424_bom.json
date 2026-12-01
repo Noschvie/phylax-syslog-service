@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_bom",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1 2026-12-01T12:00:00Z host app - - - ﻿with byte order mark",
+    "hex": "3c31343e3120323032362d31322d30315431323a30303a30305a20686f737420617070202d202d202d20efbbbf776974682062797465206f72646572206d61726b"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app] with byte order mark",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app] with byte order mark"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "with byte order mark",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

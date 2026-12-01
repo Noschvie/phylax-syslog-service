@@ -1,5 +1,6 @@
 {
   "name": "rfc5424_iso",
+  "timeZone": "Europe/Berlin",
   "datagram": {
     "raw": "<134>1 2026-12-01T12:00:00.123456+01:00 tasmota-sensor tasmota - - - MQT: tele/sensor/STATE = {\"test\":\"value\"}",
     "hex": "3c3133343e3120323032362d31322d30315431323a30303a30302e3132333435362b30313a3030207461736d6f74612d73656e736f72207461736d6f7461202d202d202d204d51543a2074656c652f73656e736f722f5354415445203d207b2274657374223a2276616c7565227d"
@@ -7,10 +8,11 @@
   "receptionTime": "2026-12-01T12:00:00.000Z",
   "senderAddr": "192.0.2.1",
   "outputs": {
-    "standard": "2026-12-01 12:00:00.123 tasmota-sensor[tasmota] MQT: tele/sensor/STATE = {\"test\":\"value\"}",
-    "extended": "2026-12-01 12:00:00.123 134 16 6 tasmota-sensor[tasmota] MQT: tele/sensor/STATE = {\"test\":\"value\"}"
+    "standard": "2026-12-01 12:00:00.123 tasmota-sensor [tasmota] MQT: tele/sensor/STATE = {\"test\":\"value\"}",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:00.123 tasmota-sensor [tasmota] MQT: tele/sensor/STATE = {\"test\":\"value\"}"
   },
   "parsed": {
+    "format": "rfc5424",
     "hostname": "tasmota-sensor",
     "priority": 134,
     "facility": 16,
@@ -19,6 +21,7 @@
     "levelName": "INFO",
     "tag": "tasmota",
     "message": "MQT: tele/sensor/STATE = {\"test\":\"value\"}",
+    "structuredData": null,
     "timestamp": "2026-12-01T11:00:00.123Z",
     "parseError": false
   }

@@ -184,8 +184,13 @@ func (w *Writer) Add(m *message.Message) {
 		return
 	}
 
-	// Copies, so the row does not point into the message
-	facility, severity, tag := m.Facility, m.Level, m.Tag
+	// Copies, so the row does not point into the message; no tag is NULL
+	facility, severity := m.Facility, m.Level
+	var tag *string
+	if m.Tag != "" {
+		t := m.Tag
+		tag = &t
+	}
 
 	w.pending = append(w.pending, MessageRow{
 		ReceivedAt:     m.ReceptionTime.UnixMilli(),
@@ -194,7 +199,7 @@ func (w *Writer) Add(m *message.Message) {
 		Hostname:       m.Hostname,
 		Facility:       &facility,
 		Severity:       &severity,
-		Tag:            &tag,
+		Tag:            tag,
 		Message:        m.Content,
 		Format:         m.Format,
 		StructuredData: m.StructuredData,

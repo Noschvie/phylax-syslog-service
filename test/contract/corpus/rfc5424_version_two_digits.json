@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_version_two_digits",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>12 2026-12-01T12:00:00Z host app - - - version 12",
+    "hex": "3c31343e313220323032362d31322d30315431323a30303a30305a20686f737420617070202d202d202d2076657273696f6e203132"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app] version 12",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app] version 12"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "version 12",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

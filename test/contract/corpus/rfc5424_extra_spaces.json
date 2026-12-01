@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_extra_spaces",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1  2026-12-01T12:00:00Z  host  app  -  -  -  spaces",
+    "hex": "3c31343e312020323032362d31322d30315431323a30303a30305a2020686f7374202061707020202d20202d20202d2020737061636573"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app]  spaces",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app]  spaces"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": " spaces",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}
