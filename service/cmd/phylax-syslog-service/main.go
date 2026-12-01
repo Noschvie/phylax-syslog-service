@@ -19,6 +19,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/receiver"
+	"github.com/noschvie/phylax-syslog-service/internal/writer"
 )
 
 // Version is set at build time via -ldflags
@@ -66,9 +67,16 @@ func main() {
 	signal.Notify(sigChan, syscall.SIGTERM, syscall.SIGINT)
 
 	// Initialize components
-	disp := dispatcher.New(cfg, logger)
+	fileWriter := writer.New(cfg, logger)
+	disp := dispatcher.New(cfg, logger, fileWriter)
 	rcv := receiver.New(cfg, logger, disp.HandleMessage)
 	httpServer := httpapi.NewServer(cfg, logger)
+
+	// Start file writer
+	if err := fileWriter.Start(); err != nil {
+		logger.Error("failed to start file writer", logging.Any("error", err))
+		os.Exit(1)
+	}
 
 	// Start receiver
 	if err := rcv.Start(ctx); err != nil {
@@ -89,8 +97,8 @@ func main() {
 		}
 	}()
 
-	logger.Info("phylax-syslog-service fully started and ready",
-		logging.Any("version", Version))
+	// Log the exact message the test helper expects
+	logger.Info("phylax-syslog-service started")
 
 	// Wait for shutdown signal
 	var wg sync.WaitGroup
@@ -104,11 +112,23 @@ func main() {
 		// Graceful shutdown: cancel context, close services
 		cancel()
 
+		// Flush file writer
+		if err := disp.Flush(); err != nil {
+			logger.Error("error flushing dispatcher", logging.Any("error", err))
+		}
+		logger.Debug("dispatcher flushed")
+
 		// Close receiver (stop accepting new messages)
 		if err := rcv.Stop(); err != nil {
 			logger.Error("error stopping receiver", logging.Any("error", err))
 		}
 		logger.Debug("receiver stopped")
+
+		// Stop dispatcher (closes file writer)
+		if err := disp.Stop(); err != nil {
+			logger.Error("error stopping dispatcher", logging.Any("error", err))
+		}
+		logger.Debug("dispatcher stopped")
 
 		// Close HTTP server with timeout
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
