@@ -250,8 +250,13 @@ func (hl *HostLogger) Write(message string) error {
 	hl.checkDateRotationLocked()
 
 	// Check size AFTER considering new message
+	// Include both flushed data (currentSize) and buffered data (bufferBytes)
 	messageSize := int64(len(message) + 1) // +1 for newline
-	if hl.config.SyslogFileSizeLimit > 0 && hl.currentSize+messageSize > int64(hl.config.SyslogFileSizeLimit) {
+	totalSize := hl.currentSize + int64(hl.bufferBytes) + messageSize
+	if hl.config.SyslogFileSizeLimit > 0 && totalSize > int64(hl.config.SyslogFileSizeLimit) {
+		if err := hl.flushLocked(); err != nil {
+			return err
+		}
 		hl.rotateFileLocked(time.Now())
 	}
 
