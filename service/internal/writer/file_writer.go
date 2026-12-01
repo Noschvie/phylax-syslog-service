@@ -75,6 +75,35 @@ func SanitizeName(name string) string {
 	return unsafeNameChars.ReplaceAllString(name, "_")
 }
 
+// ErrorRecord describes the last failure of an operation.
+type ErrorRecord struct {
+	At      time.Time
+	Message string
+}
+
+// CompressionFailure describes the last failed compression.
+type CompressionFailure struct {
+	At      time.Time
+	File    string
+	Message string
+}
+
+// LoggerWriteError is a logger whose last write to its file failed.
+type LoggerWriteError struct {
+	Name    string
+	Message string
+}
+
+// StorageStatus is the state of writing, flushing and compressing, for
+// health checks and metrics.
+type StorageStatus struct {
+	LastFlushAt              *time.Time          // last completed flush, nil before the first one
+	WriteErrors              []LoggerWriteError  // loggers whose last write failed
+	CompressionQueueLength   int                 // rotated files waiting for compression
+	LastCompressionFailure   *CompressionFailure // nil if none since start
+	LastCompressionSuccessAt *time.Time          // nil if none since start
+}
+
 // LoggerStatus is the state of the logger limit, for health checks and metrics.
 type LoggerStatus struct {
 	Active           int        // hosts with their own logger
@@ -96,6 +125,12 @@ type FileWriter struct {
 	rotationTicker   *time.Ticker
 	compressionQueue chan string // file paths to compress
 
+	// Flush and compression state (guarded by statusMutex)
+	statusMutex              sync.Mutex
+	lastFlushAt              time.Time
+	lastCompressionFailure   *CompressionFailure
+	lastCompressionSuccessAt time.Time
+
 	// Logger limit state (guarded by loggersMutex)
 	overflowMessages      uint64 // since the last warning
 	overflowMessagesTotal uint64
@@ -116,8 +151,9 @@ type HostLogger struct {
 	lastRotateDate time.Time
 	lastRotateTime time.Time
 	currentSize    int64
-	lastActivityAt time.Time // last Write, for SYSLOG_LOGGER_IDLE_TIMEOUT
-	released       bool      // closed by the idle check; Write must not be used anymore
+	lastActivityAt time.Time    // last Write, for SYSLOG_LOGGER_IDLE_TIMEOUT
+	lastWriteError *ErrorRecord // last failed flush, nil after a successful one
+	released       bool         // closed by the idle check; Write must not be used anymore
 	mutex          sync.Mutex
 	onRotate       func(string) // callback for rotation
 }
@@ -177,8 +213,38 @@ func (fw *FileWriter) Flush() error {
 			lastErr = err
 		}
 	}
+	fw.statusMutex.Lock()
+	fw.lastFlushAt = time.Now()
+	fw.statusMutex.Unlock()
 	fw.releaseIdleLoggers(time.Now())
 	return lastErr
+}
+
+// StorageStatus returns the state of writing, flushing and compressing.
+func (fw *FileWriter) StorageStatus() StorageStatus {
+	var status StorageStatus
+	for _, hl := range fw.allLoggers() {
+		if msg := hl.lastWriteErrorMessage(); msg != "" {
+			status.WriteErrors = append(status.WriteErrors, LoggerWriteError{Name: hl.hostname, Message: msg})
+		}
+	}
+	status.CompressionQueueLength = len(fw.compressionQueue)
+
+	fw.statusMutex.Lock()
+	defer fw.statusMutex.Unlock()
+	if !fw.lastFlushAt.IsZero() {
+		at := fw.lastFlushAt
+		status.LastFlushAt = &at
+	}
+	if fw.lastCompressionFailure != nil {
+		failure := *fw.lastCompressionFailure
+		status.LastCompressionFailure = &failure
+	}
+	if !fw.lastCompressionSuccessAt.IsZero() {
+		at := fw.lastCompressionSuccessAt
+		status.LastCompressionSuccessAt = &at
+	}
+	return status
 }
 
 // Status returns the state of the logger limit.
@@ -347,7 +413,15 @@ func (fw *FileWriter) rotationLoop() {
 // compressionWorker processes files for ZIP compression.
 func (fw *FileWriter) compressionWorker() {
 	for filePath := range fw.compressionQueue {
-		if err := fw.compressFile(filePath); err != nil {
+		err := fw.compressFile(filePath)
+		fw.statusMutex.Lock()
+		if err != nil {
+			fw.lastCompressionFailure = &CompressionFailure{At: time.Now(), File: filepath.Base(filePath), Message: err.Error()}
+		} else {
+			fw.lastCompressionSuccessAt = time.Now()
+		}
+		fw.statusMutex.Unlock()
+		if err != nil {
 			fw.logger.Error("compression failed", logging.Any("file", filePath), logging.Any("error", err))
 		}
 	}
@@ -477,12 +551,21 @@ func (hl *HostLogger) flushLocked() error {
 
 	if hl.file == nil {
 		if err := hl.ensureFile(); err != nil {
+			hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 			return err
 		}
 	}
 
-	for _, line := range hl.buffer {
+	for i, line := range hl.buffer {
 		if _, err := hl.file.WriteString(line + "\n"); err != nil {
+			// Keep only the lines not written yet, so a retry does not
+			// duplicate the ones before
+			hl.buffer = append(hl.buffer[:0], hl.buffer[i:]...)
+			hl.bufferBytes = 0
+			for _, rest := range hl.buffer {
+				hl.bufferBytes += len(rest) + 1
+			}
+			hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 			hl.logger.Error("write failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 			return err
 		}
@@ -494,11 +577,24 @@ func (hl *HostLogger) flushLocked() error {
 
 	// Sync to disk
 	if err := hl.file.Sync(); err != nil {
+		hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 		hl.logger.Error("sync failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 		return err
 	}
 
+	hl.lastWriteError = nil
 	return nil
+}
+
+// lastWriteErrorMessage returns the message of the last failed flush, or ""
+// if the last flush succeeded.
+func (hl *HostLogger) lastWriteErrorMessage() string {
+	hl.mutex.Lock()
+	defer hl.mutex.Unlock()
+	if hl.lastWriteError == nil {
+		return ""
+	}
+	return hl.lastWriteError.Message
 }
 
 // CheckRotation checks if file rotation is needed (called from main loop).

@@ -205,7 +205,9 @@ describe('Contract Tests - Service Process', () => {
   });
 
   describe('Health Endpoint', () => {
-    test('GET /health returns JSON with correct status', async () => {
+    const CHECKS = ['udp', 'storage', 'flush', 'compression', 'retention', 'loggers', 'database'];
+
+    test('GET /health returns the health report', async () => {
       const service = startService();
 
       try {
@@ -213,65 +215,92 @@ describe('Contract Tests - Service Process', () => {
 
         const response = await service.request('/health');
         expect(response.status).toBe(200);
-        expect(response.headers['content-type']).toMatch(/^application\/json/);
+        expect(response.headers['content-type']).toBe('application/json; charset=utf-8');
+        expect(response.headers['cache-control']).toBe('no-store');
+
+        // Same shape as viewer/internal/service.Health
         const health = JSON.parse(response.body);
-
-        expect(health).toHaveProperty('status');
-        expect(health).toHaveProperty('version');
-        expect(health).toHaveProperty('uptimeSeconds');
-        expect(health).toHaveProperty('checks');
-        expect(health).toHaveProperty('timestamp');
-
-        // Should have all check types
-        expect(health.checks).toHaveProperty('udp');
-        expect(health.checks).toHaveProperty('storage');
-        expect(health.checks).toHaveProperty('flush');
-        expect(health.checks).toHaveProperty('compression');
-        expect(health.checks).toHaveProperty('retention');
-        expect(health.checks).toHaveProperty('loggers');
-        expect(health.checks).toHaveProperty('database');
+        expect(Object.keys(health).sort()).toEqual([
+          'checks',
+          'status',
+          'uptimeSeconds',
+          'version',
+        ]);
+        expect(health.status).toBe('ok');
+        expect(typeof health.version).toBe('string');
+        expect(typeof health.uptimeSeconds).toBe('number');
+        expect(Object.keys(health.checks).sort()).toEqual([...CHECKS].sort());
+        for (const name of CHECKS) {
+          expect(health.checks[name]).toEqual({ status: 'ok', message: expect.any(String) });
+        }
+        expect(health.checks.database.message).toBe('Disabled (SYSLOG_DB_ENABLED=false)');
+        expect(health.checks.udp.message).toBe(`Listening on UDP port ${service.env.SYSLOG_PORT}`);
       } finally {
         await service.cleanup();
       }
     }, 30000);
 
-    test('GET /health returns 503 on critical failure', async () => {
+    test('GET /health reports the database when enabled', async () => {
+      const service = startService({
+        // Relative to the working directory of the child (its temporary log directory)
+        env: {
+          SYSLOG_DB_ENABLED: 'true',
+          SYSLOG_DB_PATH: 'syslog.db',
+          SYSLOG_DB_FLUSH_INTERVAL: '100',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        await service.sendSyslog('<14>Dec  1 12:00:00 dbhost app: into the database');
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        const health = JSON.parse((await service.request('/health')).body);
+        expect(health.checks.database.status).toBe('ok');
+        expect(health.checks.database.message).toMatch(/^\d+(\.\d)? (KB|MB), 0 messages pending$/);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('GET /health returns 503 when the log directory is gone', async () => {
+      // Separate log directory: the working directory of the child stays
+      const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-health-'));
+      const service = startService({ env: { SYSLOG_LOG_DIR: logDir } });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        fs.rmSync(logDir, { recursive: true, force: true });
+
+        const response = await service.request('/health');
+        expect(response.status).toBe(503);
+        const health = JSON.parse(response.body);
+        expect(health.status).toBe('fail');
+        expect(health.checks.storage.status).toBe('fail');
+        expect(health.checks.storage.message).toContain(`Log directory ${logDir} is not writable`);
+      } finally {
+        await service.cleanup();
+        fs.rmSync(logDir, { recursive: true, force: true });
+      }
+    }, 30000);
+
+    test('HEAD has no body, other methods get 405, unknown paths 404', async () => {
       const service = startService();
 
       try {
         await service.waitFor('phylax-syslog-service started');
 
-        // Remove log directory to cause failure
-        try {
-          fs.rmSync(service.workDir, { recursive: true, force: true });
-        } catch {
-          // Windows may have file locks
-          console.log('Could not remove directory (expected on Windows)');
-        }
+        const head = await service.request('/health', 'HEAD');
+        expect(head.status).toBe(200);
+        expect(head.body).toBe('');
 
-        // Give service time to detect issue
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const post = await service.request('/health', 'POST');
+        expect(post.status).toBe(405);
+        expect(post.headers.allow).toBe('GET, HEAD');
 
-        // Try health check - should fail or return 503
-        try {
-          const response = await service.request('/health');
-          if (response.body) {
-            const health = JSON.parse(response.body);
-            // If we get a response, check status
-            if (health.status === 'fail') {
-              expect(health.status).toBe('fail');
-            }
-          }
-        } catch (err) {
-          // Expected if connection fails
-          expect(err).toBeDefined();
-        }
+        expect((await service.request('/unknown')).status).toBe(404);
       } finally {
-        try {
-          await service.cleanup();
-        } catch {
-          // Cleanup may fail if directory is damaged
-        }
+        await service.cleanup();
       }
     }, 30000);
   });

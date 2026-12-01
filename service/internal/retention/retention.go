@@ -15,6 +15,7 @@ import (
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/schedule"
 )
 
 // Daily run at 00:30 local time, after the midnight rotation.
@@ -116,11 +117,7 @@ func (r *LogRetention) loop() {
 
 // NextRun returns the next 00:30 local time after now.
 func NextRun(now time.Time) time.Time {
-	next := time.Date(now.Year(), now.Month(), now.Day(), runHour, runMinute, 0, 0, now.Location())
-	if !next.After(now) {
-		next = time.Date(now.Year(), now.Month(), now.Day()+1, runHour, runMinute, 0, 0, now.Location())
-	}
-	return next
+	return schedule.NextDaily(now, runHour, runMinute)
 }
 
 // RunSafely runs one cleanup without overlapping runs and records the result.
