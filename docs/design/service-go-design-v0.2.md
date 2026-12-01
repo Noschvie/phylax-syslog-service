@@ -106,7 +106,7 @@ The order of [architecture.md](../architecture.md#startup-and-shutdown); on `SIG
 
 ### 3.11 Image and Deployment
 
-Image `ghcr.io/noschvie/phylax-syslog-service` with the same tags; ports `514/udp` and `8080/tcp`; volumes `/var/log/syslog` and `/var/lib/phylax`; user `1000:1000` by default; built-in health check; `linux/amd64` and `linux/arm64`. Both Compose files keep working without changes.
+Image `ghcr.io/noschvie/phylax-syslog-service` with the same tags; ports `514/udp` and `8091/tcp`; volumes `/var/log/syslog` and `/var/lib/phylax`; user `1000:1000` by default; built-in health check; `linux/amd64` and `linux/arm64`. Both Compose files keep working without changes.
 
 ### 3.12 Deliberate Differences
 
@@ -146,7 +146,7 @@ flowchart LR
         Writer -- "rotated file" --> Zipper["zipper<br/>one worker"]
         Dispatcher -- "optional" --> DbWriter["db writer<br/>batch every 1 s"]
         Retention["retention<br/>daily 00:30"]
-        HTTP["HTTP :8080<br/>/health, /metrics"]
+        HTTP["HTTP :8091<br/>/health, /metrics"]
         Heartbeat["heartbeat (optional)"]
     end
     Writer --> Files[("host.log")]

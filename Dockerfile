@@ -43,13 +43,13 @@ RUN mkdir -p /var/log/syslog /var/lib/phylax && \
 USER node
 
 # Expose syslog UDP port and the health/metrics port
-# (8080 listens on 127.0.0.1 only, unless HEALTH_HOST is set)
-EXPOSE 514/udp 8080/tcp
+# (8091 listens on 127.0.0.1 only, unless HEALTH_HOST is set)
+EXPOSE 514/udp 8091/tcp
 
 # Health check via the internal endpoint (BusyBox wget, no extra package needed).
 # wget exits with 1 on connection errors and on HTTP status >= 400 (503 = fail).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${HEALTH_PORT:-8080}/health" || exit 1
+  CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${HEALTH_PORT:-8091}/health" || exit 1
 
 # Use dumb-init to handle signals properly
 ENTRYPOINT ["dumb-init", "--"]

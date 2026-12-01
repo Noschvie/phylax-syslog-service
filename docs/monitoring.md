@@ -14,7 +14,7 @@ Both also answer `HEAD`. Other paths answer `404`, other methods `405`.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HEALTH_HOST` | `127.0.0.1` | Bind address. `127.0.0.1`: only inside the container. `0.0.0.0`: reachable from outside the container. |
-| `HEALTH_PORT` | `8080` | TCP port |
+| `HEALTH_PORT` | `8091` | TCP port |
 
 The Docker health check always queries `127.0.0.1:${HEALTH_PORT}`, so use `127.0.0.1` or `0.0.0.0`.
 
@@ -23,7 +23,7 @@ To scrape the metrics from the host or another container, set `HEALTH_HOST=0.0.0
 ```yaml
 ports:
   - "514:514/udp"
-  - "127.0.0.1:8080:8080"   # host loopback only; use "8080:8080" for the whole network
+  - "127.0.0.1:8091:8091"   # host loopback only; use "8091:8091" for the whole network
 ```
 
 The endpoint has no authentication. It contains no message contents (`/health` can name a host whose log file cannot be written), but publish it only on networks you trust.
@@ -31,7 +31,7 @@ The endpoint has no authentication. It contains no message contents (`/health` c
 ## Health
 
 ```bash
-curl -s http://127.0.0.1:8080/health
+curl -s http://127.0.0.1:8091/health
 ```
 
 ```json
@@ -75,7 +75,7 @@ While the service is starting, `/health` answers `503` with the check `startup`.
 
 Monitor type **HTTP(s) – Json Query**:
 
-- URL: `http://<host>:8080/health`
+- URL: `http://<host>:8091/health`
 - Json Query: `status`
 - Expected Value: `ok`
 
@@ -84,7 +84,7 @@ This alerts on `degraded` as well. For alerts on `fail` only, use the monitor ty
 ## Metrics
 
 ```bash
-curl -s http://127.0.0.1:8080/metrics
+curl -s http://127.0.0.1:8091/metrics
 ```
 
 All service metrics start with `phylax_syslog_`. Counters start at 0 and are reset by a restart (Prometheus' `rate()` and `increase()` handle that).
@@ -163,7 +163,7 @@ scrape_configs:
   - job_name: phylax-syslog
     scrape_interval: 30s
     static_configs:
-      - targets: ['docker-host:8080']
+      - targets: ['docker-host:8091']
 ```
 
 Useful queries:
