@@ -7,10 +7,12 @@ const { execFileSync, spawn } = require('node:child_process');
 const paths = require('./paths');
 
 const go = (args) => execFileSync('go', args, { cwd: paths.viewer, stdio: 'inherit' });
-go(['build', '-o', paths.seed, './e2e/seed']);
+// -buildvcs=false: in containers git refuses the mounted checkout
+// ("dubious ownership"), and the test binaries need no VCS stamp.
+go(['build', '-buildvcs=false', '-o', paths.seed, './e2e/seed']);
 execFileSync(paths.seed, ['prepare', paths.fixture, paths.database], { stdio: 'inherit' });
 
-const child = spawn('go', ['run', './cmd/phylax-syslog-viewer'], {
+const child = spawn('go', ['run', '-buildvcs=false', './cmd/phylax-syslog-viewer'], {
   cwd: paths.viewer,
   stdio: 'inherit',
   // Settings of the environment are overridden, so no real database or
