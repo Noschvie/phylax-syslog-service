@@ -59,7 +59,7 @@ Details: [database.md](database.md)
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HEALTH_HOST` | `127.0.0.1` | Bind address of the HTTP endpoint (`/health`, `/metrics`). `0.0.0.0` makes it reachable from outside the container; then also publish the port. |
-| `HEALTH_PORT` | `8080` | TCP port of the HTTP endpoint. The Docker health check uses it as well. |
+| `HEALTH_PORT` | `8091` | TCP port of the HTTP endpoint. The Docker health check uses it as well. |
 
 Details: [monitoring.md](monitoring.md)
 

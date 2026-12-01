@@ -37,7 +37,7 @@ func TestLoadValues(t *testing.T) {
 	cfg, err := Load(env(map[string]string{
 		"HTTP_ADDR":          "127.0.0.1:9000",
 		"DB_PATH":            "/data/syslog.db",
-		"SYSLOG_SERVICE_URL": "http://phylax-syslog:8080/",
+		"SYSLOG_SERVICE_URL": "http://phylax-syslog:8091/",
 		"TZ":                 "Europe/Vienna",
 		"LIVE_POLL_INTERVAL": "500ms",
 		"HOST_QUIET_AFTER":   "2h",
@@ -48,7 +48,7 @@ func TestLoadValues(t *testing.T) {
 	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.DBPath != "/data/syslog.db" {
 		t.Errorf("unexpected config: %+v", cfg)
 	}
-	if cfg.ServiceURL != "http://phylax-syslog:8080" {
+	if cfg.ServiceURL != "http://phylax-syslog:8091" {
 		t.Errorf("ServiceURL = %q, trailing slash must be removed", cfg.ServiceURL)
 	}
 	if cfg.Location.String() != "Europe/Vienna" {
@@ -62,7 +62,7 @@ func TestLoadValues(t *testing.T) {
 func TestLoadRejectsInvalidValues(t *testing.T) {
 	for name, values := range map[string]map[string]string{
 		"unknown time zone": {"TZ": "Europe/Nowhere"},
-		"service url":       {"SYSLOG_SERVICE_URL": "phylax-syslog:8080"},
+		"service url":       {"SYSLOG_SERVICE_URL": "phylax-syslog:8091"},
 		"service scheme":    {"SYSLOG_SERVICE_URL": "ftp://phylax-syslog"},
 		"poll interval":     {"LIVE_POLL_INTERVAL": "1"},
 		"poll too fast":     {"LIVE_POLL_INTERVAL": "1ms"},

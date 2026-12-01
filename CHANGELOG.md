@@ -8,6 +8,12 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.7
+------------
+
+### Changed
+- **Default `HEALTH_PORT` is now `8091`** (was `8080`), next to the viewer's `8090`; 8080 is used by many other services. The port lives inside the container, so nothing changes unless you reach it from outside. **Migration:** if you publish the port or scrape `:8080` (Prometheus, Uptime Kuma) without setting `HEALTH_PORT`, either change the mapping and targets to `8091`, or keep the old port with `HEALTH_PORT=8080` in `.env`. The Docker health check and the viewer's `SYSLOG_SERVICE_URL` in the Compose files follow the variable automatically.
+
 2026-12-01.6
 ------------
 

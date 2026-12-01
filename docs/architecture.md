@@ -14,7 +14,7 @@ flowchart LR
         Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
         Retention["LogRetention<br/>daily 00:30"]
         DbWriter["DatabaseWriter<br/>batch every 1 s"]
-        Health["HTTP server :8080<br/>/health, /metrics"]
+        Health["HTTP server :8091<br/>/health, /metrics"]
         Heartbeat["HeartbeatSender<br/>(optional)"]
     end
     Logger -- "append" --> Files[("hostname.log")]
@@ -66,7 +66,7 @@ The parser extracts priority (facility and level), timestamp, hostname, tag and 
 Line terminators and NUL bytes at the end of a datagram (`\n`, `\r\n`, `\0`), which many senders append, are removed before parsing. Line breaks inside a message are kept in the parsed value; multi-line messages are parsed completely.
 
 - **RFC 5424**: the timestamp is parsed with its offset (`Z`, `+01:00`, `-03:30`, fractions of any length). `-` (NILVALUE) as timestamp or hostname is replaced by the reception time or the sender address. The APP-NAME becomes the tag. STRUCTURED-DATA (`[id param="value" ...]`, also with spaces and escaped characters in values) is separated from the message and kept in the `structuredData` property; it is not written to the log file. The message text is kept unchanged, a leading BOM is removed.
-- **RFC 3164** has no year in the timestamp. The year of the reception time is used; if that results in a time in the future, the previous year is taken.
+- **RFC 3164** has no year in the timestamp. Of the previous, current and next year, the one that puts the timestamp closest to the reception time is used: a sender clock a little ahead stays in the current year, "Dec 31" received on 1 January belongs to the previous year, "Jan 1" received on 31 December to the next.
 - **Fallback:** the complete raw message (including `<PRI>`) is stored as message text, the sender's IP address becomes the hostname, and the reception time becomes the timestamp. A message that ends up in a file named after an IP address therefore usually means that its format was not recognized.
 
 
@@ -139,7 +139,7 @@ Loggers are keyed by the sanitized file name, so hostnames that map to the same 
 
 ## Health and Metrics
 
-`src/httpServer.js` serves `GET /health` and `GET /metrics` on `HEALTH_HOST:HEALTH_PORT` (default `127.0.0.1:8080`). An error of this server is logged but does not stop the service.
+`src/httpServer.js` serves `GET /health` and `GET /metrics` on `HEALTH_HOST:HEALTH_PORT` (default `127.0.0.1:8091`). An error of this server is logged but does not stop the service.
 
 - `src/health.js` evaluates the checks `udp`, `storage`, `flush`, `compression`, `retention` and `loggers` from the state the components keep (last write error per logger, last flush, last compression and retention result, last overflow). Only a `fail` answers `503`.
 - `src/metrics.js` defines all metrics. Components increment counters where things happen; gauges for the current state (active loggers, buffered lines, queue length) are read from the components on every scrape. `src/utils/metricsRegistry.js` renders them in Prometheus text format without an external library.
