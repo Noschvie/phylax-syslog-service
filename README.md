@@ -17,7 +17,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
 - **Retention**: rotated files and archives are deleted after a configurable number of days
 - **Message database** (optional): all messages additionally in SQLite, as data source for the Phylax Syslog Viewer
-- **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, filters and full-text search ([viewer/README.md](viewer/README.md))
+- **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, full-text search, message detail, live view and host list, sign-in with Keycloak ([viewer/README.md](viewer/README.md))
 - **Buffered writes** with a configurable flush interval
 - **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
 - **Structured JSON logging** of the service itself (pino)
