@@ -8,6 +8,13 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Security
+- npm `overrides` lift three transitive dependencies to fixed versions, for which the direct dependencies do not allow an update yet:
+  - `readdir-glob` 4 (via `archiver`, **in the image**) with `minimatch` 11: GHSA-g3hv-75wg-m249, denial of service through glob patterns. The service only uses `archive.file()`, so the vulnerable code was not reached.
+  - `glob` 13.0.7 (via Jest, development only): GHSA-3g3m-2fjr-6pw4.
+  - `minimatch` 11 (via nodemon and Jest coverage, development only).
+  `npm audit` reports no vulnerabilities. Remove the overrides once `archiver`, Jest and nodemon require the fixed versions themselves.
+
 ### Added
 - Phylax Syslog Viewer, phase 4:
   - **Sign-in with Keycloak** as in the PMSS API Tester: authorization code flow with PKCE, confidential client `phylax-syslog-viewer`, server-side session (8 h), CSRF-protected sign-out that also ends the Keycloak session. Only users with the client role `syslog-viewer` (from the signed access token) see messages; others get "Access denied". Variables `OIDC_ISSUER_URL`, `OIDC_INTERNAL_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL`, `OIDC_COOKIE_SECURE`, `OIDC_REQUIRED_ROLE` (also in both Compose files and `.env.example`). Without `OIDC_ISSUER_URL` the viewer stays open and shows "No sign-in" in the top bar.
