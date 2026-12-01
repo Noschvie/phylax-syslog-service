@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +14,28 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
 )
+
+// getTestNowOffset returns the test offset in milliseconds, if set.
+// First tries to read from a .test-now-offset file, then falls back to environment variable.
+func getTestNowOffset() int {
+	// Try to read from file first (for dynamic test updates)
+	if data, err := os.ReadFile(".test-now-offset"); err == nil {
+		if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
+			if offset, err := strconv.Atoi(offsetStr); err == nil {
+				return offset
+			}
+		}
+	}
+	
+	// Fall back to environment variable
+	if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
+		if offset, err := strconv.Atoi(offsetStr); err == nil {
+			return offset
+		}
+	}
+	
+	return 0
+}
 
 // Handler is called when a syslog message is received.
 type Handler func(context.Context, *message.Datagram)
@@ -114,15 +137,13 @@ func (r *Receiver) receive(ctx context.Context) {
 		}
 
 		// Parse the received datagram
-		payload := buffer[:n]
-		now := time.Now()
+			payload := buffer[:n]
+			now := time.Now()
 
-		// Check for PHYLAX_TEST_NOW_OFFSET (fake clock for testing)
-		if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
-			if offset, err := strconv.Atoi(offsetStr); err == nil {
-				now = now.Add(time.Duration(offset) * time.Second)
+			// Apply test offset if set (from file or env var)
+			if offset := getTestNowOffset(); offset != 0 {
+				now = now.Add(time.Duration(offset) * time.Millisecond)
 			}
-		}
 
 		dg := &message.Datagram{
 			Payload:    append([]byte{}, payload...),

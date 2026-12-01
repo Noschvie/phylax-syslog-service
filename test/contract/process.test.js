@@ -69,8 +69,9 @@ describe('Contract Tests - Service Process', () => {
 
         await new Promise((resolve) => setTimeout(resolve, 100));
 
-        // Advance time to next day
-        process.env.PHYLAX_TEST_NOW_OFFSET = String(24 * 60 * 60 * 1000); // 24 hours
+        // Advance time to next day by writing to .test-now-offset file
+        const offsetFile = path.join(service.workDir, '.test-now-offset');
+        fs.writeFileSync(offsetFile, String(24 * 60 * 60 * 1000)); // 24 hours in milliseconds
 
         // Send message after midnight
         await service.sendSyslog('<14>Dec  2 00:00:01 midnighthost app: after midnight');
@@ -83,7 +84,6 @@ describe('Contract Tests - Service Process', () => {
 
         expect(yesterdaysFile).toBeDefined();
       } finally {
-        delete process.env.PHYLAX_TEST_NOW_OFFSET;
         await service.cleanup();
       }
     }, 30000);

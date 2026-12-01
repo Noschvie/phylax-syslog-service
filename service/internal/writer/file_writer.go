@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,31 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 )
+
+// getNowWithTestOffset returns current time, adjusted by PHYLAX_TEST_NOW_OFFSET if set (in milliseconds).
+// First tries to read from a .test-now-offset file in the current directory (for dynamic updates),
+// then falls back to environment variable.
+func getNowWithTestOffset() time.Time {
+	now := time.Now()
+	
+	// Try to read from file first (for dynamic test updates)
+	if data, err := os.ReadFile(".test-now-offset"); err == nil {
+		if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
+			if offset, err := strconv.Atoi(offsetStr); err == nil {
+				return now.Add(time.Duration(offset) * time.Millisecond)
+			}
+		}
+	}
+	
+	// Fall back to environment variable
+	if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
+		if offset, err := strconv.Atoi(offsetStr); err == nil {
+			return now.Add(time.Duration(offset) * time.Millisecond)
+		}
+	}
+	
+	return now
+}
 
 // FileWriter handles writing syslog messages to files with rotation and compression.
 type FileWriter struct {
@@ -220,7 +246,7 @@ func (fw *FileWriter) compressFile(filePath string) error {
 // NewHostLogger creates a new logger for a hostname.
 func NewHostLogger(hostname string, cfg *config.Config, logger *logging.Logger, onRotate func(string)) *HostLogger {
 	logPath := filepath.Join(cfg.SyslogLogDir, hostname+".log")
-	now := time.Now()
+	now := getNowWithTestOffset()
 
 	hl := &HostLogger{
 		hostname:       hostname,
@@ -257,7 +283,7 @@ func (hl *HostLogger) Write(message string) error {
 		if err := hl.flushLocked(); err != nil {
 			return err
 		}
-		hl.rotateFileLocked(time.Now())
+		hl.rotateFileLocked(getNowWithTestOffset())
 	}
 
 	hl.buffer = append(hl.buffer, message)
@@ -319,7 +345,7 @@ func (hl *HostLogger) CheckRotation() {
 
 // checkDateRotationLocked checks if rotation is needed by date (must hold mutex).
 func (hl *HostLogger) checkDateRotationLocked() {
-	now := time.Now()
+	now := getNowWithTestOffset()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	if today.After(hl.lastRotateDate) {
