@@ -190,7 +190,7 @@ services:
     ports: ["8090:8090"]             # or only behind Nginx Proxy Manager
     environment:
       - DB_PATH=/var/lib/phylax/syslog.db
-      - SYSLOG_SERVICE_URL=http://phylax-syslog:8080
+      - SYSLOG_SERVICE_URL=http://phylax-syslog:8091
       - TZ=Europe/Vienna             # same as the service
       - OIDC_ISSUER_URL=https://keycloak.example.org/realms/Tasmofleet
       - OIDC_CLIENT_ID=phylax-syslog-viewer

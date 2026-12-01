@@ -14,7 +14,7 @@ flowchart LR
         Logger -- "rotated file" --> Zipper["LogZipper<br/>WorkQueue"]
         Retention["LogRetention<br/>daily 00:30"]
         DbWriter["DatabaseWriter<br/>batch every 1 s"]
-        Health["HTTP server :8080<br/>/health, /metrics"]
+        Health["HTTP server :8091<br/>/health, /metrics"]
         Heartbeat["HeartbeatSender<br/>(optional)"]
     end
     Logger -- "append" --> Files[("hostname.log")]
@@ -139,7 +139,7 @@ Loggers are keyed by the sanitized file name, so hostnames that map to the same 
 
 ## Health and Metrics
 
-`src/httpServer.js` serves `GET /health` and `GET /metrics` on `HEALTH_HOST:HEALTH_PORT` (default `127.0.0.1:8080`). An error of this server is logged but does not stop the service.
+`src/httpServer.js` serves `GET /health` and `GET /metrics` on `HEALTH_HOST:HEALTH_PORT` (default `127.0.0.1:8091`). An error of this server is logged but does not stop the service.
 
 - `src/health.js` evaluates the checks `udp`, `storage`, `flush`, `compression`, `retention` and `loggers` from the state the components keep (last write error per logger, last flush, last compression and retention result, last overflow). Only a `fail` answers `503`.
 - `src/metrics.js` defines all metrics. Components increment counters where things happen; gauges for the current state (active loggers, buffered lines, queue length) are read from the components on every scrape. `src/utils/metricsRegistry.js` renders them in Prometheus text format without an external library.

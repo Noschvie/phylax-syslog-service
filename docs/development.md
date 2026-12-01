@@ -64,7 +64,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm run lint` / `lint:fix` | ESLint for the whole repository (code quality) |
 | `npm run format` / `format:check` | Prettier for the whole repository (formatting) |
 | `npm run fixture:db` | Write the contract fixture database `build/fixture/syslog.db` (see [database.md](database.md#contract-fixture)) |
-| `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service (exit code 0 or 1) |
+| `npm run healthcheck` | Query `http://127.0.0.1:${HEALTH_PORT:-8091}/health` of a locally running service (exit code 0 or 1) |
 | `npm run docker:build` | Build a local image `phylax-syslog:latest` |
 | `npm run docker:run` / `docker:logs` / `docker:stop` | Build and run service and viewer from this checkout (`docker-compose_dev.yml`, profile `viewer`) |
 

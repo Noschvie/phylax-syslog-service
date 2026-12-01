@@ -118,7 +118,7 @@ const config = {
 
   // Health and metrics endpoint (GET /health, GET /metrics)
   healthHost: process.env.HEALTH_HOST || '127.0.0.1',
-  healthPort: validatePort(process.env.HEALTH_PORT || '8080', 'HEALTH_PORT'),
+  healthPort: validatePort(process.env.HEALTH_PORT || '8091', 'HEALTH_PORT'),
 
   // Heartbeat Monitoring (Optional)
   heartbeatEnabled: validateBoolean(process.env.HEARTBEAT_ENABLED || 'false'),
