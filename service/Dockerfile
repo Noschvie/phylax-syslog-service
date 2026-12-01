@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Noschvie
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Go port of the syslog service (production image).
+# Phylax Syslog Service (production image).
 #
 # The build stage runs on the build platform and cross-compiles, so a
 # multi-arch build (linux/amd64, linux/arm64) needs no emulation.
@@ -25,8 +25,8 @@ RUN mkdir -p /out/var/log/syslog /out/var/lib/phylax \
 FROM gcr.io/distroless/static-debian13:nonroot
 
 # Log and data directories (the runtime image has no shell for mkdir).
-# Owned by UID 1000 like the Node.js image, which matches the default
-# USER_ID/GROUP_ID of the Compose files and the bind-mounted volumes.
+# Owned by UID 1000, which matches the default USER_ID/GROUP_ID of the
+# Compose files and the bind-mounted volumes.
 COPY --from=build --chown=1000:1000 /out/var/log/syslog /var/log/syslog
 COPY --from=build --chown=1000:1000 /out/var/lib/phylax /var/lib/phylax
 COPY --from=build /out/phylax-syslog-service /phylax-syslog-service

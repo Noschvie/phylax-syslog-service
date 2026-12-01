@@ -2,22 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Contract Tests - Black-box testing of service process
+ * Contract tests: black-box tests of the service process.
  *
- * Tests the service by running it as a child process and communicating
- * over UDP and HTTP. Both Node.js and Go implementations should pass.
+ * Run the service binary as a child process and talk to it over UDP and
+ * HTTP. They were written against the Node.js implementation (the reference
+ * until the switch to Go) and passed with both.
  *
- * Usage: set PHYLAX_SERVICE_COMMAND to the service binary
- *   - Node.js: npm run dev (or node src/index.js)
- *   - Go: ./service/phylax-syslog-service
- *
- * Run with: npm test -- test/contract/process.test.js
+ * Run with: npm run test:contract (builds service/phylax-syslog-service first)
  */
 
 import dgram from 'dgram';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import zlib from 'zlib';
 import { startService } from '../helpers/service.js';
 
 describe('Contract Tests - Service Process', () => {
@@ -25,7 +23,7 @@ describe('Contract Tests - Service Process', () => {
     test('rotates file by size', async () => {
       const service = startService({
         env: {
-          SYSLOG_FILE_SIZE_LIMIT: '1000', // Very small to force rotation
+          SYSLOG_FILE_SIZE_LIMIT: '1048577', // smallest allowed value: more than 1 MiB
           SYSLOG_FLUSH_INTERVAL: '100',
         },
       });
@@ -33,19 +31,21 @@ describe('Contract Tests - Service Process', () => {
       try {
         await service.waitFor('phylax-syslog-service started');
 
-        // Send messages until rotation
-        const longMessage = 'x'.repeat(500); // Each message ~550 bytes
-        for (let i = 0; i < 5; i++) {
+        // 20 datagrams of about 60 KB exceed the limit
+        const longMessage = 'x'.repeat(60000);
+        for (let i = 0; i < 20; i++) {
           await service.sendSyslog(`<14>Dec  1 12:00:00 rothost app: ${longMessage} ${i}`);
+          await new Promise((resolve) => setTimeout(resolve, 10));
         }
 
-        // Wait for rotation
-        await new Promise((resolve) => setTimeout(resolve, 500));
-
-        // Check for rotated file (hostname.YYYY-MM-DD.N.log)
-        const files = fs.readdirSync(service.workDir);
-        const rotatedFiles = files.filter((f) => /rothost\.\d{4}-\d{2}-\d{2}\.\d+\.log/.test(f));
-
+        // Wait for rotation (and possibly compression)
+        let rotatedFiles = [];
+        for (let i = 0; i < 50 && rotatedFiles.length === 0; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          rotatedFiles = fs
+            .readdirSync(service.workDir)
+            .filter((f) => /^rothost\.\d{4}-\d{2}-\d{2}(\.\d+)?\.log(\.zip)?$/.test(f));
+        }
         expect(rotatedFiles.length).toBeGreaterThan(0);
       } finally {
         await service.cleanup();
@@ -53,7 +53,8 @@ describe('Contract Tests - Service Process', () => {
     }, 30000);
 
     test('rotates at midnight', async () => {
-      // Use PHYLAX_TEST_NOW_OFFSET to set fake time
+      // Fake clock of the Go service: PHYLAX_TEST_NOW_OFFSET and the file
+      // .test-now-offset in its working directory (the Node.js service had none)
       const service = startService({
         env: {
           PHYLAX_TEST_NOW_OFFSET: '0',
@@ -91,58 +92,66 @@ describe('Contract Tests - Service Process', () => {
   });
 
   describe('ZIP Compression', () => {
-    test('compresses rotated files', async () => {
-      const service = startService({
-        env: {
-          SYSLOG_FILE_SIZE_LIMIT: '500',
-          SYSLOG_FLUSH_INTERVAL: '100',
-        },
-      });
-
-      try {
-        await service.waitFor('phylax-syslog-service started');
-
-        // Send enough data to trigger rotation and compression
-        for (let i = 0; i < 10; i++) {
-          await service.sendSyslog(`<14>Dec  1 12:00:00 ziphost app: Message ${i}`.padEnd(100));
-        }
-
-        // Wait for compression
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-
-        // Check for ZIP file
-        const files = fs.readdirSync(service.workDir);
-        const zipFiles = files.filter((f) => f.endsWith('.log.zip'));
-
-        expect(zipFiles.length).toBeGreaterThan(0);
-      } finally {
-        await service.cleanup();
+    // Entries of a ZIP archive, read from its central directory
+    const readZip = (file) => {
+      const zip = fs.readFileSync(file);
+      const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+      const count = zip.readUInt16LE(eocd + 10);
+      let pos = zip.readUInt32LE(eocd + 16);
+      const entries = {};
+      for (let i = 0; i < count; i++) {
+        const method = zip.readUInt16LE(pos + 10);
+        const compressedSize = zip.readUInt32LE(pos + 20);
+        const nameLength = zip.readUInt16LE(pos + 28);
+        const extraLength = zip.readUInt16LE(pos + 30);
+        const commentLength = zip.readUInt16LE(pos + 32);
+        const localOffset = zip.readUInt32LE(pos + 42);
+        const name = zip.toString('utf-8', pos + 46, pos + 46 + nameLength);
+        const dataStart =
+          localOffset +
+          30 +
+          zip.readUInt16LE(localOffset + 26) +
+          zip.readUInt16LE(localOffset + 28);
+        const data = zip.subarray(dataStart, dataStart + compressedSize);
+        entries[name] = (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf-8');
+        pos += 46 + nameLength + extraLength + commentLength;
       }
-    }, 30000);
+      return entries;
+    };
 
-    test('ZIP contains original log file', async () => {
-      // Send messages, create ZIP, extract and validate contents
-      const service = startService({
-        env: {
-          SYSLOG_FILE_SIZE_LIMIT: '500',
-        },
-      });
+    test('compresses rotated files, the archive holds the rotated file', async () => {
+      const service = startService({ env: { SYSLOG_FILE_SIZE_LIMIT: '1048577' } });
 
       try {
         await service.waitFor('phylax-syslog-service started');
 
-        for (let i = 0; i < 5; i++) {
-          await service.sendSyslog(`<14>Dec  1 12:00:00 ziphost app: Msg ${i}`.padEnd(100));
+        const longMessage = 'z'.repeat(60000);
+        for (let i = 0; i < 20; i++) {
+          await service.sendSyslog(`<14>Dec  1 12:00:00 ziphost app: ${i} ${longMessage}`);
+          await new Promise((resolve) => setTimeout(resolve, 10));
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-
-        // TODO: Extract and validate ZIP contents
-        // For now, just check that ZIP exists
-        const files = fs.readdirSync(service.workDir);
-        const zipFiles = files.filter((f) => f.endsWith('.log.zip'));
-
+        let zipFiles = [];
+        for (let i = 0; i < 100 && zipFiles.length === 0; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          zipFiles = fs
+            .readdirSync(service.workDir)
+            .filter((f) => /^ziphost\..*\.log\.zip$/.test(f));
+        }
         expect(zipFiles.length).toBeGreaterThan(0);
+
+        // One entry named like the rotated file; the rotated .log is gone
+        const zipName = zipFiles[0];
+        const logName = zipName.replace(/\.zip$/, '');
+        const entries = readZip(path.join(service.workDir, zipName));
+        expect(Object.keys(entries)).toEqual([logName]);
+        expect(fs.existsSync(path.join(service.workDir, logName))).toBe(false);
+
+        const lines = entries[logName].trimEnd().split('\n');
+        expect(lines.length).toBeGreaterThan(0);
+        lines.forEach((line, index) => {
+          expect(line).toMatch(new RegExp(`ziphost \\[app\\] ${index} z{60000}$`));
+        });
       } finally {
         await service.cleanup();
       }
@@ -533,7 +542,9 @@ describe('Contract Tests - Service Process', () => {
       try {
         const code = await service.exited;
         expect(code).toBe(1);
-        expect(service.getOutput()).toContain('configuration');
+        expect(service.getOutput()).toContain(
+          'SYSLOG_PORT must be a valid port (1-65535), got: invalid',
+        );
       } finally {
         await service.cleanup();
       }

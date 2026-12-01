@@ -156,7 +156,7 @@ Only when `SYSLOG_DB_ENABLED=true` (otherwise they stay at 0).
 | `process_cpu_seconds_total`, `process_open_fds`, ... | | Further standard process metrics of the Prometheus Go client (Linux) |
 | `go_goroutines`, `go_memstats_heap_inuse_bytes`, ... | | Go runtime metrics of the Prometheus Go client |
 
-The Node.js implementation (until the switch to Go) exports `phylax_syslog_build_info{version,nodejs}`, `nodejs_heap_used_bytes` and `nodejs_eventloop_delay_p99_seconds` instead of the Go metrics. Dashboards and alerts that use them need an update after the switch.
+Releases up to `2026.12.01.7` were the Node.js implementation, which exported `phylax_syslog_build_info{version,nodejs}`, `nodejs_heap_used_bytes` and `nodejs_eventloop_delay_p99_seconds` instead of the Go metrics. Dashboards and alerts that use them need an update (see the changelog).
 
 ## Prometheus
 

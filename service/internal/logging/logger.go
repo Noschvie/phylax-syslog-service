@@ -39,14 +39,16 @@ func NewLogger() (*Logger, error) {
 
 	// Parse log level
 	var level slog.Level
+	// trace and fatal were valid in the Node.js implementation (pino) and
+	// map to the nearest slog level, so existing .env files keep working
 	switch strings.ToLower(logLevel) {
-	case "debug":
+	case "trace", "debug":
 		level = slog.LevelDebug
 	case "info":
 		level = slog.LevelInfo
 	case "warn":
 		level = slog.LevelWarn
-	case "error":
+	case "error", "fatal":
 		level = slog.LevelError
 	default:
 		return nil, fmt.Errorf("invalid LOG_LEVEL: %s", logLevel)

@@ -12,18 +12,19 @@ import { fileURLToPath } from 'url';
 // Starts the real service in a child process with random ports
 // and a temporary log directory.
 //
-// Runs the Node.js service (src/index.js) by default. To run another
-// implementation, e.g. the Go binary, set PHYLAX_SERVICE_COMMAND to its path
-// (relative paths are resolved against the project root). A binary lying
-// around in service/ is deliberately not picked up automatically: the
-// Node.js tests must not silently run against a stale or foreign build.
+// Runs the binary from PHYLAX_SERVICE_COMMAND (relative paths are resolved
+// against the project root), by default service/phylax-syslog-service, which
+// `npm run test:contract` builds first.
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const nodeEntryPoint = path.join(projectRoot, 'src/index.js');
+const defaultBinary =
+  process.platform === 'win32'
+    ? 'service/phylax-syslog-service.exe'
+    : 'service/phylax-syslog-service';
 
 const randomPort = () => String(20000 + Math.floor(Math.random() * 20000));
 
-export const startService = ({ preload, env: extraEnv = {} } = {}) => {
+export const startService = ({ env: extraEnv = {} } = {}) => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-service-'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS; // no Jest VM flags in the child
@@ -40,25 +41,17 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
     extraEnv,
   );
 
-  // Determine which service to run
-  let command, args, execOptions;
-  const serviceCmd = process.env.PHYLAX_SERVICE_COMMAND;
-
-  if (serviceCmd) {
-    // Use specified command (the child runs in workDir, so resolve it here)
-    command = path.resolve(projectRoot, serviceCmd);
-    args = [];
-    execOptions = { cwd: workDir, env };
-  } else {
-    // Node.js implementation
-    command = process.execPath;
-    args = preload
-      ? ['--import', `data:text/javascript,${preload}`, nodeEntryPoint]
-      : [nodeEntryPoint];
-    execOptions = { cwd: workDir, env };
+  // The child runs in workDir, so resolve the command here
+  const command = path.resolve(projectRoot, process.env.PHYLAX_SERVICE_COMMAND || defaultBinary);
+  if (!fs.existsSync(command)) {
+    throw new Error(
+      `Service binary ${command} not found: build it with ` +
+        '`cd service && go build -o phylax-syslog-service ./cmd/phylax-syslog-service` ' +
+        'or run `npm run test:contract`',
+    );
   }
 
-  const child = spawn(command, args, execOptions);
+  const child = spawn(command, [], { cwd: workDir, env });
 
   let output = '';
   child.stdout.on('data', (chunk) => {

@@ -9,9 +9,9 @@
 services:
   phylax-syslog:
     build:
-      context: .
+      context: ./service
       args:
-        APP_VERSION: dev
+        VERSION: dev
     image: phylax-syslog-service:dev
     container_name: phylax-syslog
     # Unprivileged user; must own ./volumes/logs and ./volumes/data

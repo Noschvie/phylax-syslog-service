@@ -7,50 +7,7 @@ on:
     branches: [main, development]
 
 jobs:
-  # Test Node.js implementation
-  test-nodejs:
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [26.x]
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint code
-        run: npm run lint
-
-      - name: Check formatting
-        run: npm run format:check
-
-      - name: Run unit tests
-        run: npm run test:unit
-
-      - name: Run integration tests
-        run: npm run test:integration
-        timeout-minutes: 5
-        env:
-          SYSLOG_PORT: '5514'
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          files: ./coverage/coverage-final.json
-          flags: nodejs-unittests
-          name: nodejs-codecov
-          fail_ci_if_error: false
-
-  # Test Go implementation with contract tests
+  # Syslog service (Go, service/) with the contract tests (Jest, test/contract)
   test-go-service:
     runs-on: ubuntu-latest
 
@@ -72,6 +29,12 @@ jobs:
       - name: Install Node.js dependencies (test harness)
         run: npm ci
 
+      - name: Lint JavaScript (test harness, scripts)
+        run: npm run lint
+
+      - name: Check formatting (Prettier)
+        run: npm run format:check
+
       - name: Check go.mod and go.sum
         working-directory: service
         run: go mod tidy -diff
@@ -88,19 +51,10 @@ jobs:
         working-directory: service
         run: go test -race ./...
 
-      - name: Build Go binary
-        working-directory: service
-        run: |
-          CGO_ENABLED=0 go build -trimpath \
-            -ldflags="-s -w -X main.Version=test-${{ github.sha }}" \
-            -o phylax-syslog-service \
-            ./cmd/phylax-syslog-service
-
-      - name: Run contract tests against the Go binary
+      # Builds service/phylax-syslog-service first (pretest:contract)
+      - name: Run contract tests against the service binary
         run: npm run test:contract
         timeout-minutes: 10
-        env:
-          PHYLAX_SERVICE_COMMAND: service/phylax-syslog-service
 
   # Build the Docker image of the Go service (no push; pushing is done by
   # docker-build.yml)

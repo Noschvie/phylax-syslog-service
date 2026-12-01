@@ -132,7 +132,10 @@ func TestOverflowWhenLoggerLimitReached(t *testing.T) {
 }
 
 func TestIdleLoggerIsReleasedAndReopened(t *testing.T) {
-	fw, out := newTestFileWriter(t, 1, 50)
+	// One hour idle timeout; the test moves the clock with releaseIdleLoggers
+	// instead of sleeping, so it does not depend on the speed of the machine
+	fw, out := newTestFileWriter(t, 1, 3600000)
+	later := func() time.Time { return time.Now().Add(2 * time.Hour) }
 
 	fw.WriteMessage("idlehost", "first")
 	fw.Flush()
@@ -140,8 +143,9 @@ func TestIdleLoggerIsReleasedAndReopened(t *testing.T) {
 		t.Fatal("logger should be active after the first message")
 	}
 
-	time.Sleep(100 * time.Millisecond)
-	fw.Flush()
+	if released := fw.releaseIdleLoggers(later()); released != 1 {
+		t.Fatalf("released %d loggers, want 1", released)
+	}
 	status := fw.Status()
 	if status.Active != 0 || status.Released != 1 {
 		t.Fatalf("idle logger not released: %+v", status)
@@ -157,8 +161,7 @@ func TestIdleLoggerIsReleasedAndReopened(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(fw.logDir, OverflowLoggerName+".log")); err == nil {
 		t.Fatal("released logger must free its slot")
 	}
-	time.Sleep(100 * time.Millisecond)
-	fw.Flush()
+	fw.releaseIdleLoggers(later())
 	fw.WriteMessage("idlehost", "second")
 	fw.Flush()
 	if got := readFile(t, filepath.Join(fw.logDir, "idlehost.log")); got != "first\nsecond\n" {
@@ -260,5 +263,74 @@ func TestEmptyFileIsNotRotated(t *testing.T) {
 		if strings.HasPrefix(e.Name(), "empty.") && e.Name() != "empty.log" {
 			t.Fatalf("empty file was rotated to %s", e.Name())
 		}
+	}
+}
+
+// Two size rotations on the same day must not overwrite the archive of the
+// first one (names as in Node.js: host.DATE.log, host.DATE.1.log, ...).
+func TestRotationNamesDoNotCollideWithArchives(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	fw.config.SyslogFileSizeLimit = 100
+	date := time.Now().Format("2006-01-02")
+
+	waitFor := func(name string) {
+		t.Helper()
+		for i := 0; i < 100; i++ {
+			if _, err := os.Stat(filepath.Join(fw.logDir, name)); err == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s not created", name)
+	}
+
+	for round := 0; round < 3; round++ {
+		// Fill the file beyond the limit, the next write rotates it
+		for i := 0; i < 3; i++ {
+			fw.WriteMessage("rot", fmt.Sprintf("round %d line %d %s", round, i, strings.Repeat("x", 40)))
+		}
+		fw.Flush()
+	}
+	waitFor("rot." + date + ".log.zip")
+	waitFor("rot." + date + ".1.log.zip")
+
+	entries, _ := os.ReadDir(fw.logDir)
+	var archives []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".zip") {
+			archives = append(archives, e.Name())
+		}
+	}
+	if len(archives) < 2 {
+		t.Fatalf("archives were overwritten: %v", archives)
+	}
+}
+
+// A file last written on an earlier day is rotated under that day with the
+// next message (e.g. after a restart past midnight), as in Node.js.
+func TestExistingFileFromEarlierDayIsRotatedUnderItsDate(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	path := filepath.Join(fw.logDir, "old.log")
+	if err := os.WriteFile(path, []byte("from yesterday\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	yesterday := time.Now().AddDate(0, 0, -1)
+	os.Chtimes(path, yesterday, yesterday)
+
+	fw.WriteMessage("old", "today")
+	fw.Flush()
+
+	rotated := filepath.Join(fw.logDir, "old."+yesterday.Format("2006-01-02")+".log")
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(rotated); err == nil {
+			break
+		}
+		if _, err := os.Stat(rotated + ".zip"); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := readFile(t, path); got != "today\n" {
+		t.Fatalf("active file has %q, want only today's line", got)
 	}
 }

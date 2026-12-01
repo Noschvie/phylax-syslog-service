@@ -7,9 +7,9 @@ The service is configured exclusively through environment variables. `.env.examp
 | Run mode | Source |
 | --- | --- |
 | Docker Compose | `.env` is used twice: Compose substitutes `${VAR:-default}` in the `environment:` block, and `env_file: .env` passes all entries into the container. Values in `environment:` take precedence over `env_file`. |
-| Local (`npm start`) | Real environment variables, then `.env` in the current working directory (loaded by `src/utils/env.js` before any other module reads the environment). Real environment variables win. |
+| Local (`go run`) | Real environment variables, then `.env` in the current working directory (read before anything else, also for `LOG_FORMAT` and `LOG_LEVEL`). Real environment variables win, also when they are empty. |
 
-All values are validated at startup. An invalid value (e.g. a port outside 1–65535 or `HEARTBEAT_ENABLED=yes`) stops the service with an error message.
+All values are validated at startup. An empty value means the default. An invalid value (e.g. a port outside 1–65535, an interval of 0 or `HEARTBEAT_ENABLED=yes`; booleans are only `true` or `false`) stops the service with an error message and exit code 1.
 
 ## Environment Variables
 
@@ -17,8 +17,8 @@ All values are validated at startup. An invalid value (e.g. a port outside 1–6
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `NODE_ENV` | `development` | `development` enables human-readable service logs (pino-pretty); any other value logs JSON. The Compose files set `production` / `development`. |
-| `LOG_LEVEL` | `info` | Level of the service's own logs: `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
+| `LOG_FORMAT` | `json` | Format of the service's own logs: `json` (for log collectors) or `text` (readable, for development). Replaces `NODE_ENV` of the Node.js implementation, which is no longer read. |
+| `LOG_LEVEL` | `info` | Level of the service's own logs: `debug`, `info`, `warn`, `error` (`trace` and `fatal` of the Node.js implementation still work and mean `debug` and `error`) |
 | `TZ` | `Europe/Berlin` (Compose) | Time zone for timestamps in the log files, see [Time Zone](#time-zone) |
 
 ### Receiver
@@ -94,7 +94,7 @@ Payload: `HEARTBEAT|<counter>|<ISO 8601 UTC time>|phylax-syslog-service`
 **Docker (production)**
 
 ```ini
-NODE_ENV=production
+LOG_FORMAT=json
 LOG_LEVEL=info
 SYSLOG_PORT=514
 SYSLOG_LOG_DIR=/var/log/syslog
@@ -105,16 +105,17 @@ HEARTBEAT_ENABLED=false
 **Docker (development)**
 
 ```ini
-NODE_ENV=development
+LOG_FORMAT=text
 LOG_LEVEL=debug
 SYSLOG_LOG_DIR=/var/log/syslog
 SYSLOG_LOG_FORMAT=extended
 TZ=Europe/Vienna
 ```
 
-**Local (`npm start`)**
+**Local (`go run`, `.env` in `service/`)**
 
 ```ini
+LOG_FORMAT=text
 SYSLOG_PORT=5514
 SYSLOG_LOG_DIR=./logs
 TZ=Europe/Vienna
@@ -122,7 +123,7 @@ TZ=Europe/Vienna
 
 Port 514 needs root privileges outside a container, so use a port above 1023 locally.
 
-> `.env.example` is prepared for Docker (`SYSLOG_LOG_DIR=/var/log/syslog`). For local runs change it to a writable directory such as `./logs`, otherwise the service stops with `SYSLOG_LOG_DIR directory is not accessible`. The other way round, `./logs` in a Docker setup writes the files inside the container (`/app/logs`) instead of the volume, and they are lost when the container is recreated.
+> `.env.example` is prepared for Docker (`SYSLOG_LOG_DIR=/var/log/syslog`). For local runs change it to a writable directory such as `./logs`, otherwise the service stops with `SYSLOG_LOG_DIR directory is not accessible`. The other way round, `./logs` in a Docker setup writes the files inside the container instead of the volume, and they are lost when the container is recreated.
 
 Several environments can be kept side by side with `--env-file`:
 
@@ -134,7 +135,7 @@ docker compose --env-file .env.prod up -d
 
 ## Time Zone
 
-Timestamps in the log files are written in the **local time of the process**. In Docker this is controlled with `TZ`; the image contains `tzdata`, so any IANA time zone name works (`Europe/Vienna`, `Europe/Berlin`, `UTC`, ...).
+Timestamps in the log files are written in the **local time of the process**. In Docker this is controlled with `TZ`; the image contains the time zone database, so any IANA time zone name works (`Europe/Vienna`, `Europe/Berlin`, `UTC`, ...).
 
 ```yaml
 environment:
@@ -149,11 +150,10 @@ volumes:
   - /etc/timezone:/etc/timezone:ro
 ```
 
-Check the effective time zone in the running container:
+Check the effective time zone: the service logs carry the offset in every timestamp.
 
 ```bash
-docker exec phylax-syslog date
-docker exec phylax-syslog node -e "console.log(Intl.DateTimeFormat().resolvedOptions().timeZone)"
+docker compose logs phylax-syslog | head -1    # "time":"2026-12-01T15:48:20.565+01:00"
 ```
 
 Notes:
@@ -161,11 +161,11 @@ Notes:
 - An invalid `TZ` value silently falls back to UTC; check for typos if timestamps are off by one or two hours.
 - Daily rotation happens at local midnight of the configured time zone.
 - RFC 5424 timestamps carry their own offset and are converted correctly; RFC 3164 timestamps have no zone and are interpreted as local time.
-- The pino service logs (`docker compose logs`) always use epoch milliseconds, independent of `TZ`.
+- The service logs (`docker compose logs`) use RFC 3339 timestamps with the offset of `TZ`.
 
 ## Adding a New Variable
 
-1. Read and validate it in `src/config.js`.
+1. Read and validate it in `service/internal/config/config.go` (and add a case to `config_test.go`).
 2. Add it with a comment to `.env.example`.
 3. Add it to the `environment:` block of `docker-compose.yml` and `docker-compose_dev.yml`.
 4. Document it in this file.
