@@ -18,11 +18,22 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Syslog service (Node.js)
+          - image: noschvie/phylax-syslog-service
+            context: .
+            version-arg: APP_VERSION
+          # Syslog viewer (Go, viewer/)
+          - image: noschvie/phylax-syslog-viewer
+            context: viewer
+            version-arg: VERSION
     permissions:
       contents: read
       packages: write
@@ -54,7 +65,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ matrix.image }}
           # Release tags: v2026.12.01 -> 2026.12.01, v2026.12.01.1 -> 2026.12.01.1
           # (type=match instead of type=semver: date versions with leading zeros
           # are not valid SemVer)
@@ -68,14 +79,14 @@ jobs:
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v7
         with:
-          context: .
+          context: ${{ matrix.context }}
           push: ${{ github.event_name != 'pull_request' }}
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            APP_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ matrix.version-arg }}=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           provenance: true
           sbom: true
