@@ -1,8 +1,10 @@
 # Phylax Syslog Service in Go – Design Document
 
-**Version:** 0.1
+**Version:** 0.2
 **Date:** 1 December 2026
-**Status:** Draft; decisions in section 11 are open
+**Status:** Decisions D1 and D6 taken; D2 to D5 proposed (section 11)
+
+**Changes from 0.1:** service and viewer stay separate Go modules after the switch (D1); `NODE_ENV` is renamed to `LOG_FORMAT` with the same function (D6), already in the Node.js service in phase 0, with `NODE_ENV` accepted as deprecated fallback until the switch.
 
 ---
 
@@ -49,6 +51,8 @@ Everything in this section must be **identical** between the Node.js and the Go 
 ### 3.1 Configuration
 
 All variables of [configuration.md](../configuration.md) with the same names, defaults, units (milliseconds, bytes, days) and validation rules; an invalid value stops the service with exit code 1 and a message naming the variable. `.env` in the working directory is read, and variables already set in the environment take precedence (as `dotenv` does today).
+
+The only rename is `NODE_ENV` → `LOG_FORMAT` (D6, section 3.13). It happens in the Node.js service in phase 0, so both implementations start from the same variables.
 
 ### 3.2 Reception
 
@@ -113,10 +117,23 @@ Image `ghcr.io/noschvie/phylax-syslog-service` with the same tags; ports `514/ud
 | Runtime metrics | `nodejs_heap_used_bytes`, `nodejs_eventloop_delay_p99_seconds` | `go_memstats_heap_inuse_bytes`, `go_goroutines` | No event loop; equivalent load indicators |
 | `phylax_syslog_build_info` labels | `version`, `nodejs` | `version`, `go` | Runtime version |
 | Service logs (stdout) | pino JSON, numeric levels (`"level":30`) | `log/slog` JSON, text levels (`"level":"INFO"`) | Standard library; see decision D4 |
-| `NODE_ENV` | `development` = pretty logs | same meaning kept (D6) | — |
+| `NODE_ENV` | `development` = human-readable logs | renamed to `LOG_FORMAT` (3.13) | Name tied to Node.js; renamed in both implementations |
 | Health check in the image | BusyBox `wget` | `phylax-syslog-service healthcheck` | No shell in a distroless image (as in the viewer) |
 
 Dashboards or alerts that use the Node.js runtime metrics have to be adapted; nothing else should notice the switch.
+
+### 3.13 `LOG_FORMAT` instead of `NODE_ENV`
+
+`NODE_ENV` only switches the format of the service's own logs (`src/utils/logger.js`); its name refers to Node.js and means nothing to a Go binary. The switch and its function stay, under a new name next to `LOG_LEVEL`:
+
+| `LOG_FORMAT` | Service logs on stdout |
+| --- | --- |
+| `json` (default) | One JSON object per line (for `docker compose logs`, log collectors) |
+| `text` | Human-readable lines (today `pino-pretty`, in Go the `slog` text handler) |
+
+- Any other value stops the service with exit code 1. The error message points out that the format of the **log files** is `SYSLOG_LOG_FORMAT` (`standard`/`extended`), since the two names are close.
+- **Transition:** introduced in the Node.js service in phase 0. If `LOG_FORMAT` is not set, `NODE_ENV=development` still selects `text` and logs a deprecation warning; the Go service accepts the same fallback. Compose files, `.env.example` and [configuration.md](../configuration.md) switch to `LOG_FORMAT` in phase 0 (`docker-compose_dev.yml`: `text`, `docker-compose.yml`: `json`).
+- The fallback is removed with the switch in phase 5 and listed in the CHANGELOG.
 
 ## 4. Architecture
 
@@ -153,7 +170,7 @@ Shutdown uses one `context.Context` that is cancelled on the signal; the compone
 | --- | --- | --- |
 | `src/index.js` | `cmd/phylax-syslog-service` | Start-up order, signals, `version` and `healthcheck` subcommands |
 | `src/utils/env.js`, `src/config.js` | `internal/config` | Own `.env` reader (a few lines, no dependency), same validation |
-| `src/utils/logger.js` | `internal/logging` | `log/slog`; JSON, or text when `NODE_ENV=development` |
+| `src/utils/logger.js` | `internal/logging` | `log/slog`; `LOG_FORMAT`: JSON or text handler (3.13) |
 | `src/syslog/syslogService.js`, `udpStats.js` | `internal/receiver` | `net.ListenUDP`, `SetReadBuffer`/`SetWriteBuffer`, `/proc/net/udp` statistics |
 | `src/syslog/syslogMessage.js` | `internal/message` | Parser and line formatter; pure functions, table-driven tests |
 | `src/syslog/syslogManager.js`, `syslogLogger.js` | `internal/files` | Dispatcher state, writer, rotation, limit, overflow |
@@ -198,7 +215,7 @@ phylax-syslog-service/
 └── test/contract/              # contract tests and golden corpus (section 8), used by both
 ```
 
-After the switch (phase 5), `src/` and the Node.js tooling are removed; whether `service/` and `viewer/` then become one Go module is decision D1.
+After the switch (phase 5), `src/` and the Node.js tooling are removed. `service/` and `viewer/` **stay separate Go modules** (D1): each has its own `go.mod`, dependencies, Dockerfile, CI job and Dependabot entry, and they can be updated and released independently of each other's dependencies (the viewer brings templ, OIDC and JOSE, the service needs none of them). The database schema stays the contract between them as today: the service owns it, the viewer checks `application_id` and `user_version` and is tested against the contract fixture written by the service (section 3.6). No Go code is shared between the modules.
 
 ### 4.6 Image
 
@@ -255,12 +272,12 @@ The burst test of the UDP buffer fix (5,000 messages as fast as possible) is rep
 
 | Phase | Content | Done when |
 | --- | --- | --- |
-| 0 | Golden corpus generated from Node.js; `PHYLAX_SERVICE_COMMAND` and test clock in the contract tests; contract tests extended to all of section 3 | All contract tests green against Node.js; useful on its own, even without the port |
+| 0 | Golden corpus generated from Node.js; `PHYLAX_SERVICE_COMMAND` and test clock in the contract tests; contract tests extended to all of section 3; `LOG_FORMAT` in the Node.js service, Compose files and docs (3.13) | All contract tests green against Node.js; useful on its own, even without the port |
 | 1 | Go skeleton in `service/`: config and `.env`, logging, receiver, parser and formatter, `/health` and `/metrics` skeleton, image, CI job | Golden corpus green for Go |
 | 2 | Files: dispatcher, writer, rotation, limit and overflow, ZIP, retention, shutdown | Process contract tests of files and shutdown green against Go |
 | 3 | Database writer, heartbeat, UDP statistics, all health checks and metrics; fixture generated by Go | Whole contract matrix green; viewer tests green with the Go fixture |
 | 4 | Preview image (D5), replay on hadersdorf, load test, measurements of size and memory into this document, docs | Replay without unexplained differences |
-| 5 | Switch: `phylax-syslog-service` built from `service/`, Node.js code, `package.json` and Jest removed, docs and CHANGELOG; release | Release published; one release later the corpus generator for Node.js is removed |
+| 5 | Switch: `phylax-syslog-service` built from `service/`, Node.js code, `package.json` and Jest removed, `NODE_ENV` fallback removed, docs and CHANGELOG; release | Release published; one release later the corpus generator for Node.js is removed |
 
 Every phase is a pull request (or a few) of its own and can stop there: phase 0 improves the tests of the current service even if the port is not continued.
 
@@ -275,17 +292,17 @@ Every phase is a pull request (or a few) of its own and can stop there: phase 0 
 | `arm64` (Raspberry Pi) | Cross-compiled in CI like the viewer; replay and load test on the real host |
 | Effort larger than expected | Phases are independent; phase 0 is valuable alone; switch only after phase 4 |
 
-## 11. Open Decisions
+## 11. Decisions
 
-| # | Question | Proposal |
-| --- | --- | --- |
-| D1 | Layout after the switch: `service/` and `viewer/` as two Go modules, or one module at the root (`cmd/phylax-syslog-service`, `cmd/phylax-syslog-viewer`, shared `internal/db` for the schema) | Two modules during the port; decide on merging after phase 5 (one module removes the fixture detour for the schema contract) |
-| D2 | Metrics: own small registry (port of `metricsRegistry.js`) or `prometheus/client_golang` | Own registry: exact control of the output, no further dependencies |
-| D3 | Node.js runtime metrics: replace with `go_*` (3.12) | Yes; listed in CHANGELOG and monitoring.md |
-| D4 | Service log format: `slog` JSON with text levels instead of pino's numeric levels | Yes; nobody parses the service's own logs today (Uptime Kuma uses `/health`) |
-| D5 | Preview in phase 4: separate tag (`go-preview`) of the same image, or a separate image name | Tag `go-preview` of `phylax-syslog-service`, never `latest` |
-| D6 | `NODE_ENV`: keep it as switch for human-readable logs | Keep it (no change for existing `.env` files); a later rename to `LOG_FORMAT` is a separate change |
+| # | Question | Decision / proposal | Status |
+| --- | --- | --- | --- |
+| D1 | Layout after the switch: two Go modules (`service/`, `viewer/`) or one module at the root | **Two separate modules, also after the switch** (4.5) | decided |
+| D2 | Metrics: own small registry (port of `metricsRegistry.js`) or `prometheus/client_golang` | Own registry: exact control of the output, no further dependencies | proposed |
+| D3 | Node.js runtime metrics: replace with `go_*` (3.12) | Yes; listed in CHANGELOG and monitoring.md | proposed |
+| D4 | Service log format: `slog` JSON with text levels instead of pino's numeric levels | Yes; nobody parses the service's own logs today (Uptime Kuma uses `/health`) | proposed |
+| D5 | Preview in phase 4: separate tag (`go-preview`) of the same image, or a separate image name | Tag `go-preview` of `phylax-syslog-service`, never `latest` | proposed |
+| D6 | `NODE_ENV` as switch for human-readable logs | **Keep the switch and its function, rename it to `LOG_FORMAT`** (`json`/`text`), in the Node.js service already in phase 0, `NODE_ENV` as deprecated fallback until phase 5 (3.13) | decided |
 
 ## 12. Summary
 
-The port keeps the service identical from the outside (section 3) and replaces the implementation underneath with Go: one dependency instead of 75 packages in the image, a distroless image like the viewer, and a receiver that no longer waits for the disk. A golden corpus generated from today's service, black-box contract tests run against both implementations, and a replay of real traffic make differences visible before the switch. The work is split into phases that can each stop on their own; phase 0 improves the tests of the current service regardless of the decision to port.
+The port keeps the service identical from the outside (section 3, with `LOG_FORMAT` as the only renamed variable) and replaces the implementation underneath with Go: one dependency instead of 75 packages in the image, a distroless image like the viewer, and a receiver that no longer waits for the disk. A golden corpus generated from today's service, black-box contract tests run against both implementations, and a replay of real traffic make differences visible before the switch. The work is split into phases that can each stop on their own; phase 0 improves the tests of the current service regardless of the decision to port.
