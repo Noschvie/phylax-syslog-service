@@ -408,4 +408,92 @@ describe('Contract Tests - Service Process', () => {
       }
     }, 10000);
   });
+
+  describe('Logger Limits', () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    // Waits until the file exists and contains the text
+    const waitForFile = async (file, text, timeoutMs = 5000) => {
+      const start = Date.now();
+      for (;;) {
+        if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(text)) {
+          return fs.readFileSync(file, 'utf8');
+        }
+        if (Date.now() - start > timeoutMs) {
+          throw new Error(`Timeout waiting for "${text}" in ${file}`);
+        }
+        await sleep(50);
+      }
+    };
+
+    test('writes new hosts to _overflow.log when SYSLOG_MAX_LOGGERS is reached', async () => {
+      const service = startService({ env: { SYSLOG_MAX_LOGGERS: '2' } });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        for (const host of ['limhost1', 'limhost2', 'limhost3', 'limhost4']) {
+          await service.sendSyslog(`<14>Dec  1 12:00:00 ${host} app: message from ${host}`);
+          await sleep(20);
+        }
+
+        const overflow = await waitForFile(
+          path.join(service.workDir, '_overflow.log'),
+          'message from limhost4',
+        );
+        expect(overflow).toContain('limhost3');
+        expect(overflow).toContain('message from limhost3');
+        expect(fs.existsSync(path.join(service.workDir, 'limhost1.log'))).toBe(true);
+        expect(fs.existsSync(path.join(service.workDir, 'limhost2.log'))).toBe(true);
+        expect(fs.existsSync(path.join(service.workDir, 'limhost3.log'))).toBe(false);
+        expect(fs.existsSync(path.join(service.workDir, 'limhost4.log'))).toBe(false);
+
+        // At most one warning per minute
+        expect(service.getOutput().split('Logger limit reached').length - 1).toBe(1);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('releases idle loggers and frees their slot', async () => {
+      const service = startService({
+        env: { SYSLOG_MAX_LOGGERS: '1', SYSLOG_LOGGER_IDLE_TIMEOUT: '300' },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        await service.sendSyslog('<14>Dec  1 12:00:00 idlehost app: first');
+        await waitForFile(path.join(service.workDir, 'idlehost.log'), 'first');
+        await service.waitFor('Released 1 idle loggers');
+
+        // The slot is free again: the next host gets its own file
+        await service.sendSyslog('<14>Dec  1 12:00:00 nexthost app: next');
+        await waitForFile(path.join(service.workDir, 'nexthost.log'), 'next');
+        expect(fs.existsSync(path.join(service.workDir, '_overflow.log'))).toBe(false);
+
+        // After nexthost was released, idlehost reopens and appends to its file
+        await sleep(800);
+        await service.sendSyslog('<14>Dec  1 12:00:00 idlehost app: second');
+        const content = await waitForFile(path.join(service.workDir, 'idlehost.log'), 'second');
+        expect(content).toContain('first');
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('sanitizes the hostname used as file name', async () => {
+      const service = startService();
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        await service.sendSyslog('<14>Dec  1 12:00:00 bad/host app: sanitized');
+        await waitForFile(path.join(service.workDir, 'bad_host.log'), 'sanitized');
+        expect(fs.existsSync(path.join(service.workDir, 'bad'))).toBe(false);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+  });
 });

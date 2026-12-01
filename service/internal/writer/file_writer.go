@@ -2,10 +2,12 @@ package writer
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,16 +49,59 @@ func getNowWithTestOffset() time.Time {
 	return now
 }
 
+// OverflowLoggerName is the shared logger for hosts that arrive while
+// SYSLOG_MAX_LOGGERS is reached.
+const OverflowLoggerName = "_overflow"
+
+// overflowWarningInterval is the minimum time between two "logger limit
+// reached" warnings.
+const overflowWarningInterval = 60 * time.Second
+
+// unsafeNameChars matches every character that must not appear in a log file
+// name (same rule as the Node.js implementation).
+var unsafeNameChars = regexp.MustCompile(`[^a-zA-Z0-9._-]`)
+
+// errLoggerReleased is returned by HostLogger.Write when the logger was
+// released concurrently; the caller retries with a new logger.
+var errLoggerReleased = errors.New("host logger released")
+
+// SanitizeName turns a hostname into a safe file name: every character other
+// than letters, digits, dot, underscore and hyphen becomes "_". This prevents
+// path traversal through spoofed hostnames. An empty name becomes "unknown".
+func SanitizeName(name string) string {
+	if name == "" {
+		name = "unknown"
+	}
+	return unsafeNameChars.ReplaceAllString(name, "_")
+}
+
+// LoggerStatus is the state of the logger limit, for health checks and metrics.
+type LoggerStatus struct {
+	Active           int        // hosts with their own logger
+	Max              int        // SYSLOG_MAX_LOGGERS
+	OverflowMessages uint64     // messages written to _overflow.log since start
+	Released         uint64     // loggers released after SYSLOG_LOGGER_IDLE_TIMEOUT since start
+	LastOverflowAt   *time.Time // last message routed to _overflow.log, nil if none
+}
+
 // FileWriter handles writing syslog messages to files with rotation and compression.
 type FileWriter struct {
 	config           *config.Config
 	logger           *logging.Logger
 	logDir           string
-	loggers          map[string]*HostLogger // hostname -> logger
+	loggers          map[string]*HostLogger // sanitized hostname -> logger
+	overflowLogger   *HostLogger            // created when SYSLOG_MAX_LOGGERS is reached
 	loggersMutex     sync.RWMutex
 	isStopped        bool
 	rotationTicker   *time.Ticker
 	compressionQueue chan string // file paths to compress
+
+	// Logger limit state (guarded by loggersMutex)
+	overflowMessages      uint64 // since the last warning
+	overflowMessagesTotal uint64
+	releasedTotal         uint64
+	lastOverflowAt        time.Time
+	lastOverflowWarningAt time.Time
 }
 
 // HostLogger handles writing for a single hostname.
@@ -71,6 +116,8 @@ type HostLogger struct {
 	lastRotateDate time.Time
 	lastRotateTime time.Time
 	currentSize    int64
+	lastActivityAt time.Time // last Write, for SYSLOG_LOGGER_IDLE_TIMEOUT
+	released       bool      // closed by the idle check; Write must not be used anymore
 	mutex          sync.Mutex
 	onRotate       func(string) // callback for rotation
 }
@@ -109,22 +156,91 @@ func (fw *FileWriter) WriteMessage(hostname string, formattedLine string) error 
 		return fmt.Errorf("file writer stopped")
 	}
 
-	hl := fw.getOrCreateHostLogger(hostname)
-	return hl.Write(formattedLine)
+	key := SanitizeName(hostname)
+	for {
+		hl := fw.getOrCreateHostLogger(key)
+		err := hl.Write(formattedLine)
+		if !errors.Is(err, errLoggerReleased) {
+			return err
+		}
+		// Released by the idle check between lookup and write: the next
+		// lookup creates a new logger that reopens the same file.
+	}
 }
 
-// Flush writes all buffered messages to disk.
+// Flush writes all buffered messages to disk, then releases loggers of hosts
+// that sent nothing for SYSLOG_LOGGER_IDLE_TIMEOUT.
 func (fw *FileWriter) Flush() error {
-	fw.loggersMutex.RLock()
-	defer fw.loggersMutex.RUnlock()
-
 	var lastErr error
-	for _, hl := range fw.loggers {
+	for _, hl := range fw.allLoggers() {
 		if err := hl.Flush(); err != nil {
 			lastErr = err
 		}
 	}
+	fw.releaseIdleLoggers(time.Now())
 	return lastErr
+}
+
+// Status returns the state of the logger limit.
+func (fw *FileWriter) Status() LoggerStatus {
+	fw.loggersMutex.RLock()
+	defer fw.loggersMutex.RUnlock()
+
+	status := LoggerStatus{
+		Active:           len(fw.loggers),
+		Max:              fw.config.SyslogMaxLoggers,
+		OverflowMessages: fw.overflowMessagesTotal,
+		Released:         fw.releasedTotal,
+	}
+	if !fw.lastOverflowAt.IsZero() {
+		at := fw.lastOverflowAt
+		status.LastOverflowAt = &at
+	}
+	return status
+}
+
+// allLoggers returns all loggers including the overflow logger.
+func (fw *FileWriter) allLoggers() []*HostLogger {
+	fw.loggersMutex.RLock()
+	defer fw.loggersMutex.RUnlock()
+
+	all := make([]*HostLogger, 0, len(fw.loggers)+1)
+	for _, hl := range fw.loggers {
+		all = append(all, hl)
+	}
+	if fw.overflowLogger != nil {
+		all = append(all, fw.overflowLogger)
+	}
+	return all
+}
+
+// releaseIdleLoggers closes and forgets loggers that were idle for longer than
+// SYSLOG_LOGGER_IDLE_TIMEOUT and have nothing buffered. Their file stays and
+// is reopened with the next message. Must run right after a flush. The
+// overflow logger is never released.
+func (fw *FileWriter) releaseIdleLoggers(now time.Time) int {
+	idleTimeout := time.Duration(fw.config.SyslogLoggerIdleTO) * time.Millisecond
+	if idleTimeout <= 0 {
+		return 0
+	}
+
+	fw.loggersMutex.Lock()
+	released := 0
+	for key, hl := range fw.loggers {
+		if hl.releaseIfIdle(now, idleTimeout) {
+			delete(fw.loggers, key)
+			released++
+		}
+	}
+	fw.releasedTotal += uint64(released)
+	active := len(fw.loggers)
+	fw.loggersMutex.Unlock()
+
+	if released > 0 {
+		fw.logger.Info(fmt.Sprintf("Released %d idle loggers", released),
+			logging.Any("count", released), logging.Any("active", active))
+	}
+	return released
 }
 
 // Stop flushes remaining messages and closes all files.
@@ -139,7 +255,14 @@ func (fw *FileWriter) Stop() error {
 	fw.loggersMutex.Lock()
 	defer fw.loggersMutex.Unlock()
 
+	all := make([]*HostLogger, 0, len(fw.loggers)+1)
 	for _, hl := range fw.loggers {
+		all = append(all, hl)
+	}
+	if fw.overflowLogger != nil {
+		all = append(all, fw.overflowLogger)
+	}
+	for _, hl := range all {
 		if err := hl.Close(); err != nil {
 			fw.logger.Error("error closing host logger", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 		}
@@ -152,10 +275,11 @@ func (fw *FileWriter) Stop() error {
 	return nil
 }
 
-// getOrCreateHostLogger gets or creates a logger for a hostname.
-func (fw *FileWriter) getOrCreateHostLogger(hostname string) *HostLogger {
+// getOrCreateHostLogger gets or creates the logger for a sanitized hostname,
+// or returns the shared overflow logger when SYSLOG_MAX_LOGGERS is reached.
+func (fw *FileWriter) getOrCreateHostLogger(key string) *HostLogger {
 	fw.loggersMutex.RLock()
-	if hl, exists := fw.loggers[hostname]; exists {
+	if hl, exists := fw.loggers[key]; exists {
 		fw.loggersMutex.RUnlock()
 		return hl
 	}
@@ -165,16 +289,46 @@ func (fw *FileWriter) getOrCreateHostLogger(hostname string) *HostLogger {
 	defer fw.loggersMutex.Unlock()
 
 	// Double-check after acquiring write lock
-	if hl, exists := fw.loggers[hostname]; exists {
+	if hl, exists := fw.loggers[key]; exists {
 		return hl
 	}
 
-	hl := NewHostLogger(hostname, fw.config, fw.logger, func(path string) {
+	if len(fw.loggers) >= fw.config.SyslogMaxLoggers {
+		return fw.overflowLoggerLocked(key)
+	}
+
+	hl := fw.newHostLogger(key)
+	fw.loggers[key] = hl
+	fw.logger.Info("Created logger for: " + key)
+	return hl
+}
+
+// overflowLoggerLocked returns the shared overflow logger and records the
+// overflow (must hold loggersMutex for writing).
+func (fw *FileWriter) overflowLoggerLocked(key string) *HostLogger {
+	if fw.overflowLogger == nil {
+		fw.overflowLogger = fw.newHostLogger(OverflowLoggerName)
+	}
+
+	fw.overflowMessages++
+	fw.overflowMessagesTotal++
+	now := time.Now()
+	fw.lastOverflowAt = now
+	if now.Sub(fw.lastOverflowWarningAt) >= overflowWarningInterval {
+		fw.logger.Warn("Logger limit reached, writing messages of new hosts to "+OverflowLoggerName+".log",
+			logging.Any("maxLoggers", fw.config.SyslogMaxLoggers),
+			logging.Any("hostname", key),
+			logging.Any("messagesSinceLastWarning", fw.overflowMessages))
+		fw.lastOverflowWarningAt = now
+		fw.overflowMessages = 0
+	}
+	return fw.overflowLogger
+}
+
+func (fw *FileWriter) newHostLogger(name string) *HostLogger {
+	return NewHostLogger(name, fw.config, fw.logger, func(path string) {
 		fw.compressionQueue <- path
 	})
-
-	fw.loggers[hostname] = hl
-	return hl
 }
 
 // rotationLoop periodically checks for file rotations (by time).
@@ -184,11 +338,9 @@ func (fw *FileWriter) rotationLoop() {
 			return
 		}
 
-		fw.loggersMutex.RLock()
-		for _, hl := range fw.loggers {
+		for _, hl := range fw.allLoggers() {
 			hl.CheckRotation()
 		}
-		fw.loggersMutex.RUnlock()
 	}
 }
 
@@ -250,7 +402,7 @@ func (fw *FileWriter) compressFile(filePath string) error {
 
 // HostLogger implementation
 
-// NewHostLogger creates a new logger for a hostname.
+// NewHostLogger creates a new logger for a sanitized hostname (see SanitizeName).
 func NewHostLogger(hostname string, cfg *config.Config, logger *logging.Logger, onRotate func(string)) *HostLogger {
 	logPath := filepath.Join(cfg.SyslogLogDir, hostname+".log")
 	now := getNowWithTestOffset()
@@ -263,6 +415,7 @@ func NewHostLogger(hostname string, cfg *config.Config, logger *logging.Logger, 
 		buffer:         make([]string, 0, 1000),
 		lastRotateDate: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()),
 		lastRotateTime: now,
+		lastActivityAt: time.Now(),
 		onRotate:       onRotate,
 	}
 
@@ -278,6 +431,11 @@ func NewHostLogger(hostname string, cfg *config.Config, logger *logging.Logger, 
 func (hl *HostLogger) Write(message string) error {
 	hl.mutex.Lock()
 	defer hl.mutex.Unlock()
+
+	if hl.released {
+		return errLoggerReleased
+	}
+	hl.lastActivityAt = time.Now()
 
 	// Check if rotation is needed before writing
 	hl.checkDateRotationLocked()
@@ -409,6 +567,26 @@ func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
 	if err := hl.ensureFile(); err != nil {
 		hl.logger.Error("failed to create rotated file", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 	}
+}
+
+// releaseIfIdle closes the file and marks the logger as released when it was
+// idle for longer than idleTimeout and has nothing buffered. Returns true if
+// the logger was released.
+func (hl *HostLogger) releaseIfIdle(now time.Time, idleTimeout time.Duration) bool {
+	hl.mutex.Lock()
+	defer hl.mutex.Unlock()
+
+	if hl.released || len(hl.buffer) > 0 || now.Sub(hl.lastActivityAt) <= idleTimeout {
+		return false
+	}
+	if hl.file != nil {
+		if err := hl.file.Close(); err != nil {
+			hl.logger.Warn("closing idle log file failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
+		}
+		hl.file = nil
+	}
+	hl.released = true
+	return true
 }
 
 // ensureFile ensures the log file exists and is open.
