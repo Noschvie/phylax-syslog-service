@@ -195,21 +195,25 @@ class SyslogMessage {
     const monthIndex = this._getMonthIndex(month);
     if (monthIndex === -1) return false;
 
-    // Build timestamp (use current year, infer from current date)
-    const now = this.receptionTime;
+    // RFC 3164 has no year: take the year that puts the time stamp closest
+    // to the reception time. A sender clock running a few seconds ahead stays
+    // in the current year; "Dec 31 23:59" received on 1 January belongs to
+    // the previous year, "Jan 1 00:00" received on 31 December to the next.
+    const now = new Date(this.receptionTime);
     const year = now.getFullYear();
-    const date = new Date(
-      year,
-      monthIndex,
-      parseInt(day, 10),
-      parseInt(hour, 10),
-      parseInt(minute, 10),
-      parseInt(second, 10),
-    );
-
-    // If timestamp is in the future, use previous year
-    if (date > now) {
-      date.setFullYear(year - 1);
+    let date = null;
+    for (const candidateYear of [year - 1, year, year + 1]) {
+      const candidate = new Date(
+        candidateYear,
+        monthIndex,
+        parseInt(day, 10),
+        parseInt(hour, 10),
+        parseInt(minute, 10),
+        parseInt(second, 10),
+      );
+      if (date === null || Math.abs(candidate - now) < Math.abs(date - now)) {
+        date = candidate;
+      }
     }
 
     this.timestamp = date;

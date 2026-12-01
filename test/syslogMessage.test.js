@@ -55,12 +55,38 @@ describe('SyslogMessage', () => {
       expect(msg.message).toBe('Hello');
     });
 
-    test('should infer year correctly when timestamp is in the future', () => {
-      const futureMonthMsg = new SyslogMessage('<14>Dec 25 10:30:45 server01 MyApp: Hello');
+    describe('year inference (RFC 3164 has no year)', () => {
+      // Local times, as the parser builds them in the TZ of the process
+      const yearOf = (raw, reception) =>
+        new SyslogMessage(raw, reception).timestamp.getFullYear();
 
-      // If current month is July, December 25 should be from previous year
-      const year = futureMonthMsg.timestamp.getFullYear();
-      expect(year).toBeLessThanOrEqual(new Date().getFullYear());
+      test('keeps the current year when the sender clock is slightly ahead', () => {
+        const reception = new Date(2026, 11, 1, 2, 15, 0);
+        expect(yearOf('<14>Dec  1 02:15:05 server01 app: ahead 5 s', reception)).toBe(2026);
+        expect(yearOf('<14>Dec  1 02:20:02 server01 app: ahead 5 min', reception)).toBe(2026);
+        expect(yearOf('<14>Dec  2 01:00:00 server01 app: ahead a day', reception)).toBe(2026);
+      });
+
+      test('uses the previous year for a late message across New Year', () => {
+        const reception = new Date(2027, 0, 1, 0, 0, 30);
+        expect(yearOf('<14>Dec 31 23:59:58 server01 app: old year', reception)).toBe(2026);
+      });
+
+      test('uses the next year when the sender is already in the new year', () => {
+        const reception = new Date(2026, 11, 31, 23, 59, 50);
+        expect(yearOf('<14>Jan  1 00:00:05 server01 app: new year', reception)).toBe(2027);
+      });
+
+      test('uses the previous year for a message from months ago', () => {
+        const reception = new Date(2026, 2, 1, 12, 0, 0); // 1 March
+        expect(yearOf('<14>Dec 25 10:30:45 server01 app: buffered', reception)).toBe(2025);
+      });
+
+      test('keeps the exact time stamp', () => {
+        const reception = new Date(2026, 11, 1, 2, 15, 0);
+        const msg = new SyslogMessage('<14>Dec  1 02:15:05 server01 app: x', reception);
+        expect(msg.timestamp.getTime()).toBe(new Date(2026, 11, 1, 2, 15, 5).getTime());
+      });
     });
   });
 
