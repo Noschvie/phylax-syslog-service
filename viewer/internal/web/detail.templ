@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "fmt"
+
+templ DetailPage(meta PageMeta, view DetailView) {
+	@Layout(meta) {
+		if view.Unavailable != "" {
+			@pageHeading("SYSLOG", "Message", "Details of one message.")
+			@unavailableNotice(view.Unavailable)
+		} else {
+			@pageHeading("MESSAGE #"+fmt.Sprint(view.Message.ID), view.Message.Hostname, view.FormatTime(view.Message.ReceivedAt)+" "+meta.ZoneAbbr)
+			<section class="info-panel panel" aria-label="Message">
+				<div class="panel-heading">
+					<div><div class="eyebrow">{ view.FormatName() }</div><h2>Message</h2></div>
+					<span class={ "severity", fmt.Sprintf("sev-%d", view.Message.Severity) }>{ severityName(view.Message.Severity) }</span>
+				</div>
+				<pre class="message-full">{ view.Message.Text }</pre>
+				if view.Lines() > 1 {
+					<p class="empty-hint">{ fmt.Sprint(view.Lines()) } lines</p>
+				}
+			</section>
+			<div class="panel-grid">
+				<section class="info-panel panel" aria-label="Fields">
+					<div class="panel-heading"><div><div class="eyebrow">STORED FIELDS</div><h2>Details</h2></div></div>
+					<dl class="field-list">
+						<dt>Received</dt>
+						<dd><time datetime={ view.Message.ReceivedAt.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.ReceivedAt) }</time> { meta.ZoneAbbr }</dd>
+						<dt>Message time</dt>
+						<dd><time datetime={ view.Message.Timestamp.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.Timestamp) }</time> { meta.ZoneAbbr } <span class="field-note">{ view.Delay() }</span></dd>
+						<dt>Host</dt>
+						<dd><a href={ templ.SafeURL(allOfHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
+						<dt>Sender</dt>
+						<dd>{ orDash(view.Message.Sender) }</dd>
+						<dt>Facility</dt>
+						<dd>{ facilityName(view.Message.Facility) } <span class="field-note">{ numberOrDash(view.Message.Facility) }</span></dd>
+						<dt>Severity</dt>
+						<dd>{ severityName(view.Message.Severity) } <span class="field-note">{ numberOrDash(view.Message.Severity) }</span></dd>
+						<dt>Tag</dt>
+						<dd>{ orDash(view.Message.Tag) }</dd>
+						<dt>Format</dt>
+						<dd>{ view.FormatName() }</dd>
+						if view.Message.StructuredData != "" {
+							<dt>Structured data</dt>
+							<dd><code class="structured-data">{ view.Message.StructuredData }</code></dd>
+						}
+					</dl>
+				</section>
+				<section class="info-panel panel" aria-label="Navigation">
+					<div class="panel-heading"><div><div class="eyebrow">MORE</div><h2>Same host</h2></div></div>
+					<ul class="host-list">
+						<li><a href={ templ.SafeURL(allOfHostLink(view.Message.Hostname)) }>All messages of { view.Message.Hostname }</a></li>
+						<li><a href={ templ.SafeURL("/live?" + liveHostQuery(view.Message.Hostname)) }>Live view of { view.Message.Hostname }</a></li>
+						<li><a href="/hosts">All hosts</a></li>
+					</ul>
+				</section>
+			</div>
+			<section class="info-panel panel table-panel" aria-label="Context">
+				<div class="panel-heading table-heading"><div><div class="eyebrow">CONTEXT</div><h2>Messages of { view.Message.Hostname } around this one</h2></div><span class="chart-max">up to { fmt.Sprint(contextSize) } before and after</span></div>
+				<div class="table-scroll">
+					<table class="message-table">
+						<thead>
+							@messageHead(meta.ZoneAbbr)
+						</thead>
+						<tbody>
+							for _, message := range view.Context.Before {
+								@messageRow(message, view.location, allOfHostLink(message.Hostname), false)
+							}
+							@messageRow(view.Message, view.location, allOfHostLink(view.Message.Hostname), true)
+							for _, message := range view.Context.After {
+								@messageRow(message, view.location, allOfHostLink(message.Hostname), false)
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		}
+	}
+}
+
+templ NotFoundPage(meta PageMeta, text string) {
+	@Layout(meta) {
+		@pageHeading("SYSLOG", "Not found", text)
+		<p><a class="button secondary" href="/messages">Back to the messages</a></p>
+	}
+}

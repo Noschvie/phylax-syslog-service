@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "fmt"
+
+templ LivePage(meta PageMeta, view LiveView) {
+	@Layout(meta) {
+		@pageHeading("SYSLOG", "Live", view.Subtitle())
+		if view.Unavailable != "" {
+			@unavailableNotice(view.Unavailable)
+		}
+		<form class="info-panel filter-bar live-filter" method="get" action="/live" role="search">
+			<label class="field">
+				<span>Host</span>
+				<select name="host">
+					<option value="">All hosts</option>
+					for _, host := range view.Hosts {
+						<option value={ host } selected?={ host == view.Form.Host }>{ host }</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Severity</span>
+				<select name="sev">
+					<option value="">All</option>
+					for severity, name := range severityNames() {
+						<option value={ fmt.Sprint(severity) } selected?={ fmt.Sprint(severity) == view.Form.Severity }>{ name } or worse</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Text</span>
+				<input type="search" name="q" value={ view.Form.Text } placeholder="all words must occur" autocomplete="off" spellcheck="false"/>
+			</label>
+			<div class="filter-actions">
+				<button class="button" type="submit">Apply</button>
+				<a class="button secondary" href="/live">Reset</a>
+			</div>
+		</form>
+		<section class="info-panel panel table-panel" aria-label="Live messages" data-live-stream={ view.StreamURL() } data-live-max={ fmt.Sprint(view.MaxRows) }>
+			<div class="pager live-bar">
+				<span class="live-status" data-live-status aria-live="polite"><span class="status-indicator muted"></span><span data-live-status-text>Connecting…</span></span>
+				<span class="pager-links">
+					<span class="live-count" data-live-count></span>
+					<button class="button secondary" type="button" data-live-pause>Pause</button>
+				</span>
+			</div>
+			<div class="table-scroll">
+				<table class="message-table">
+					<thead>
+						@messageHead(meta.ZoneAbbr)
+					</thead>
+					<tbody data-live-rows></tbody>
+				</table>
+			</div>
+			<p class="empty-hint pager" data-live-empty>Waiting for messages…</p>
+		</section>
+	}
+}

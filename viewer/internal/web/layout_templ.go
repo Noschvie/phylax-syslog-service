@@ -58,7 +58,15 @@ func Layout(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<span class=\"nav-item nav-muted\"><span class=\"nav-icon\" aria-hidden=\"true\">◉</span><span>Live</span><span class=\"nav-soon\">soon</span></span> <span class=\"nav-item nav-muted\"><span class=\"nav-icon\" aria-hidden=\"true\">⌂</span><span>Hosts</span><span class=\"nav-soon\">soon</span></span></nav><div class=\"sidebar-bottom\"><div class=\"sidebar-rule\"></div><div class=\"version-label\">")
+		templ_7745c5c3_Err = navItem(meta.Nav == "live", "/live", "◉", "Live").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = navItem(meta.Nav == "hosts", "/hosts", "⌂", "Hosts").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</nav><div class=\"sidebar-bottom\"><div class=\"sidebar-rule\"></div><div class=\"version-label\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

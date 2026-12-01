@@ -19,7 +19,7 @@ Read-only web GUI in its own container, in the look and feel of TasmoFleet and t
 
 - [x] Phase 1: SQLite database writer in the service, in addition to the files ([database.md](database.md))
 - [x] Phase 2: Phylax Syslog Viewer skeleton in `viewer/` (Go, templ, HTMX), overview and message list, security headers ([viewer/README.md](../viewer/README.md))
-- [ ] Phase 3: message detail, live view (SSE), host list
+- [x] Phase 3: message detail, live view (SSE), host list
 - [ ] Phase 4: Keycloak sign-in (client role `syslog-viewer`), browser tests
 
 ### Tests
