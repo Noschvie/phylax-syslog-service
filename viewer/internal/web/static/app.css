@@ -505,3 +505,23 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	.live-filter { grid-template-columns: 1fr; }
 	.col-sender { display: none; }
 }
+
+/* Sign-in */
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.auth-user { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-size: var(--fs-ui); font-weight: 500; }
+.auth-badge {
+	padding: 3px 9px;
+	border: 1px solid var(--warn);
+	border-radius: 999px;
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-size: var(--fs-badge);
+	font-weight: 600;
+	cursor: help;
+}
+.logout-form { margin: 0; }
+.button.small { min-height: 30px; padding: 0 10px; font-size: var(--fs-small); }
+.auth-panel { max-width: 640px; }
+.auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
+.auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
+.auth-panel code { color: var(--ink); font-family: var(--font-mono); }

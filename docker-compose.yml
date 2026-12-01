@@ -87,6 +87,15 @@ services:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8080}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
+      # Keycloak sign-in (viewer/README.md); without OIDC_ISSUER_URL the
+      # viewer runs without sign-in and shows "No sign-in" in the top bar.
+      - OIDC_ISSUER_URL=${OIDC_ISSUER_URL:-}
+      - OIDC_INTERNAL_URL=${OIDC_INTERNAL_URL:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-phylax-syslog-viewer}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_CALLBACK_URL=${OIDC_CALLBACK_URL:-http://localhost:8090/auth/callback}
+      - OIDC_COOKIE_SECURE=${OIDC_COOKIE_SECURE:-true}
+      - OIDC_REQUIRED_ROLE=${OIDC_REQUIRED_ROLE:-syslog-viewer}
       - TZ=${TZ:-Europe/Berlin}
     depends_on:
       - phylax-syslog

@@ -79,3 +79,42 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		t.Errorf("error should name the time zone: %v", err)
 	}
 }
+
+func TestLoadOIDC(t *testing.T) {
+	cfg, err := Load(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OIDC.Enabled() || !cfg.OIDC.CookieSecure || cfg.OIDC.ClientID != "phylax-syslog-viewer" || cfg.OIDC.RequiredRole != "syslog-viewer" {
+		t.Errorf("defaults = %+v", cfg.OIDC)
+	}
+
+	cfg, err = Load(env(map[string]string{
+		"OIDC_ISSUER_URL":    "https://keycloak.example.org/realms/Tasmofleet/",
+		"OIDC_INTERNAL_URL":  "http://keycloak:8080/realms/Tasmofleet",
+		"OIDC_CLIENT_SECRET": "secret",
+		"OIDC_CALLBACK_URL":  "https://syslog.example.org/auth/callback",
+		"OIDC_COOKIE_SECURE": "false",
+		"OIDC_REQUIRED_ROLE": "reader",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := cfg.OIDC
+	if !o.Enabled() || o.IssuerURL != "https://keycloak.example.org/realms/Tasmofleet" || o.CookieSecure || o.RequiredRole != "reader" {
+		t.Errorf("config = %+v", o)
+	}
+
+	for name, values := range map[string]map[string]string{
+		"secret missing": {"OIDC_ISSUER_URL": "https://kc/realms/x"},
+		"secret only":    {"OIDC_CLIENT_SECRET": "s"},
+		"issuer scheme":  {"OIDC_ISSUER_URL": "kc/realms/x", "OIDC_CLIENT_SECRET": "s"},
+		"callback path":  {"OIDC_ISSUER_URL": "https://kc/realms/x", "OIDC_CLIENT_SECRET": "s", "OIDC_CALLBACK_URL": "https://v/callback"},
+		"cookie secure":  {"OIDC_COOKIE_SECURE": "maybe"},
+		"internal url":   {"OIDC_ISSUER_URL": "https://kc/realms/x", "OIDC_CLIENT_SECRET": "s", "OIDC_INTERNAL_URL": "keycloak:8080"},
+	} {
+		if _, err := Load(env(values)); err == nil {
+			t.Errorf("%s: Load(%v) succeeded", name, values)
+		}
+	}
+}

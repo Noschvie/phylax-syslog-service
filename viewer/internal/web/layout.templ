@@ -44,6 +44,15 @@ templ Layout(meta PageMeta) {
 					<header class="topbar">
 						<div class="breadcrumbs"><span>Phylax Syslog</span><span class="crumb-separator">/</span><strong>{ meta.Title }</strong></div>
 						<div class="topbar-actions">
+							if !meta.AuthEnabled {
+								<span class="auth-badge open" title="No Keycloak is configured (OIDC_ISSUER_URL): everyone who reaches this port can read the messages. Use only in a trusted network.">No sign-in</span>
+							} else if meta.Username != "" {
+								<span class="auth-user" title="Signed in with Keycloak"><span class="status-indicator"></span>{ meta.Username }</span>
+								<form class="logout-form" method="post" action="/auth/logout" hx-boost="false">
+									<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+									<button class="button secondary small" type="submit">Sign out</button>
+								</form>
+							}
 							<button class="theme-toggle" type="button" aria-label="Toggle color scheme" title="Toggle color scheme">
 								<span class="theme-light" aria-hidden="true">☼</span><span class="theme-dark" aria-hidden="true">◐</span>
 							</button>

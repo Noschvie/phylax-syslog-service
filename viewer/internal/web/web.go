@@ -18,6 +18,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -38,6 +39,9 @@ type Dependencies struct {
 	Location *time.Location
 	// Live distributes new messages to the live view; its Run loop is started by the caller.
 	Live *live.Broker
+	// Auth signs users in with Keycloak; nil or disabled means no sign-in
+	// (a notice in the top bar says so).
+	Auth *auth.Service
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration
 	Version        string
@@ -71,31 +75,53 @@ func NewHandler(deps Dependencies) http.Handler {
 		panic(err)
 	}
 
+	// Pages and the live stream require a session with the client role when
+	// sign-in is enabled; static files, the health check and the sign-in
+	// routes do not.
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /messages", h.messages)
+	pages.HandleFunc("GET /messages/{id}", h.detail)
+	pages.HandleFunc("GET /hosts", h.hosts)
+	pages.HandleFunc("GET /live", h.live)
+	pages.HandleFunc("GET /live/stream", h.liveStream)
+	pages.HandleFunc("GET /{$}", h.overview)
+	pages.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "Not found", http.StatusNotFound)
+	})
+
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", h.healthz)
-	mux.HandleFunc("GET /messages", h.messages)
-	mux.HandleFunc("GET /messages/{id}", h.detail)
-	mux.HandleFunc("GET /hosts", h.hosts)
-	mux.HandleFunc("GET /live", h.live)
-	mux.HandleFunc("GET /live/stream", h.liveStream)
-	mux.HandleFunc("GET /{$}", h.overview)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "Not found", http.StatusNotFound)
-	})
-	return securityHeaders(mux)
+	mux.HandleFunc("GET /auth/login", h.login)
+	mux.HandleFunc("GET /auth/callback", h.callback)
+	mux.HandleFunc("POST /auth/logout", h.logout)
+	mux.Handle("/", h.requireSession(pages))
+
+	formAction := "'self'"
+	if h.authEnabled() {
+		// The logout form redirects to Keycloak; browsers apply form-action
+		// to redirects after a form submission.
+		formAction += " " + h.Auth.ProviderOrigin()
+	}
+	return securityHeaders(mux, formAction)
 }
 
-func (h *handler) meta(title, nav string) PageMeta {
+func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 	now := h.Now().In(h.Location)
 	zone := now.Format("MST")
-	return PageMeta{
-		Title:    title,
-		Nav:      nav,
-		Version:  h.Version,
-		TimeZone: h.Location.String() + " (" + zone + ")",
-		ZoneAbbr: zone,
+	meta := PageMeta{
+		Title:       title,
+		Nav:         nav,
+		Version:     h.Version,
+		TimeZone:    h.Location.String() + " (" + zone + ")",
+		ZoneAbbr:    zone,
+		AuthEnabled: h.authEnabled(),
 	}
+	if session := sessionFrom(r); session != nil {
+		meta.Username = session.Username
+		meta.CSRFToken = session.CSRFToken
+	}
+	return meta
 }
 
 func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +148,7 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Service = newServiceState(h.Service.Configured(), health, healthErr)
 
-	h.render(w, r, OverviewPage(h.meta("Overview", "overview"), view))
+	h.render(w, r, OverviewPage(h.meta(r, "Overview", "overview"), view))
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +161,7 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	hosts, err := h.Store.Hostnames(ctx)
 	if store.IsUnavailable(err) {
 		view.Unavailable = err.Error()
-		h.render(w, r, MessagesPage(h.meta("Messages", "messages"), view))
+		h.render(w, r, MessagesPage(h.meta(r, "Messages", "messages"), view))
 		return
 	}
 	if err != nil {
@@ -150,7 +176,7 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 		view.Error = "The messages could not be loaded. Narrow the time range or the search and try again."
 	}
 	view.Page = page
-	h.render(w, r, MessagesPage(h.meta("Messages", "messages"), view))
+	h.render(w, r, MessagesPage(h.meta(r, "Messages", "messages"), view))
 }
 
 func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +189,7 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	view := DetailView{location: h.Location}
-	meta := h.meta("Message", "messages")
+	meta := h.meta(r, "Message", "messages")
 	message, err := h.Store.Message(ctx, id)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -186,12 +212,7 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) notFound(w http.ResponseWriter, r *http.Request, text string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusNotFound)
-	if err := NotFoundPage(h.meta("Not found", ""), text).Render(r.Context(), w); err != nil {
-		h.Logger.Error("render failed", "path", r.URL.Path, "error", err)
-	}
+	h.renderStatus(w, r, http.StatusNotFound, NotFoundPage(h.meta(r, "Not found", ""), text))
 }
 
 func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +227,7 @@ func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("host query failed", "error", err)
 		view.Error = "The hosts could not be loaded."
 	}
-	h.render(w, r, HostsPage(h.meta("Hosts", "hosts"), view))
+	h.render(w, r, HostsPage(h.meta(r, "Hosts", "hosts"), view))
 }
 
 func (h *handler) live(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +243,7 @@ func (h *handler) live(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("host query failed", "error", err)
 	}
 	view.Hosts = hosts
-	h.render(w, r, LivePage(h.meta("Live", "live"), view))
+	h.render(w, r, LivePage(h.meta(r, "Live", "live"), view))
 }
 
 // liveStream sends new messages matching the filter as server-sent events.
@@ -380,12 +401,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, component templ
 // securityHeaders sets a strict Content Security Policy (no inline scripts or
 // styles; htmx indicator styles are disabled in the htmx-config meta tag) and
 // the usual hardening headers.
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(next http.Handler, formAction string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
 		header.Set("Content-Security-Policy",
 			"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
-				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action "+formAction)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Frame-Options", "DENY")

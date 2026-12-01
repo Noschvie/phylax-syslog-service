@@ -1,0 +1,12 @@
+/* Applied only to the visual regression screenshots (stylePath): texts that
+   change with every run (times relative to the start of the test) are made
+   invisible but keep their place in the layout. */
+time,
+.subtitle,
+.chart,
+.chart-axis,
+.chart-max,
+.status-card .card-note,
+.page-footer {
+  visibility: hidden !important;
+}

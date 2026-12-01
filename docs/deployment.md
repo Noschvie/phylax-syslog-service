@@ -71,7 +71,7 @@ docker compose --profile viewer up -d
 # http://<host>:8090  (VIEWER_PORT)
 ```
 
-The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. There is no sign-in yet (phase 4); publish the port only in a trusted network or behind a reverse proxy with authentication. Details: [../viewer/README.md](../viewer/README.md).
+The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. With `OIDC_ISSUER_URL` set, users sign in with Keycloak and need the client role `syslog-viewer`; without it the viewer is open to everyone who reaches the port ("No sign-in" in the top bar). Keycloak setup and all variables: [../viewer/README.md](../viewer/README.md#sign-in-keycloak).
 
 ### Update
 

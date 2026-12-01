@@ -20,6 +20,7 @@ import (
 	// The distroless image has no time zone database; embed it so TZ works.
 	_ "time/tzdata"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/config"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
@@ -82,6 +83,7 @@ func run() error {
 		Service:        service.New(cfg.ServiceURL),
 		Location:       cfg.Location,
 		Live:           broker,
+		Auth:           auth.New(cfg.OIDC),
 		HostQuietAfter: cfg.HostQuietAfter,
 		Version:        version,
 		Logger:         logger,
@@ -96,12 +98,18 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	if !cfg.OIDC.Enabled() {
+		logger.Warn("sign-in is disabled (OIDC_ISSUER_URL not set): everyone who reaches the port can read the messages")
+	}
+
 	errs := make(chan error, 1)
 	go func() {
 		logger.Info("Phylax Syslog Viewer started",
 			"version", version, "addr", cfg.HTTPAddr, "database", cfg.DBPath,
 			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
-			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String())
+			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String(),
+			"signIn", cfg.OIDC.Enabled(), "oidcIssuer", cfg.OIDC.IssuerURL, "oidcClient", cfg.OIDC.ClientID,
+			"requiredRole", cfg.OIDC.RequiredRole)
 		errs <- server.ListenAndServe()
 	}()
 
