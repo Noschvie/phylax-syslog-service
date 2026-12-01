@@ -144,13 +144,13 @@ func (r *Receiver) receive(ctx context.Context) {
 		}
 
 		// Parse the received datagram
-			payload := buffer[:n]
-			now := time.Now()
+		payload := buffer[:n]
+		now := time.Now()
 
-			// Apply test offset if set (from file or env var)
-			if offset := getTestNowOffset(); offset != 0 {
-				now = now.Add(time.Duration(offset) * time.Millisecond)
-			}
+		// Apply test offset if set (from file or env var)
+		if offset := getTestNowOffset(); offset != 0 {
+			now = now.Add(time.Duration(offset) * time.Millisecond)
+		}
 
 		dg := &message.Datagram{
 			Payload:    append([]byte{}, payload...),
