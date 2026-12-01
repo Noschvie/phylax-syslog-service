@@ -23,7 +23,7 @@ func getTestNowOffset() int {
 		".test-now-offset",
 		"./.test-now-offset",
 	}
-	
+
 	for _, loc := range locations {
 		if data, err := os.ReadFile(loc); err == nil {
 			if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
@@ -33,14 +33,14 @@ func getTestNowOffset() int {
 			}
 		}
 	}
-	
+
 	// Fall back to environment variable
 	if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
 		if offset, err := strconv.Atoi(offsetStr); err == nil {
 			return offset
 		}
 	}
-	
+
 	return 0
 }
 

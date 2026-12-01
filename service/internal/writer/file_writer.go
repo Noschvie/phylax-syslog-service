@@ -20,13 +20,13 @@ import (
 // then falls back to environment variable.
 func getNowWithTestOffset() time.Time {
 	now := time.Now()
-	
+
 	// Try to read from file first (for dynamic test updates)
 	locations := []string{
 		".test-now-offset",
 		"./.test-now-offset",
 	}
-	
+
 	for _, loc := range locations {
 		if data, err := os.ReadFile(loc); err == nil {
 			if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
@@ -36,14 +36,14 @@ func getNowWithTestOffset() time.Time {
 			}
 		}
 	}
-	
+
 	// Fall back to environment variable
 	if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
 		if offset, err := strconv.Atoi(offsetStr); err == nil {
 			return now.Add(time.Duration(offset) * time.Millisecond)
 		}
 	}
-	
+
 	return now
 }
 

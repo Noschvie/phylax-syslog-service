@@ -21,16 +21,16 @@ type Datagram struct {
 
 // Message represents a parsed syslog message
 type Message struct {
-	Priority      int       `json:"priority"`
-	Facility      int       `json:"facility"`
-	Level         int       `json:"level"`
-	FacilityName  string    `json:"facilityName"`
-	LevelName     string    `json:"levelName"`
-	Hostname      string    `json:"hostname"`
-	Tag           string    `json:"tag"`
-	Content       string    `json:"message"`
-	Timestamp     time.Time `json:"timestamp"`
-	ParseError    bool      `json:"parseError"`
+	Priority     int       `json:"priority"`
+	Facility     int       `json:"facility"`
+	Level        int       `json:"level"`
+	FacilityName string    `json:"facilityName"`
+	LevelName    string    `json:"levelName"`
+	Hostname     string    `json:"hostname"`
+	Tag          string    `json:"tag"`
+	Content      string    `json:"message"`
+	Timestamp    time.Time `json:"timestamp"`
+	ParseError   bool      `json:"parseError"`
 }
 
 // Facility names
@@ -69,10 +69,10 @@ var levelNames = map[int]string{
 
 // Regex patterns for parsing
 var (
-	priorityRe   = regexp.MustCompile(`^<(\d+)>`)
-	rfc3164Re    = regexp.MustCompile(`^(\w{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(.+)`)
-	rfc5424Re    = regexp.MustCompile(`^1\s+(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?([Z+-].+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)`)
-	tagRe        = regexp.MustCompile(`^([^\[\s:]+)(?:\[\d+])?:\s*(.*)`)
+	priorityRe = regexp.MustCompile(`^<(\d+)>`)
+	rfc3164Re  = regexp.MustCompile(`^(\w{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(.+)`)
+	rfc5424Re  = regexp.MustCompile(`^1\s+(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?([Z+-].+?)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)`)
+	tagRe      = regexp.MustCompile(`^([^\[\s:]+)(?:\[\d+])?:\s*(.*)`)
 )
 
 // Parse parses a syslog message

@@ -18,30 +18,30 @@ type Config struct {
 	LogLevel  string // "debug", "info", "warn", "error"
 
 	// Syslog Service
-	SyslogPort           int
-	SyslogUDPBufferSize  int
-	SyslogLogDir         string
-	SyslogFileSizeLimit  int
-	SyslogFlushInterval  int
-	SyslogLogFormat      string // "standard" or "extended"
-	SyslogMaxLoggers     int
-	SyslogLoggerIdleTO   int // milliseconds
+	SyslogPort          int
+	SyslogUDPBufferSize int
+	SyslogLogDir        string
+	SyslogFileSizeLimit int
+	SyslogFlushInterval int
+	SyslogLogFormat     string // "standard" or "extended"
+	SyslogMaxLoggers    int
+	SyslogLoggerIdleTO  int // milliseconds
 
 	// Database (optional)
-	SyslogDBEnabled         bool
-	SyslogDBPath            string
-	SyslogDBFlushInterval   int
-	SyslogDBRetentionDays   int
+	SyslogDBEnabled       bool
+	SyslogDBPath          string
+	SyslogDBFlushInterval int
+	SyslogDBRetentionDays int
 
 	// Health & Metrics
 	HealthHost string
 	HealthPort int
 
 	// Heartbeat (optional)
-	HeartbeatEnabled      bool
-	HeartbeatPort         int
-	HeartbeatInterval     int
-	HeartbeatDestination  string
+	HeartbeatEnabled     bool
+	HeartbeatPort        int
+	HeartbeatInterval    int
+	HeartbeatDestination string
 
 	// Log Retention
 	SyslogLogRetentionDays int
