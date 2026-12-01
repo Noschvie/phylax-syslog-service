@@ -19,6 +19,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/dispatcher"
 	"github.com/noschvie/phylax-syslog-service/internal/health"
+	"github.com/noschvie/phylax-syslog-service/internal/heartbeat"
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/metrics"
@@ -172,6 +173,10 @@ func main() {
 		}
 	}()
 
+	// Heartbeat for external monitoring (HEARTBEAT_ENABLED)
+	heartbeatSender := heartbeat.New(cfg, logger)
+	heartbeatSender.Start()
+
 	ready.Store(true)
 
 	// Log the exact message the test helper expects
@@ -203,8 +208,9 @@ func main() {
 		logger.Info("received signal",
 			logging.Any("signal", strings.ToUpper(sig.String())))
 
-		// Stop periodic flush
+		// Stop periodic flush and heartbeat
 		flushTicker.Stop()
+		heartbeatSender.Stop()
 
 		// Graceful shutdown: cancel context, close services
 		cancel()

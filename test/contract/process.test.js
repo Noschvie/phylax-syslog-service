@@ -14,6 +14,7 @@
  * Run with: npm test -- test/contract/process.test.js
  */
 
+import dgram from 'dgram';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -660,6 +661,76 @@ describe('Contract Tests - Service Process', () => {
       } finally {
         await service.cleanup();
         fs.rmSync(logDir, { recursive: true, force: true });
+      }
+    }, 30000);
+  });
+
+  describe('Heartbeat', () => {
+    // Collects the datagrams that arrive on a random local port
+    const listenUdp = () =>
+      new Promise((resolve) => {
+        const socket = dgram.createSocket('udp4');
+        const received = [];
+        socket.on('message', (msg) => received.push(msg.toString()));
+        socket.bind(0, '127.0.0.1', () =>
+          resolve({ socket, received, port: socket.address().port }),
+        );
+      });
+
+    const waitForCount = async (received, count, timeoutMs = 5000) => {
+      const start = Date.now();
+      while (received.length < count) {
+        if (Date.now() - start > timeoutMs) {
+          throw new Error(`Only ${received.length} of ${count} heartbeats received`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+
+    test('sends heartbeats with an incrementing counter', async () => {
+      const listener = await listenUdp();
+      const service = startService({
+        env: {
+          HEARTBEAT_ENABLED: 'true',
+          HEARTBEAT_DESTINATION: '127.0.0.1',
+          HEARTBEAT_PORT: String(listener.port),
+          HEARTBEAT_INTERVAL: '100',
+        },
+      });
+
+      try {
+        await waitForCount(listener.received, 3);
+        listener.received.slice(0, 3).forEach((payload, index) => {
+          const [kind, count, timestamp, name] = payload.split('|');
+          expect(kind).toBe('HEARTBEAT');
+          expect(count).toBe(String(index + 1));
+          expect(timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+          expect(Math.abs(Date.parse(timestamp) - Date.now())).toBeLessThan(10000);
+          expect(name).toBe('phylax-syslog-service');
+        });
+      } finally {
+        await service.cleanup();
+        listener.socket.close();
+      }
+    }, 30000);
+
+    test('sends nothing when disabled', async () => {
+      const listener = await listenUdp();
+      const service = startService({
+        env: {
+          HEARTBEAT_DESTINATION: '127.0.0.1',
+          HEARTBEAT_PORT: String(listener.port),
+          HEARTBEAT_INTERVAL: '50',
+        },
+      });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(listener.received).toEqual([]);
+      } finally {
+        await service.cleanup();
+        listener.socket.close();
       }
     }, 30000);
   });
