@@ -118,6 +118,7 @@ func main() {
 
 	// Wait for shutdown signal
 	var wg sync.WaitGroup
+	var exitCode int = 1
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -159,9 +160,10 @@ func main() {
 		logger.Debug("http server shutdown")
 
 		logger.Info("graceful shutdown complete")
-		os.Exit(0)
+		exitCode = 0
 	}()
 
 	// Keep the service running
 	wg.Wait()
+	os.Exit(exitCode)
 }
