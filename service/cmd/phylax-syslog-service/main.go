@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -257,8 +258,11 @@ func main() {
 	os.Exit(exitCode)
 }
 
-// healthcheck queries the service's own /health endpoint and returns the
-// process exit code: 0 for HTTP 200, 1 otherwise (503 = a check failed).
+// healthcheck queries the service's own /health endpoint, prints the report
+// (Docker keeps it in the health log: docker inspect, .State.Health.Log) and
+// returns the process exit code: 0 for HTTP 200, 1 otherwise (503 = a check
+// failed). The image has no shell, so this is also the way to see the report
+// from inside: docker exec phylax-syslog /phylax-syslog-service healthcheck
 func healthcheck() int {
 	port := os.Getenv("HEALTH_PORT")
 	if port == "" {
@@ -271,6 +275,7 @@ func healthcheck() int {
 		return 1
 	}
 	defer resp.Body.Close()
+	io.Copy(os.Stdout, resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		fmt.Fprintln(os.Stderr, "health status", resp.StatusCode)
 		return 1
