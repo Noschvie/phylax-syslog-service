@@ -11,6 +11,14 @@ import (
 	"unicode/utf8"
 )
 
+// Datagram represents a raw UDP datagram received from a sender
+type Datagram struct {
+	Payload    []byte
+	ReceivedAt time.Time
+	RemoteAddr string
+	RemotePort int
+}
+
 // Message represents a parsed syslog message
 type Message struct {
 	Priority      int       `json:"priority"`

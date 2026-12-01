@@ -1,0 +1,49 @@
+package dispatcher
+
+import (
+	"context"
+
+	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/message"
+)
+
+// Dispatcher routes parsed syslog messages to appropriate handlers
+// (logger, database writer, file writer, etc.)
+type Dispatcher struct {
+	config *config.Config
+	logger *logging.Logger
+	// TODO: add references to file writer, database writer, metrics, etc.
+}
+
+// New creates a new Dispatcher.
+func New(cfg *config.Config, logger *logging.Logger) *Dispatcher {
+	return &Dispatcher{
+		config: cfg,
+		logger: logger,
+	}
+}
+
+// HandleMessage processes an incoming datagram:
+// 1. Parses the message
+// 2. Routes to appropriate handlers (logger, database, file rotation, metrics)
+func (d *Dispatcher) HandleMessage(ctx context.Context, dg *message.Datagram) {
+	// Convert bytes to string
+	payload := string(dg.Payload)
+
+	// Parse the message
+	msg := message.Parse(payload, dg.ReceivedAt)
+	if msg == nil {
+		d.logger.Error("failed to parse message")
+		// TODO: increment error metrics
+		return
+	}
+
+	// Log the parsed message (for JSON/text output)
+	output := msg.FormatOutput(d.config.SyslogLogFormat)
+	d.logger.Info(output)
+
+	// TODO: Route to database writer (if enabled)
+	// TODO: Route to file writer
+	// TODO: Update metrics
+}

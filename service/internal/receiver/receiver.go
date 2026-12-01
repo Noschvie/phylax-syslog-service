@@ -1,0 +1,155 @@
+package receiver
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/message"
+)
+
+// Handler is called when a syslog message is received.
+type Handler func(context.Context, *message.Datagram)
+
+// Receiver listens for UDP syslog messages and routes them to a handler.
+type Receiver struct {
+	config  *config.Config
+	logger  *logging.Logger
+	socket  *net.UDPConn
+	handler Handler
+
+	once    sync.Once
+	started bool
+	stopped bool
+}
+
+// New creates a new Receiver.
+func New(cfg *config.Config, logger *logging.Logger, handler Handler) *Receiver {
+	return &Receiver{
+		config:  cfg,
+		logger:  logger,
+		handler: handler,
+	}
+}
+
+// Start begins listening for UDP syslog messages.
+func (r *Receiver) Start(ctx context.Context) error {
+	var err error
+	r.once.Do(func() {
+		if r.started {
+			err = fmt.Errorf("receiver already started")
+			return
+		}
+
+		addr := net.UDPAddr{
+			Port: r.config.SyslogPort,
+			IP:   net.ParseIP("0.0.0.0"),
+		}
+
+		r.socket, err = net.ListenUDP("udp4", &addr)
+		if err != nil {
+			err = fmt.Errorf("failed to listen on UDP 0.0.0.0:%d: %w", r.config.SyslogPort, err)
+			return
+		}
+
+		// Configure receive buffer if specified
+		if r.config.SyslogUDPBufferSize > 0 {
+			err = r.socket.SetReadBuffer(r.config.SyslogUDPBufferSize)
+			if err != nil {
+				r.logger.Warn("could not set UDP receive buffer size", logging.Any("requested", r.config.SyslogUDPBufferSize), logging.Any("error", err))
+			} else {
+				r.logger.Info("UDP receive buffer configured", logging.Any("requested", r.config.SyslogUDPBufferSize))
+			}
+		}
+
+		r.logger.Info("syslog receiver listening",
+			logging.Any("port", r.config.SyslogPort))
+
+		r.started = true
+
+		// Start receiving in a goroutine
+		go r.receive(ctx)
+	})
+
+	return err
+}
+
+// receive reads UDP datagrams and processes them.
+func (r *Receiver) receive(ctx context.Context) {
+	defer func() {
+		r.stopped = true
+		r.logger.Debug("receiver stopped")
+	}()
+
+	// UDP buffer (RFC 5424 max is 480 bytes, some implementations use up to 1024)
+	buffer := make([]byte, 2048)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+
+		// Set read deadline to allow context cancellation
+		r.socket.SetReadDeadline(time.Now().Add(1 * time.Second))
+
+		n, remoteAddr, err := r.socket.ReadFromUDP(buffer)
+		if err != nil {
+			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+				// Timeout is expected, check context and loop
+				continue
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			r.logger.Error("udp read error", logging.Any("error", err))
+			continue
+		}
+
+		// Parse the received datagram
+		payload := buffer[:n]
+		now := time.Now()
+
+		// Check for PHYLAX_TEST_NOW_OFFSET (fake clock for testing)
+		if offsetStr, exists := os.LookupEnv("PHYLAX_TEST_NOW_OFFSET"); exists {
+			if offset, err := strconv.Atoi(offsetStr); err == nil {
+				now = now.Add(time.Duration(offset) * time.Second)
+			}
+		}
+
+		dg := &message.Datagram{
+			Payload:    append([]byte{}, payload...),
+			ReceivedAt: now,
+			RemoteAddr: remoteAddr.String(),
+			RemotePort: remoteAddr.Port,
+		}
+
+		// Call handler with the datagram
+		r.handler(ctx, dg)
+	}
+}
+
+// Stop closes the UDP socket and waits for the receiver to stop.
+func (r *Receiver) Stop() error {
+	if !r.started {
+		return nil
+	}
+
+	if r.socket != nil {
+		return r.socket.Close()
+	}
+
+	return nil
+}
+
+// IsRunning returns true if the receiver is actively listening.
+func (r *Receiver) IsRunning() bool {
+	return r.started && !r.stopped
+}

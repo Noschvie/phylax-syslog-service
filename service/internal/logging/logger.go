@@ -18,6 +18,11 @@ type Logger struct {
 	*slog.Logger
 }
 
+// Any is a helper to create an attribute for structured logging
+func Any(key string, value interface{}) slog.Attr {
+	return slog.Any(key, value)
+}
+
 // NewLogger creates a new logger based on LOG_FORMAT and LOG_LEVEL
 func NewLogger() (*Logger, error) {
 	// Get format from environment (should be set before calling config.Load)

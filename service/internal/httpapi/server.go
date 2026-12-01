@@ -1,16 +1,14 @@
-// SPDX-FileCopyrightText: 2026 Noschvie
-// SPDX-License-Identifier: AGPL-3.0-or-later
-
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/logging"
 )
 
 // HealthResponse represents the health check response
@@ -24,17 +22,20 @@ type HealthResponse struct {
 
 // Server handles HTTP endpoints
 type Server struct {
-	config    *config.Config
-	version   string
-	startTime time.Time
-	mux       *http.ServeMux
+	config     *config.Config
+	logger     *logging.Logger
+	version    string
+	startTime  time.Time
+	mux        *http.ServeMux
+	httpServer *http.Server
 }
 
 // NewServer creates a new HTTP API server
-func NewServer(cfg *config.Config, version string) *Server {
+func NewServer(cfg *config.Config, logger *logging.Logger) *Server {
 	s := &Server{
 		config:    cfg,
-		version:   version,
+		logger:    logger,
+		version:   "dev",
 		startTime: time.Now(),
 		mux:       http.NewServeMux(),
 	}
@@ -42,13 +43,26 @@ func NewServer(cfg *config.Config, version string) *Server {
 	s.mux.HandleFunc("/health", s.handleHealth)
 	s.mux.HandleFunc("/metrics", s.handleMetrics)
 
+	addr := fmt.Sprintf("%s:%d", s.config.HealthHost, s.config.HealthPort)
+	s.httpServer = &http.Server{
+		Addr:    addr,
+		Handler: s.mux,
+	}
+
 	return s
 }
 
 // ListenAndServe starts the HTTP server
 func (s *Server) ListenAndServe() error {
-	addr := fmt.Sprintf("%s:%d", s.config.HealthHost, s.config.HealthPort)
-	return http.ListenAndServe(addr, s.mux)
+	return s.httpServer.ListenAndServe()
+}
+
+// Shutdown gracefully shuts down the HTTP server
+func (s *Server) Shutdown(ctx context.Context) error {
+	if s.httpServer != nil {
+		return s.httpServer.Shutdown(ctx)
+	}
+	return nil
 }
 
 // handleHealth handles GET /health
