@@ -33,12 +33,12 @@ cp .env.example .env
 # In .env set your time zone, e.g. TZ=Europe/Vienna
 mkdir -p volumes/logs
 
-# Pre-built image (ghcr.io/noschvie/phylax-syslog-service:development)
-docker compose -f docker-compose_dev.yml up -d
-docker compose -f docker-compose_dev.yml ps        # becomes "healthy" after ~10 s
+# Pre-built images from GHCR, version from IMAGE_TAG in .env (default: latest release)
+docker compose up -d
+docker compose ps        # becomes "healthy" after ~10 s
 ```
 
-`docker-compose.yml` builds the image from source instead (`docker compose up -d --build`). Image tags and production setup: [docs/deployment.md](docs/deployment.md).
+With the web GUI: set `SYSLOG_DB_ENABLED=true` and `HEALTH_HOST=0.0.0.0` in `.env`, then `docker compose --profile viewer up -d` and open `http://<host>:8090`. `docker-compose_dev.yml` builds both images from source instead. Image tags and production setup: [docs/deployment.md](docs/deployment.md).
 
 Send a test message and look at the result:
 
