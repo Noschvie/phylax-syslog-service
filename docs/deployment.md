@@ -58,7 +58,7 @@ docker compose -f docker-compose_dev.yml logs -f
 
 ### Web GUI (Phylax Syslog Viewer)
 
-`docker-compose.yml` contains the viewer as opt-in profile `viewer` (image `ghcr.io/noschvie/phylax-syslog-viewer`, tag `VIEWER_TAG`, default `latest`):
+Both Compose files contain the viewer as opt-in profile `viewer` (image `ghcr.io/noschvie/phylax-syslog-viewer`, tag `VIEWER_TAG`; default `latest` in `docker-compose.yml`, `development` in `docker-compose_dev.yml`):
 
 ```bash
 # .env

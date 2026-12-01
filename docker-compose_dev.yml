@@ -73,6 +73,40 @@ services:
     stop_signal: SIGTERM
     stop_grace_period: 30s
 
+  # Phylax Syslog Viewer: read-only web GUI for the message database.
+  # Opt-in: docker compose -f docker-compose_dev.yml --profile viewer up -d
+  # Needs SYSLOG_DB_ENABLED=true; for the service status card also
+  # HEALTH_HOST=0.0.0.0 (the health port stays unpublished, only the viewer
+  # reaches it over the compose network).
+  viewer:
+    image: ghcr.io/noschvie/phylax-syslog-viewer:${VIEWER_TAG:-development}
+    container_name: phylax-syslog-viewer
+    profiles: [viewer]
+    # Same user as the service: SQLite readers of a WAL database need write
+    # access to the -shm file. The database itself is opened read-only.
+    user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
+    ports:
+      - "${VIEWER_PORT:-8090}:8090"
+    volumes:
+      - ./volumes/data:/var/lib/phylax
+    environment:
+      - DB_PATH=/var/lib/phylax/syslog.db
+      - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8080}
+      - TZ=${TZ:-Europe/Berlin}
+    depends_on:
+      - phylax-syslog
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 64M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 # Network configuration
 networks:
   default:
