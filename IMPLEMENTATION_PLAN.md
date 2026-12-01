@@ -47,28 +47,31 @@
 ---
 
 ## Phase 3: Dispatcher & Writer
-**Status:** ⏳ **NOT STARTED**
+**Status:** ✅ **FOUNDATION COMPLETE** (1 commit, see PHASE_3_STATUS.md)
 
 ### Tasks
-- [ ] UDP Receiver (service/internal/receiver/receiver.go)
-  - [ ] Listen on SYSLOG_UDP_ADDR:SYSLOG_UDP_PORT
-  - [ ] Parse incoming datagrams
-  - [ ] Handle PHYLAX_TEST_NOW_OFFSET for fake clock in tests
-- [ ] Signal Handling (SIGTERM/SIGINT in main.go)
-  - [ ] Graceful shutdown with context cancellation
-  - [ ] Close all goroutines in order
-- [ ] Service Loop (coordinate receiver, dispatcher, writer)
-- [ ] Dispatcher (message routing, state management)
-  - [ ] Route to logger, file writer, database writer
-- [ ] File Writer (service/internal/writer/file_writer.go)
+- [x] UDP Receiver (service/internal/receiver/receiver.go)
+  - [x] Listen on SYSLOG_PORT for incoming datagrams
+  - [x] Parse incoming datagrams
+  - [x] Handle PHYLAX_TEST_NOW_OFFSET for fake clock in tests
+- [x] Signal Handling (SIGTERM/SIGINT in main.go)
+  - [x] Graceful shutdown with context cancellation
+  - [x] Close all goroutines in order
+- [x] Service Loop (coordinate receiver, dispatcher, HTTP server)
+- [x] Dispatcher (message routing, state management)
+  - [x] Route to logger, database writer (placeholder)
+- [ ] File Writer (service/internal/writer/file_writer.go) — **TODO for contract test validation**
   - [ ] Write to SYSLOG_LOG_FILE
   - [ ] File rotation (size + midnight)
   - [ ] Retention (SYSLOG_LOG_RETENTION_DAYS)
   - [ ] Handle SYSLOG_LOG_MAX_SIZE_MB
 
 **Deliverables:**
-- Matrix tests pass: `npm test -- test/contract/process.test.js`
-- File rotation, compression, shutdown behavior validated for both
+- UDP receiver operational, messages parsed and routed
+- Signal handling with graceful shutdown
+- HTTP server integrated into service loop
+- Build succeeds: 10.5 MB binary
+- **Status:** Receiver, signal handling, and dispatcher working; file writer needed for contract tests
 
 ---
 
@@ -126,11 +129,11 @@
 | 0 | ✅ DONE | 8 | 100% |
 | 1 | ✅ DONE | 2 | 100% |
 | 2 | ✅ DONE | 1 | 100% |
-| 3 | ⏳ TODO | — | 0% |
+| 3 | 🟡 IN PROGRESS | 1 | 60% |
 | 4 | ⏳ TODO | — | 0% |
 | 5 | ⏳ TODO | — | 0% |
-| **Total** | | **11** | **50%** |
+| **Total** | | **12** | **55%** |
 
 **Current Branch:** `feature/go-port-phase0`  
-**Last Commit:** 486982b (Phase 2 status report)  
-**Next:** Phase 3 - UDP Receiver & Signal Handling
+**Last Commit:** 8ac8c9c (Phase 3 UDP receiver and signal handling)  
+**Next:** Phase 3 Continuation - File Writer & Contract Test Validation
