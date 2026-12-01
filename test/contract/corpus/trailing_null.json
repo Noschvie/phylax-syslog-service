@@ -1,0 +1,25 @@
+{
+  "name": "trailing_null",
+  "datagram": {
+    "raw": "<14>Dec  1 12:00:08 server01 app: Message\u0000",
+    "hex": "3c31343e4465632020312031323a30303a3038207365727665723031206170703a204d65737361676500"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 12:00:08.000 server01[app] Message",
+    "extended": "2026-12-01 12:00:08.000 014 01 6 server01[app] Message"
+  },
+  "parsed": {
+    "hostname": "server01",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "Message",
+    "timestamp": "2026-12-01T11:00:08.000Z",
+    "parseError": false
+  }
+}

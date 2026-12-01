@@ -1,0 +1,25 @@
+{
+  "name": "phylax_iso",
+  "datagram": {
+    "raw": "[192.0.2.1] 2026-12-01 12:00:00,123 sender message content here",
+    "hex": "5b3139322e302e322e315d20323032362d31322d30312031323a30303a30302c3132332073656e646572206d65737361676520636f6e74656e742068657265"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 unknown [192.0.2.1] 2026-12-01 12:00:00,123 sender message content here",
+    "extended": "2026-12-01 13:00:00.000 014 01 6 unknown [192.0.2.1] 2026-12-01 12:00:00,123 sender message content here"
+  },
+  "parsed": {
+    "hostname": "unknown",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "[192.0.2.1] 2026-12-01 12:00:00,123 sender message content here",
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": "Could not parse message, using fallback"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "year_inference_dec_to_jan",
+  "datagram": {
+    "raw": "<14>Jan  1 00:00:05 server01 app: New year",
+    "hex": "3c31343e4a616e2020312030303a30303a3035207365727665723031206170703a204e65772079656172"
+  },
+  "receptionTime": "2026-12-31T23:59:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2027-01-01 00:00:05.000 server01[app] New year",
+    "extended": "2027-01-01 00:00:05.000 014 01 6 server01[app] New year"
+  },
+  "parsed": {
+    "hostname": "server01",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "New year",
+    "timestamp": "2026-12-31T23:00:05.000Z",
+    "parseError": false
+  }
+}

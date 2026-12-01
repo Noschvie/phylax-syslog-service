@@ -20,7 +20,7 @@ services:
       - path: .env
         required: false
     environment:
-      - NODE_ENV=${NODE_ENV:-development}
+      - LOG_FORMAT=${LOG_FORMAT:-text}
       - LOG_LEVEL=${LOG_LEVEL:-debug}
       - SYSLOG_PORT=${SYSLOG_PORT:-514}
       - SYSLOG_UDP_BUFFER_SIZE=${SYSLOG_UDP_BUFFER_SIZE:-1048576}

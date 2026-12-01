@@ -1,0 +1,25 @@
+{
+  "name": "just_priority",
+  "datagram": {
+    "raw": "<14>",
+    "hex": "3c31343e"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 unknown <14>",
+    "extended": "2026-12-01 13:00:00.000 014 01 6 unknown <14>"
+  },
+  "parsed": {
+    "hostname": "unknown",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "<14>",
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": "Could not parse message, using fallback"
+  }
+}

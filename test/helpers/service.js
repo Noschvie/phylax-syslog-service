@@ -24,7 +24,7 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
   Object.assign(
     env,
     {
-      NODE_ENV: 'production',
+      LOG_FORMAT: 'json',
       LOG_LEVEL: 'info',
       SYSLOG_PORT: randomPort(),
       HEALTH_PORT: randomPort(),

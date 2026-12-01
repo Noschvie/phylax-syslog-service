@@ -60,9 +60,11 @@ const validateBoolean = (value) => {
 
 // Build configuration
 const config = {
-  // Node.js & Logging
-  nodeEnv: process.env.NODE_ENV || 'development',
+  // Logging
   logLevel: process.env.LOG_LEVEL || 'info',
+  logFormat: process.env.LOG_FORMAT || 'json',
+  // Deprecated: NODE_ENV is replaced by LOG_FORMAT (kept for backward compatibility until phase 5)
+  nodeEnv: process.env.NODE_ENV,
 
   // Syslog Service Configuration
   syslogPort: validatePort(process.env.SYSLOG_PORT || '514', 'SYSLOG_PORT'),
@@ -140,8 +142,8 @@ const config = {
 // Log all settings on startup
 logger.info(
   {
-    nodeEnv: config.nodeEnv,
     logLevel: config.logLevel,
+    logFormat: config.logFormat,
     syslogPort: config.syslogPort,
     syslogLogDir: config.syslogLogDir,
     syslogFileSizeLimit: config.syslogFileSizeLimit,

@@ -1,0 +1,25 @@
+{
+  "name": "rfc5424_nilvalue",
+  "datagram": {
+    "raw": "<134>1 2026-12-01T12:00:00Z device01 - - - -",
+    "hex": "3c3133343e3120323032362d31322d30315431323a30303a30305a206465766963653031202d202d202d202d"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 device01 ",
+    "extended": "2026-12-01 13:00:00.000 134 16 6 device01 "
+  },
+  "parsed": {
+    "hostname": "device01",
+    "priority": 134,
+    "facility": 16,
+    "facilityName": "LOCAL0",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

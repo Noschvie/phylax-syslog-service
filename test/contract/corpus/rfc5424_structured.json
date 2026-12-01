@@ -1,0 +1,25 @@
+{
+  "name": "rfc5424_structured",
+  "datagram": {
+    "raw": "<134>1 2026-12-01T12:00:00Z device01 - - [exampleSD@32473 iut=\"3\" eventSource=\"Application\" eventID=\"1011\"] data",
+    "hex": "3c3133343e3120323032362d31322d30315431323a30303a30305a206465766963653031202d202d205b6578616d706c655344403332343733206975743d223322206576656e74536f757263653d224170706c69636174696f6e22206576656e7449443d2231303131225d2064617461"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 device01 iut=\"3\" eventSource=\"Application\" eventID=\"1011\"] data",
+    "extended": "2026-12-01 13:00:00.000 134 16 6 device01 iut=\"3\" eventSource=\"Application\" eventID=\"1011\"] data"
+  },
+  "parsed": {
+    "hostname": "device01",
+    "priority": 134,
+    "facility": 16,
+    "facilityName": "LOCAL0",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "iut=\"3\" eventSource=\"Application\" eventID=\"1011\"] data",
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

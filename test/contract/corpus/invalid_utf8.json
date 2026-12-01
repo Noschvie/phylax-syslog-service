@@ -1,0 +1,25 @@
+{
+  "name": "invalid_utf8",
+  "datagram": {
+    "raw": "<14>Dec  1 12:00:04 server01 app: Text with ÿ þ bytes",
+    "hex": "3c31343e4465632020312031323a30303a3034207365727665723031206170703a2054657874207769746820c3bf20c3be206279746573"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 12:00:04.000 server01[app] Text with ÿ þ bytes",
+    "extended": "2026-12-01 12:00:04.000 014 01 6 server01[app] Text with ÿ þ bytes"
+  },
+  "parsed": {
+    "hostname": "server01",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "Text with ÿ þ bytes",
+    "timestamp": "2026-12-01T11:00:04.000Z",
+    "parseError": false
+  }
+}
