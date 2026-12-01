@@ -3,7 +3,7 @@
 
 # Multi-stage build for Go service (production image)
 # Build stage: compile the Go binary with minimal dependencies
-FROM golang:1.23-alpine AS builder
+FROM golang:1.27.1-alpine AS builder
 
 WORKDIR /app
 
@@ -30,7 +30,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 
 # Production stage: minimal distroless image (no shell, no package manager)
 # Uses distroless base image for maximum security and smallest image size
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/base-debian13:nonroot
 
 # Version shown in /health and /metrics (set by build workflow from image tag)
 ARG APP_VERSION=dev
@@ -52,7 +52,7 @@ RUN mkdir -p /var/log/syslog /var/lib/phylax && \
 # (8091 listens on 127.0.0.1 by default, unless HEALTH_HOST is set)
 EXPOSE 514/udp 8091/tcp
 
-# Health check using curl from distroless (available in base-debian12)
+# Health check using curl from distroless (available in base-debian13)
 # Checks the /health endpoint with a 3-second timeout
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["/busybox/wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:${HEALTH_PORT:-8091}/health"]
