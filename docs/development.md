@@ -66,7 +66,7 @@ The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLO
 | `npm run fixture:db` | Write the contract fixture database `build/fixture/syslog.db` (see [database.md](database.md#contract-fixture)) |
 | `npm run healthcheck` | Query `http://127.0.0.1:8080/health` of a locally running service (exit code 0 or 1) |
 | `npm run docker:build` | Build a local image `phylax-syslog:latest` |
-| `npm run docker:run` / `docker:logs` / `docker:stop` | Docker Compose with `docker-compose.yml` |
+| `npm run docker:run` / `docker:logs` / `docker:stop` | Build and run service and viewer from this checkout (`docker-compose_dev.yml`, profile `viewer`) |
 
 Tests use port 5514 (set in `test/jest.globalSetup.js`) and temporary directories.
 
@@ -106,8 +106,8 @@ phylax-syslog-service/
 ├── docs/                        # Detailed documentation
 ├── .github/                     # Workflows, Dependabot
 ├── Dockerfile
-├── docker-compose.yml           # Build from source
-├── docker-compose_dev.yml       # Pre-built :development image
+├── docker-compose.yml           # Operation: pre-built images (IMAGE_TAG)
+├── docker-compose_dev.yml       # Development: builds both images from source
 ├── .env.example
 ├── CHANGELOG.md
 └── LICENSE

@@ -1,30 +1,24 @@
-# Phylax Syslog Service
+# Phylax Syslog Service - operation with the pre-built images from GHCR
+#
+#   docker compose up -d                       # service
+#   docker compose --profile viewer up -d      # service and web GUI (:8090)
+#   docker compose pull && docker compose up -d   # update
+#
+# IMAGE_TAG (in .env) selects the version of both images, so service and
+# viewer always match: latest (newest release, default), development, or a
+# pinned release such as 2026.12.01.5 (recommended for production).
+#
+# For work on the code use docker-compose_dev.yml (builds from source).
 
 services:
-  syslog:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  phylax-syslog:
+    image: ghcr.io/noschvie/phylax-syslog-service:${IMAGE_TAG:-latest}
     container_name: phylax-syslog
-
-    # Run as non-root user
+    # Unprivileged user; must own ./volumes/logs and ./volumes/data
     user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
     env_file:
-      - .env
-    # Port mapping
-    ports:
-      - "514:514/udp"      # Syslog UDP port
-      # Health and metrics for Prometheus etc.: set HEALTH_HOST=0.0.0.0 in .env
-      # and uncomment (bound to the host's loopback interface here)
-      # - "127.0.0.1:8080:8080"
-    # Volume mounts
-    volumes:
-      - ./volumes/logs:/var/log/syslog        # Log storage
-      - ./volumes/data:/var/lib/phylax        # Message database (SYSLOG_DB_ENABLED)
-
-    # Environment variables
-    # All configuration comes from .env file (mounted read-only)
-    # This ensures single source of truth for configuration
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - LOG_LEVEL=${LOG_LEVEL:-info}
@@ -47,11 +41,15 @@ services:
       - HEARTBEAT_INTERVAL=${HEARTBEAT_INTERVAL:-5000}
       - HEARTBEAT_DESTINATION=${HEARTBEAT_DESTINATION:-127.0.0.1}
       - SYSLOG_LOG_RETENTION_DAYS=${SYSLOG_LOG_RETENTION_DAYS:-30}
-      # Timezone - Set this to your desired timezone (e.g., Europe/Berlin, America/New_York, UTC)
-      # Also set in .env file: TZ=Europe/Berlin
       - TZ=${TZ:-Europe/Berlin}
-
-    # Resource limits
+    ports:
+      - "514:514/udp"      # Syslog
+      # Health and metrics for Prometheus etc.: set HEALTH_HOST=0.0.0.0 in .env
+      # and uncomment (bound to the host's loopback interface here)
+      # - "127.0.0.1:8080:8080"
+    volumes:
+      - ./volumes/logs:/var/log/syslog        # Log files
+      - ./volumes/data:/var/lib/phylax        # Message database (SYSLOG_DB_ENABLED)
     deploy:
       resources:
         limits:
@@ -60,29 +58,22 @@ services:
         reservations:
           cpus: '0.5'
           memory: 256M
-
-    # Restart policy
     restart: unless-stopped
-
-    # Logging
+    stop_grace_period: 30s
     logging:
       driver: "json-file"
       options:
         max-size: "100m"
         max-file: "3"
-
-    # Graceful shutdown
-    stop_grace_period: 30s
+    # Health check comes from the image (GET http://127.0.0.1:8080/health).
+    # Do not override it with a TCP check: syslog listens on UDP.
 
   # Phylax Syslog Viewer: read-only web GUI for the message database.
-  # Opt-in: docker compose --profile viewer up -d
-  # Needs SYSLOG_DB_ENABLED=true; for the service status card also
-  # HEALTH_HOST=0.0.0.0 (the health port stays unpublished, only the viewer
-  # reaches it over the compose network).
-  viewer:
-    image: ghcr.io/noschvie/phylax-syslog-viewer:${VIEWER_TAG:-latest}
-    build:
-      context: ./viewer
+  # Opt-in profile, see the header. Needs SYSLOG_DB_ENABLED=true, and
+  # HEALTH_HOST=0.0.0.0 for the service status card (the health port stays
+  # unpublished; only the viewer reaches it over the compose network).
+  phylax-syslog-viewer:
+    image: ghcr.io/noschvie/phylax-syslog-viewer:${IMAGE_TAG:-latest}
     container_name: phylax-syslog-viewer
     profiles: [viewer]
     # Same user as the service: SQLite readers of a WAL database need write
@@ -94,24 +85,19 @@ services:
       - ./volumes/data:/var/lib/phylax
     environment:
       - DB_PATH=/var/lib/phylax/syslog.db
+      - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8080}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
-      - SYSLOG_SERVICE_URL=http://syslog:${HEALTH_PORT:-8080}
       - TZ=${TZ:-Europe/Berlin}
     depends_on:
-      - syslog
+      - phylax-syslog
     deploy:
       resources:
         limits:
-          cpus: '1'
-          memory: 128M
+          cpus: '0.5'
+          memory: 64M
     restart: unless-stopped
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-
-# Network configuration
-networks:
-  default:
-    driver: bridge

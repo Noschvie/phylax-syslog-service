@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- Compose files swapped roles: `docker-compose.yml` now runs the **pre-built images** from GHCR (for operation), `docker-compose_dev.yml` **builds** service and viewer from the checkout (for development). The new variable `IMAGE_TAG` selects the version of both images (default `latest`) and replaces `VIEWER_TAG`. Both files name the services `phylax-syslog` and `phylax-syslog-viewer` and read `.env` only if it exists. `npm run docker:run` builds and starts both from source.
+
 2026-12-01.5
 ------------
 

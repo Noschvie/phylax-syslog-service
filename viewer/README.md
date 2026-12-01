@@ -22,7 +22,7 @@ docker compose --profile viewer up -d
 # http://<host>:8090
 ```
 
-Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `development`, release `2026.12.01.3`, …), `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
+Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `development`, release `2026.12.01.5`, …); `IMAGE_TAG` in `.env` selects the version of both, `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
 
 ## Configuration
 
@@ -30,7 +30,7 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | --- | --- | --- |
 | `HTTP_ADDR` | `:8090` | Listen address |
 | `DB_PATH` | `/var/lib/phylax/syslog.db` | Message database written by the service; opened read-only |
-| `SYSLOG_SERVICE_URL` | (empty) | Base URL of the service's health endpoint, e.g. `http://syslog:8080`. Empty: no service status on the overview |
+| `SYSLOG_SERVICE_URL` | (empty) | Base URL of the service's health endpoint, e.g. `http://phylax-syslog:8080`. Empty: no service status on the overview |
 | `TZ` | `UTC` | Time zone of all times shown (Compose passes the `TZ` of `.env`) |
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
