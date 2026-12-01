@@ -79,24 +79,64 @@
 ---
 
 ## Phase 4: Database & Completion
-**Status:** ⏳ **NOT STARTED**
+**Status:** ⏳ **IN PROGRESS - 64% COMPLETE** (HTTP endpoints done, debugging signal handling)
 
-### Tasks
-- [ ] ZIP Archiver (service/internal/zipper/zipper.go)
-  - [ ] Work queue for compressing rotated files
-  - [ ] Match Node.js archiver behavior
-- [ ] Database Writer (service/internal/dbwriter/db_writer.go)
-  - [ ] SQLite connection pool
-  - [ ] Batch inserts (same SQL as Node.js)
-  - [ ] Heartbeat UDP sender (HEARTBEAT_UDP_ADDR:HEARTBEAT_UDP_PORT)
-- [ ] Metrics Collector (service/internal/metrics/metrics.go)
-  - [ ] Message counts, bytes, errors
-  - [ ] Rotation counts, file sizes
-  - [ ] /metrics endpoint compliance
-- [ ] Health Checks (service/internal/health/health.go)
-  - [ ] Database connectivity
-  - [ ] Receiver status
-  - [ ] File writer status
+### Tasks Completed
+- [x] HTTP Endpoints
+  - [x] /health endpoint returns JSON with status, version, checks
+  - [x] /metrics endpoint returns Prometheus text format
+- [x] Message Format Output
+  - [x] Standard format: YYYY-MM-DD HH:mm:ss.fff HOSTNAME [TAG] MESSAGE
+  - [x] Control character escaping (octal #NNN format)
+- [x] File Writer Enhancements
+  - [x] File rotation by size (all tests passing)
+  - [x] ZIP compression of rotated files (all tests passing)
+  - [x] Periodic flushing (interval configurable)
+  - [x] Added fsync() on Windows to ensure data reaches disk
+  - [x] Test offset file support (.test-now-offset) for dynamic time manipulation
+
+### Known Issues & Remaining Work
+1. **Midnight Rotation Test (1 test failing)**
+   - Status: Needs debugging
+   - Cause: .test-now-offset file read might have path/timing issue
+   - Impact: 1 test failing
+
+2. **Graceful Shutdown Tests (4 tests failing)**
+   - Status: Windows signal handling issue
+   - Cause: `service.child.kill('SIGTERM')` on Windows doesn't trigger signal handler like Unix does
+   - Exit code reported as null instead of 0
+   - Impact: 4 shutdown/exit code tests failing
+   - Workaround: May need Windows-specific signal handling or process termination event
+
+3. **Database Writer (not started)**
+   - SQLite integration
+   - Batch inserts
+   - Heartbeat sender
+
+### Test Progress
+- **9/14 contract tests passing (64%)**
+  - ✅ File Rotation › rotates file by size
+  - ✅ ZIP Compression › compresses rotated files
+  - ✅ ZIP Compression › ZIP contains original log file
+  - ✅ Message Format › output line format matches specification
+  - ✅ Control Characters › control characters are escaped
+  - ✅ Health Endpoint › GET /health returns JSON with correct status
+  - ✅ Health Endpoint › GET /health returns 503 on critical failure
+  - ✅ Metrics Endpoint › GET /metrics returns Prometheus text format
+  - ✅ Exit Codes › exits with code 1 on configuration error
+  - ❌ File Rotation › rotates at midnight (needs .test-now-offset debugging)
+  - ❌ Shutdown › graceful shutdown on SIGTERM (Windows signal handling)
+  - ❌ Shutdown › buffered messages are written on shutdown (Windows signal handling)
+  - ❌ Exit Codes › exits with code 0 on SIGTERM (Windows signal handling)
+  - ❌ Exit Codes › exits with code 0 on SIGINT (Windows signal handling)
+
+**Commits:** c913c90, cc8acd8, dabbc18, e1d03c0, 39ae095, 29380fe  
+**Files Modified:** 
+- service/internal/writer/file_writer.go (rotation/compression/fsync)
+- service/internal/receiver/receiver.go (test offset support)
+- service/cmd/phylax-syslog-service/main.go (graceful shutdown)
+- test/helpers/service.js (flush interval config)
+- test/contract/process.test.js (test offset file support)
 
 **Deliverables:**
 - All 14 contract tests pass for Go
