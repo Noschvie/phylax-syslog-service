@@ -3,11 +3,14 @@
 [![Tests](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml)
 [![Docker](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml)
 [![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8)](https://go.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-26%2B-339933)](https://nodejs.org/) (development only)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 
 Containerized syslog receiver written in Go. It listens for syslog messages via UDP, writes them into one log file per sending host, rotates the files daily and by size, and compresses rotated files to ZIP.
 
 Small multi-arch images (`linux/amd64`, `linux/arm64`, distroless, no shell) are published to the GitHub Container Registry, so the service runs on x86 servers as well as on a Raspberry Pi.
+
+> **Note:** Node.js is only required for **development tooling** (ESLint, Prettier, contract tests with Jest). The service and viewer are written in Go and don't require Node.js at runtime or in production.
 
 ## Features
 
