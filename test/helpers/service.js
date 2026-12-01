@@ -102,7 +102,7 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
           res.on('data', (chunk) => {
             body += chunk;
           });
-          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+          res.on('end', () => resolve(body)); // Return body string directly for JSON parsing
         },
       );
       req.on('error', reject);
