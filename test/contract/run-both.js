@@ -20,6 +20,13 @@ import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.join(__dirname, '../..');
+// Built with: cd service && go build ./cmd/phylax-syslog-service
+const goBinary = path.join(
+  projectRoot,
+  process.platform === 'win32'
+    ? 'service/phylax-syslog-service.exe'
+    : 'service/phylax-syslog-service',
+);
 
 const implementations = [
   {
@@ -31,14 +38,13 @@ const implementations = [
   },
   {
     name: 'Go',
-    command: path.join(projectRoot, 'service/phylax-syslog-service.exe'),
+    command: goBinary,
     args: [],
     cwd: projectRoot,
     timeout: 30000,
     // Check if binary exists first
     check: () => {
-      const binary = path.join(projectRoot, 'service/phylax-syslog-service.exe');
-      return fs.existsSync(binary);
+      return fs.existsSync(goBinary);
     },
   },
 ];

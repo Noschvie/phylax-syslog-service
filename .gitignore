@@ -45,3 +45,7 @@ Thumbs.db
 *.sqlite3
 
 
+
+# Go build output (service/)
+service/phylax-syslog-service
+*.exe

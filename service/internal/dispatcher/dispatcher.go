@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
 	"github.com/noschvie/phylax-syslog-service/internal/writer"
@@ -15,14 +16,16 @@ type Dispatcher struct {
 	config     *config.Config
 	logger     *logging.Logger
 	fileWriter *writer.FileWriter
+	dbWriter   *database.Writer
 }
 
 // New creates a new Dispatcher.
-func New(cfg *config.Config, logger *logging.Logger, fileWriter *writer.FileWriter) *Dispatcher {
+func New(cfg *config.Config, logger *logging.Logger, fileWriter *writer.FileWriter, dbWriter *database.Writer) *Dispatcher {
 	return &Dispatcher{
 		config:     cfg,
 		logger:     logger,
 		fileWriter: fileWriter,
+		dbWriter:   dbWriter,
 	}
 }
 
@@ -52,14 +55,25 @@ func (d *Dispatcher) HandleMessage(ctx context.Context, dg *message.Datagram) {
 		}
 	}
 
-	// TODO: Route to database writer (if enabled)
+	// Write to database
+	if d.dbWriter != nil && d.config.SyslogDBEnabled {
+		d.dbWriter.Add(msg)
+	}
+
 	// TODO: Update metrics
 }
 
 // Flush ensures all pending writes are flushed.
 func (d *Dispatcher) Flush() error {
 	if d.fileWriter != nil {
-		return d.fileWriter.Flush()
+		if err := d.fileWriter.Flush(); err != nil {
+			return err
+		}
+	}
+	if d.dbWriter != nil {
+		if _, err := d.dbWriter.Flush(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -67,7 +81,14 @@ func (d *Dispatcher) Flush() error {
 // Stop gracefully stops the dispatcher and its components.
 func (d *Dispatcher) Stop() error {
 	if d.fileWriter != nil {
-		return d.fileWriter.Stop()
+		if err := d.fileWriter.Stop(); err != nil {
+			d.logger.Warn("failed to stop file writer", logging.Any("error", err))
+		}
+	}
+	if d.dbWriter != nil {
+		if err := d.dbWriter.Stop(); err != nil {
+			d.logger.Warn("failed to stop database writer", logging.Any("error", err))
+		}
 	}
 	return nil
 }

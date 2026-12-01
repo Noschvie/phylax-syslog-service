@@ -21,16 +21,20 @@ type Datagram struct {
 
 // Message represents a parsed syslog message
 type Message struct {
-	Priority     int       `json:"priority"`
-	Facility     int       `json:"facility"`
-	Level        int       `json:"level"`
-	FacilityName string    `json:"facilityName"`
-	LevelName    string    `json:"levelName"`
-	Hostname     string    `json:"hostname"`
-	Tag          string    `json:"tag"`
-	Content      string    `json:"message"`
-	Timestamp    time.Time `json:"timestamp"`
-	ParseError   bool      `json:"parseError"`
+	Priority       int       `json:"priority"`
+	Facility       int       `json:"facility"`
+	Level          int       `json:"level"`
+	FacilityName   string    `json:"facilityName"`
+	LevelName      string    `json:"levelName"`
+	Hostname       string    `json:"hostname"`
+	Tag            string    `json:"tag"`
+	Content        string    `json:"message"`
+	Timestamp      time.Time `json:"timestamp"`
+	ParseError     bool      `json:"parseError"`
+	ReceptionTime  time.Time `json:"-"`
+	SenderAddress  *string   `json:"senderAddress,omitempty"`
+	Format         string    `json:"format"`
+	StructuredData *string   `json:"structuredData,omitempty"`
 }
 
 // Facility names
@@ -79,8 +83,10 @@ var (
 // receptionTime is used for year inference and fallback
 func Parse(raw string, receptionTime time.Time) *Message {
 	msg := &Message{
-		Timestamp:  receptionTime,
-		ParseError: false,
+		ReceptionTime: receptionTime,
+		Timestamp:     receptionTime,
+		ParseError:    false,
+		Format:        "fallback",
 	}
 
 	// Remove trailing newlines and null bytes
@@ -91,16 +97,19 @@ func Parse(raw string, receptionTime time.Time) *Message {
 
 	// Try RFC 5424 first
 	if m := tryRFC5424(raw, msg, receptionTime); m != nil {
+		m.ReceptionTime = receptionTime
 		return m
 	}
 
 	// Try RFC 3164
 	if m := tryRFC3164(raw, msg, receptionTime); m != nil {
+		m.ReceptionTime = receptionTime
 		return m
 	}
 
 	// Try Phylax ISO format
 	if m := tryPhylaxISO(raw, msg, receptionTime); m != nil {
+		m.ReceptionTime = receptionTime
 		return m
 	}
 
@@ -249,10 +258,12 @@ func tryRFC5424(raw string, msg *Message, receptionTime time.Time) *Message {
 	// Handle NILVALUE (-)
 	if rest == "-" {
 		msg.Content = ""
+		msg.Format = "rfc5424"
 		return msg
 	}
 
 	msg.Content = strings.TrimSpace(rest)
+	msg.Format = "rfc5424"
 	return msg
 }
 
@@ -327,6 +338,7 @@ func tryRFC3164(raw string, msg *Message, receptionTime time.Time) *Message {
 		msg.Content = rest
 	}
 
+	msg.Format = "rfc3164"
 	return msg
 }
 
@@ -375,6 +387,7 @@ func tryPhylaxISO(raw string, msg *Message, receptionTime time.Time) *Message {
 		msg.Content = strings.Join(parts[3:], " ")
 	}
 
+	msg.Format = "phylax"
 	return msg
 }
 
