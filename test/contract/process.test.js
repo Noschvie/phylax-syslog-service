@@ -15,6 +15,7 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { startService } from '../helpers/service.js';
 
@@ -493,6 +494,68 @@ describe('Contract Tests - Service Process', () => {
         expect(fs.existsSync(path.join(service.workDir, 'bad'))).toBe(false);
       } finally {
         await service.cleanup();
+      }
+    }, 30000);
+  });
+
+  describe('Log Retention', () => {
+    // YYYY-MM-DD in local time, daysAgo days before today
+    const localDate = (daysAgo) => {
+      const date = new Date();
+      date.setDate(date.getDate() - daysAgo);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    };
+
+    const prepareLogDir = (names) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-retention-'));
+      for (const name of names) {
+        fs.writeFileSync(path.join(dir, name), 'x\n');
+      }
+      return dir;
+    };
+
+    test('deletes expired rotated files and archives at startup', async () => {
+      const expired = [`rethost.${localDate(40)}.log`, `rethost.${localDate(31)}.1.log.zip`];
+      const kept = [
+        'rethost.log',
+        `rethost.${localDate(30)}.log`,
+        `rethost.${localDate(1)}.log.zip`,
+      ];
+      const logDir = prepareLogDir([...expired, ...kept]);
+      const service = startService({
+        env: { SYSLOG_LOG_DIR: logDir, SYSLOG_LOG_RETENTION_DAYS: '30' },
+      });
+
+      try {
+        await service.waitFor('Deleted 2 expired log files');
+        const files = fs.readdirSync(logDir);
+        for (const name of expired) {
+          expect(files).not.toContain(name);
+        }
+        for (const name of kept) {
+          expect(files).toContain(name);
+        }
+      } finally {
+        await service.cleanup();
+        fs.rmSync(logDir, { recursive: true, force: true });
+      }
+    }, 30000);
+
+    test('keeps everything with SYSLOG_LOG_RETENTION_DAYS=0', async () => {
+      const name = `rethost.${localDate(400)}.log.zip`;
+      const logDir = prepareLogDir([name]);
+      const service = startService({
+        env: { SYSLOG_LOG_DIR: logDir, SYSLOG_LOG_RETENTION_DAYS: '0' },
+      });
+
+      try {
+        await service.waitFor('Log retention disabled');
+        expect(fs.readdirSync(logDir)).toContain(name);
+      } finally {
+        await service.cleanup();
+        fs.rmSync(logDir, { recursive: true, force: true });
       }
     }, 30000);
   });

@@ -20,6 +20,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/receiver"
+	"github.com/noschvie/phylax-syslog-service/internal/retention"
 	"github.com/noschvie/phylax-syslog-service/internal/writer"
 )
 
@@ -78,6 +79,7 @@ func main() {
 	dbWriter := database.New(cfg, logger)
 	disp := dispatcher.New(cfg, logger, fileWriter, dbWriter)
 	rcv := receiver.New(cfg, logger, disp.HandleMessage)
+	logRetention := retention.New(cfg, logger)
 	httpServer := httpapi.NewServer(cfg, logger, Version)
 
 	// Start file writer
@@ -85,6 +87,9 @@ func main() {
 		logger.Error("failed to start file writer", logging.Any("error", err))
 		os.Exit(1)
 	}
+
+	// Delete expired rotated files now and daily
+	logRetention.Start()
 
 	// Start database writer (if enabled)
 	if cfg.SyslogDBEnabled {
@@ -167,6 +172,9 @@ func main() {
 			logger.Error("error stopping dispatcher", logging.Any("error", err))
 		}
 		logger.Debug("dispatcher stopped")
+
+		// Stop the scheduled cleanup
+		logRetention.Stop()
 
 		// Close HTTP server with timeout
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
