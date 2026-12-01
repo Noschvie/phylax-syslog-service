@@ -78,9 +78,9 @@ describe('Contract Tests - Service Process', () => {
 
         await new Promise((resolve) => setTimeout(resolve, 500));
 
-        // Check for yesterday's rotated file
+        // Check for yesterday's rotated file (with optional sequence number)
         const files = fs.readdirSync(service.workDir);
-        const yesterdaysFile = files.find((f) => /midnighthost\.\d{4}-\d{2}-\d{2}\.log/.test(f));
+        const yesterdaysFile = files.find((f) => /midnighthost\.\d{4}-\d{2}-\d{2}(\.\d+)?\.log/.test(f));
 
         expect(yesterdaysFile).toBeDefined();
       } finally {

@@ -19,10 +19,17 @@ import (
 // First tries to read from a .test-now-offset file, then falls back to environment variable.
 func getTestNowOffset() int {
 	// Try to read from file first (for dynamic test updates)
-	if data, err := os.ReadFile(".test-now-offset"); err == nil {
-		if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
-			if offset, err := strconv.Atoi(offsetStr); err == nil {
-				return offset
+	locations := []string{
+		".test-now-offset",
+		"./.test-now-offset",
+	}
+	
+	for _, loc := range locations {
+		if data, err := os.ReadFile(loc); err == nil {
+			if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
+				if offset, err := strconv.Atoi(offsetStr); err == nil {
+					return offset
+				}
 			}
 		}
 	}

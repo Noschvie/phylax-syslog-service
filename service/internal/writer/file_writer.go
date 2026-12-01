@@ -22,10 +22,17 @@ func getNowWithTestOffset() time.Time {
 	now := time.Now()
 	
 	// Try to read from file first (for dynamic test updates)
-	if data, err := os.ReadFile(".test-now-offset"); err == nil {
-		if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
-			if offset, err := strconv.Atoi(offsetStr); err == nil {
-				return now.Add(time.Duration(offset) * time.Millisecond)
+	locations := []string{
+		".test-now-offset",
+		"./.test-now-offset",
+	}
+	
+	for _, loc := range locations {
+		if data, err := os.ReadFile(loc); err == nil {
+			if offsetStr := strings.TrimSpace(string(data)); offsetStr != "" {
+				if offset, err := strconv.Atoi(offsetStr); err == nil {
+					return now.Add(time.Duration(offset) * time.Millisecond)
+				}
 			}
 		}
 	}
