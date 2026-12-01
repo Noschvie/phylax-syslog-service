@@ -8,6 +8,12 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- **Viewer below a path:** new variable `BASE_PATH` (e.g. `/syslog`) publishes the viewer below a path of an existing host, e.g. `https://server.example.com/syslog/` behind Nginx Proxy Manager. Links, assets, forms, the live stream and redirects use the prefix; the session cookie path is `BASE_PATH` and the state cookie path `BASE_PATH/auth`. `/healthz` answers at the root and below the base path, so the Docker health check is unchanged. Setup: `docs/deployment.md`, section "Below a path of an existing host" (requirements P-1 to P-7 of `docs/requirements/responsive-web-gui-v0.4.md`).
+
+### Changed
+- The viewer refuses to start when `OIDC_CALLBACK_URL` does not end in `BASE_PATH` + `/auth/callback` (with an empty `BASE_PATH`: `/auth/callback` as before), or carries a query. The post-logout redirect is now the callback URL without `/auth/callback`; for viewers at the root this is the same as before.
+
 2026-12-01.8
 ------------
 

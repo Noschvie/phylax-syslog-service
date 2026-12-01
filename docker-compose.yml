@@ -87,6 +87,7 @@ services:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8091}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
+      - BASE_PATH=${BASE_PATH:-}
       # Keycloak sign-in (viewer/README.md); without OIDC_ISSUER_URL the
       # viewer runs without sign-in and shows "No sign-in" in the top bar.
       - OIDC_ISSUER_URL=${OIDC_ISSUER_URL:-}

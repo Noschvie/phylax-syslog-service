@@ -73,6 +73,44 @@ docker compose --profile viewer up -d
 
 The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. With `OIDC_ISSUER_URL` set, users sign in with Keycloak and need the client role `syslog-viewer`; without it the viewer is open to everyone who reaches the port ("No sign-in" in the top bar). Keycloak setup and all variables: [../viewer/README.md](../viewer/README.md#sign-in-keycloak).
 
+#### Below a path of an existing host
+
+Example: the viewer at `https://server.example.com/syslog/`, the host `server.example.com` already exists in Nginx Proxy Manager (NPM) for another application.
+
+1. `.env` on the Docker host:
+
+   ```bash
+   BASE_PATH=/syslog
+   OIDC_CALLBACK_URL=https://server.example.com/syslog/auth/callback
+   OIDC_COOKIE_SECURE=true
+   ```
+
+   `docker compose --profile viewer up -d --force-recreate phylax-syslog-viewer`. With a callback URL that does not end in `/syslog/auth/callback` the viewer does not start and names the expected ending in its log.
+
+2. NPM → *Hosts* → *Proxy Hosts* → `server.example.com` → *Custom locations* → *Add location*:
+   - *Define location*: `/syslog/`
+   - *Scheme* `http`, *Forward Hostname / IP* the Docker host (e.g. `hadersdorf`), *Forward Port* `8090` (`VIEWER_PORT`)
+   - Leave the forward hostname without a path: NPM then passes `/syslog/…` unchanged, which the viewer expects. A path such as `hadersdorf/` would strip the prefix and break all links.
+   - Gear icon (advanced) of the location, for the live view:
+
+     ```nginx
+     proxy_buffering off;
+     proxy_read_timeout 1h;
+     ```
+
+   The host keeps its SSL certificate and *Force SSL*; the session cookie is `Secure`.
+
+   NPM's location `/syslog/` does not match `/syslog` without slash; open `https://server.example.com/syslog/`, or add the same in the host's *Advanced* tab: `location = /syslog { return 301 /syslog/; }`.
+
+3. Keycloak client `phylax-syslog-viewer`:
+   - Valid redirect URIs: `https://server.example.com/syslog/auth/callback`
+   - Valid post logout redirect URIs: `https://server.example.com/syslog/`
+   - Web origins: `https://server.example.com`
+
+4. Check: `https://server.example.com/syslog/` shows the sign-in page, the browser's developer tools show only requests below `/syslog/`, and after sign-in the live view connects. The Docker health check keeps calling `/healthz` at the root inside the container; `https://server.example.com/syslog/healthz` works as well.
+
+The session cookie is limited to `/syslog`, so several applications on the same host do not see each other's sessions.
+
 ### Update
 
 ```bash
