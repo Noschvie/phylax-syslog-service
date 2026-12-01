@@ -11,7 +11,7 @@ Unreleased
 ### Security
 - npm `overrides` lift three transitive dependencies to fixed versions, for which the direct dependencies do not allow an update yet:
   - `readdir-glob` 4 (via `archiver`, **in the image**) with `minimatch` 11: GHSA-g3hv-75wg-m249, denial of service through glob patterns. The service only uses `archive.file()`, so the vulnerable code was not reached.
-  - `glob` 13.0.7 (via Jest, development only): GHSA-3g3m-2fjr-6pw4.
+  - `glob` 14.0.6 or later (via Jest, development only): GHSA-3g3m-2fjr-6pw4 and a second GitHub advisory for `glob` 13.0.5 to 14.0.5, which `npm audit` does not list yet. This is outside Jest's own `^13` range; unit, integration and coverage runs pass with it.
   - `minimatch` 11 (via nodemon and Jest coverage, development only).
   `npm audit` reports no vulnerabilities. Remove the overrides once `archiver`, Jest and nodemon require the fixed versions themselves.
 
