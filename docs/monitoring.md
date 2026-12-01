@@ -150,11 +150,13 @@ Only when `SYSLOG_DB_ENABLED=true` (otherwise they stay at 0).
 
 | Metric | Type | Description |
 | --- | --- | --- |
-| `phylax_syslog_build_info{version,nodejs}` | gauge | Always 1; version of the image (e.g. `2026.12.01.1`) and Node.js |
+| `phylax_syslog_build_info{version,go}` | gauge | Always 1; version of the image (e.g. `2026.12.01.1`) and Go |
 | `process_start_time_seconds` | gauge | Start time of the process |
 | `process_resident_memory_bytes` | gauge | Resident memory |
-| `nodejs_heap_used_bytes` | gauge | Used V8 heap |
-| `nodejs_eventloop_delay_p99_seconds` | gauge | 99th percentile of the event loop delay since the previous scrape; high values mean the process is overloaded |
+| `process_cpu_seconds_total`, `process_open_fds`, ... | | Further standard process metrics of the Prometheus Go client (Linux) |
+| `go_goroutines`, `go_memstats_heap_inuse_bytes`, ... | | Go runtime metrics of the Prometheus Go client |
+
+Releases up to `2026.12.01.7` were the Node.js implementation, which exported `phylax_syslog_build_info{version,nodejs}`, `nodejs_heap_used_bytes` and `nodejs_eventloop_delay_p99_seconds` instead of the Go metrics. Dashboards and alerts that use them need an update (see the changelog).
 
 ## Prometheus
 

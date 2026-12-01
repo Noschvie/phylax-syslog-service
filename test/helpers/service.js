@@ -9,33 +9,49 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// Starts the real service (src/index.js) in a child process with random ports
+// Starts the real service in a child process with random ports
 // and a temporary log directory.
+//
+// Runs the binary from PHYLAX_SERVICE_COMMAND (relative paths are resolved
+// against the project root), by default service/phylax-syslog-service, which
+// `npm run test:contract` builds first.
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const entryPoint = path.join(projectRoot, 'src/index.js');
+const defaultBinary =
+  process.platform === 'win32'
+    ? 'service/phylax-syslog-service.exe'
+    : 'service/phylax-syslog-service';
 
 const randomPort = () => String(20000 + Math.floor(Math.random() * 20000));
 
-export const startService = ({ preload, env: extraEnv = {} } = {}) => {
+export const startService = ({ env: extraEnv = {} } = {}) => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phylax-service-'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS; // no Jest VM flags in the child
   Object.assign(
     env,
     {
-      NODE_ENV: 'production',
+      LOG_FORMAT: 'json',
       LOG_LEVEL: 'info',
       SYSLOG_PORT: randomPort(),
       HEALTH_PORT: randomPort(),
       SYSLOG_LOG_DIR: workDir,
-      SYSLOG_FLUSH_INTERVAL: '60000', // only the shutdown flushes
+      SYSLOG_FLUSH_INTERVAL: '100', // Fast flush for responsive file I/O in tests
     },
     extraEnv,
   );
 
-  const args = preload ? ['--import', `data:text/javascript,${preload}`, entryPoint] : [entryPoint];
-  const child = spawn(process.execPath, args, { cwd: workDir, env });
+  // The child runs in workDir, so resolve the command here
+  const command = path.resolve(projectRoot, process.env.PHYLAX_SERVICE_COMMAND || defaultBinary);
+  if (!fs.existsSync(command)) {
+    throw new Error(
+      `Service binary ${command} not found: build it with ` +
+        '`cd service && go build -o phylax-syslog-service ./cmd/phylax-syslog-service` ' +
+        'or run `npm run test:contract`',
+    );
+  }
+
+  const child = spawn(command, [], { cwd: workDir, env });
 
   let output = '';
   child.stdout.on('data', (chunk) => {

@@ -2,12 +2,15 @@
 
 [![Tests](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml)
 [![Docker](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-26%2B-green)](https://nodejs.org/)
+[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8)](https://go.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-26%2B-339933)](https://nodejs.org/) (development only)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 
-Containerized syslog receiver written in Node.js. It listens for syslog messages via UDP, writes them into one log file per sending host, rotates the files daily and by size, and compresses rotated files to ZIP.
+Containerized syslog receiver written in Go. It listens for syslog messages via UDP, writes them into one log file per sending host, rotates the files daily and by size, and compresses rotated files to ZIP.
 
-Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Container Registry, so the service runs on x86 servers as well as on a Raspberry Pi.
+Small multi-arch images (`linux/amd64`, `linux/arm64`, distroless, no shell) are published to the GitHub Container Registry, so the service runs on x86 servers as well as on a Raspberry Pi.
+
+> **Note:** Node.js is only required for **development tooling** (ESLint, Prettier, contract tests with Jest). The service and viewer are written in Go and don't require Node.js at runtime or in production.
 
 ## Features
 
@@ -20,7 +23,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, full-text search, message detail, live view and host list, sign-in with Keycloak ([viewer/README.md](viewer/README.md))
 - **Buffered writes** with a configurable flush interval
 - **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
-- **Structured JSON logging** of the service itself (pino)
+- **Structured JSON logging** of the service itself (`log/slog`, `LOG_FORMAT=text` for development)
 - **Graceful shutdown** that flushes all buffers before exit
 
 ## Quick Start (Docker)
@@ -63,6 +66,7 @@ For local development without Docker see [docs/development.md](docs/development.
 | [viewer/README.md](viewer/README.md) | Phylax Syslog Viewer: configuration, endpoints, development |
 | [docs/design/viewer-design-v0.2.md](docs/design/viewer-design-v0.2.md) | Design of the web GUI, Phylax Syslog Viewer |
 | [docs/design/service-go-design-v0.2.md](docs/design/service-go-design-v0.2.md) | Port of the service from Node.js to Go |
+| [docs/go-port/](docs/go-port/README.md) | Working documents and status reports of the port |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## License

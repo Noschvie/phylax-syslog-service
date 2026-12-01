@@ -5,8 +5,9 @@
 
 version: 2
 updates:
-  - package-ecosystem: "npm" # See documentation for possible values
-    directory: "/" # Location of package manifests
+  # Development tooling only (contract tests, lint, format)
+  - package-ecosystem: "npm"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -26,14 +27,36 @@ updates:
           - "minor"
           - "patch"
     allow:
-      - dependency-type: "production"
       - dependency-type: "development"
     pull-request-branch-name:
       separator: "/"
     rebase-strategy: "auto"
 
+  # Go modules of the service and the viewer
+  - package-ecosystem: "gomod"
+    directories:
+      - "/service"
+      - "/viewer"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Base images of service/Dockerfile and viewer/Dockerfile
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/service"
+      - "/viewer"
     schedule:
       interval: "weekly"
       day: "monday"

@@ -101,11 +101,11 @@ Without `OIDC_ISSUER_URL` the viewer starts without sign-in, logs a warning and 
 
 ## Development
 
-Requirements: Go 1.26 or later, Node.js 26 (for the test fixture).
+Requirements: Go 1.26 or later.
 
 ```bash
-# once, in the repository root: contract fixture written by the real DB writer
-npm ci && npm run fixture:db
+# once: contract fixture written by the service's database writer
+(cd service && go run ./cmd/create-fixture-db)     # → build/fixture/syslog.db
 
 cd viewer
 go generate ./...          # templ → *_templ.go (commit the output)

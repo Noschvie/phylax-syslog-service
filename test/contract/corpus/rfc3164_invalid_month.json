@@ -1,0 +1,28 @@
+{
+  "name": "rfc3164_invalid_month",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>Foo  1 12:00:00 server01 app: unknown month",
+    "hex": "3c31343e466f6f2020312031323a30303a3030207365727665723031206170703a20756e6b6e6f776e206d6f6e7468"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 192.0.2.1 <14>Foo  1 12:00:00 server01 app: unknown month",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 192.0.2.1 <14>Foo  1 12:00:00 server01 app: unknown month"
+  },
+  "parsed": {
+    "format": "fallback",
+    "hostname": "192.0.2.1",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "<14>Foo  1 12:00:00 server01 app: unknown month",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": true
+  }
+}

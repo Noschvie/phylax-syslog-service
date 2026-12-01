@@ -1,0 +1,28 @@
+{
+  "name": "trailing_crlf",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>Dec  1 12:00:07 server01 app: Message\r\n",
+    "hex": "3c31343e4465632020312031323a30303a3037207365727665723031206170703a204d6573736167650d0a"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 12:00:07.000 server01 [app] Message",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:07.000 server01 [app] Message"
+  },
+  "parsed": {
+    "format": "rfc3164",
+    "hostname": "server01",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "Message",
+    "structuredData": null,
+    "timestamp": "2026-12-01T11:00:07.000Z",
+    "parseError": false
+  }
+}

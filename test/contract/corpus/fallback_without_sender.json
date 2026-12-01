@@ -1,0 +1,28 @@
+{
+  "name": "fallback_without_sender",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "no sender address",
+    "hex": "6e6f2073656e6465722061646472657373"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": null,
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 unknown no sender address",
+    "extended": "2026-12-01 13:00:00.000 - 2026-12-01 13:00:00.000 unknown no sender address"
+  },
+  "parsed": {
+    "format": "fallback",
+    "hostname": "unknown",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "no sender address",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": true
+  }
+}

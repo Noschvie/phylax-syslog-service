@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_lowercase_z",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1 2026-12-01t12:00:00z host app - - - lower case",
+    "hex": "3c31343e3120323032362d31322d30317431323a30303a30307a20686f737420617070202d202d202d206c6f7765722063617365"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app] lower case",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app] lower case"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "lower case",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

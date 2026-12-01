@@ -1,49 +1,29 @@
 {
   "name": "phylax-syslog-service",
   "version": "1.0.0",
-  "description": "Phylax Syslog Service - Node.js Edition. Containerized syslog receiver with automatic log rotation and compression.",
-  "main": "src/index.js",
+  "private": true,
+  "description": "Development tooling of the Phylax Syslog Service (contract tests, lint, format, release scripts). The service and the viewer are written in Go.",
   "type": "module",
-  "keywords": [
-    "syslog",
-    "rfc3164",
-    "log-receiver",
-    "docker",
-    "nodejs"
-  ],
   "engines": {
     "node": ">=26.0.0",
     "npm": ">=9.0.0"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "nodemon src/index.js",
-    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
-    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --testPathPatterns='(config|databaseWriter|env|fixture|health|logRetention|metricsRegistry|syslogLogger|syslogManager|syslogMessage|udpStats|workQueue)\\.test\\.js'",
-    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='(integration|monitoring|shutdown)\\.test\\.js' --forceExit",
-    "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
-    "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --coverageReporters=text",
+    "test": "npm run test:contract",
+    "build:service": "cd service && go build -o phylax-syslog-service ./cmd/phylax-syslog-service",
+    "pretest:contract": "npm run build:service",
+    "test:contract": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --forceExit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "docker:build": "docker build -t phylax-syslog:latest .",
+    "format:check": "prettier --check .",
+    "fixture:db": "cd service && go run ./cmd/create-fixture-db",
     "docker:run": "docker compose -f docker-compose_dev.yml --profile viewer up -d --build",
     "docker:stop": "docker compose -f docker-compose_dev.yml --profile viewer down",
-    "docker:logs": "docker compose -f docker-compose_dev.yml --profile viewer logs -f",
-    "clean": "rm -rf logs/ node_modules/ dist/",
-    "fixture:db": "node scripts/create-fixture-db.js",
-    "healthcheck": "node -e \"fetch('http://127.0.0.1:'+(process.env.HEALTH_PORT||8091)+'/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
-    "format:check": "prettier --check ."
+    "docker:logs": "docker compose -f docker-compose_dev.yml --profile viewer logs -f"
   },
   "author": "Noschvie",
   "license": "AGPL-3.0-or-later",
-  "dependencies": {
-    "archiver": "^8.0.0",
-    "dotenv": "^18.0.10",
-    "node-cron": "^4.6.0",
-    "pino": "^10.4.0",
-    "pino-pretty": "^13.2.0"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "cross-env": "^10.1.0",
@@ -51,12 +31,10 @@
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.14.0",
     "jest": "^30.5.2",
-    "nodemon": "^3.0.1",
     "prettier": "^3.10.1"
   },
   "overrides": {
     "glob": "^14.0.6",
-    "minimatch": "^11.0.1",
-    "readdir-glob": "^4.0.0"
+    "minimatch": "^11.0.1"
   }
 }

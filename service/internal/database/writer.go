@@ -1,0 +1,675 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package database
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/message"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
+	"github.com/noschvie/phylax-syslog-service/internal/schedule"
+
+	// Pure-Go SQLite driver (same as the viewer): works with CGO_ENABLED=0
+	// and includes FTS5.
+	_ "modernc.org/sqlite"
+)
+
+const (
+	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
+	SchemaVersion      = 1
+	MaxPendingRows     = 100000
+	RetentionBatchSize = 5000
+
+	// Daily retention at 00:45 local time, after the file retention (00:30)
+	retentionHour   = 0
+	retentionMinute = 45
+)
+
+var dayMs = 24 * time.Hour
+
+// Writer buffers messages and periodically flushes them to SQLite database.
+type Writer struct {
+	config             *config.Config
+	dbPath             string
+	db                 *sql.DB
+	logger             *logging.Logger
+	pending            []MessageRow
+	flushInterval      time.Duration
+	flushTicker        *time.Ticker
+	retentionDays      int
+	mu                 sync.Mutex
+	flushMu            sync.Mutex // one flush at a time
+	ctx                context.Context
+	cancel             context.CancelFunc
+	isCleaning         bool
+	lastWriteAt        *time.Time
+	lastWriteError     *ErrorRecord
+	lastRetentionRunAt *time.Time
+	lastRetentionError *ErrorRecord
+	wg                 sync.WaitGroup
+}
+
+// MessageRow represents a row to be inserted into the messages table
+type MessageRow struct {
+	ReceivedAt     int64
+	Timestamp      int64
+	Sender         *string
+	Hostname       string
+	Facility       *int
+	Severity       *int
+	Tag            *string
+	Message        string
+	Format         string
+	StructuredData *string
+}
+
+// HostRow represents aggregated data for the hosts table
+type HostRow struct {
+	Hostname     string
+	Sender       *string
+	FirstSeen    int64
+	LastSeen     int64
+	Count        int
+	LastSeverity *int
+}
+
+// ErrorRecord tracks the last error
+type ErrorRecord struct {
+	At      time.Time
+	Message string
+}
+
+// New creates a new database writer
+func New(cfg *config.Config, log *logging.Logger) *Writer {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Writer{
+		config:        cfg,
+		dbPath:        cfg.SyslogDBPath,
+		logger:        log,
+		pending:       make([]MessageRow, 0, 1000),
+		flushInterval: time.Duration(cfg.SyslogDBFlushInterval) * time.Millisecond,
+		retentionDays: cfg.SyslogDBRetentionDays,
+		ctx:           ctx,
+		cancel:        cancel,
+	}
+}
+
+// Start opens the database and starts the flush and retention timers
+func (w *Writer) Start() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if err := os.MkdirAll(filepath.Dir(w.dbPath), 0755); err != nil {
+		return fmt.Errorf("failed to create database directory: %w", err)
+	}
+
+	// Pragmas in the DSN apply to every connection the pool opens.
+	// auto_vacuum must be set before the first table is created.
+	dsn := (&url.URL{
+		Scheme: "file",
+		Opaque: w.dbPath,
+		RawQuery: url.Values{
+			"mode": {"rwc"},
+			"_pragma": {
+				"busy_timeout(5000)",
+				"auto_vacuum(INCREMENTAL)",
+				"journal_mode(WAL)",
+				"synchronous(NORMAL)",
+			},
+		}.Encode(),
+	}).String()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return fmt.Errorf("failed to open database: %w", err)
+	}
+	// One writer connection: BEGIN/COMMIT in migrate() and the flush
+	// transactions must run on the same connection, and SQLite allows only
+	// one writer anyway.
+	db.SetMaxOpenConns(1)
+
+	w.db = db
+
+	// Migrate schema
+	from, to, err := w.migrate()
+	if err != nil {
+		db.Close()
+		w.db = nil
+		return fmt.Errorf("migration failed: %w", err)
+	}
+
+	if from != to {
+		if from == 0 {
+			w.logger.Info("Database created", "from", from, "to", to)
+		} else {
+			w.logger.Info("Database schema migrated", "from", from, "to", to)
+		}
+	}
+
+	// Start flush timer
+	w.flushTicker = time.NewTicker(w.flushInterval)
+	w.wg.Add(1)
+	go w.flushLoop()
+
+	// Retention at startup and daily at 00:45 local time
+	if w.retentionDays > 0 {
+		w.wg.Add(1)
+		go w.retentionLoop()
+	}
+
+	w.logger.Info("Database writer started",
+		"path", w.dbPath,
+		"schemaVersion", SchemaVersion,
+		"flushInterval", w.flushInterval.String(),
+		"retentionDays", w.retentionDays)
+
+	return nil
+}
+
+// Add buffers a message for the next flush
+func (w *Writer) Add(m *message.Message) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.db == nil {
+		return
+	}
+
+	// Copies, so the row does not point into the message; no tag is NULL
+	facility, severity := m.Facility, m.Level
+	var tag *string
+	if m.Tag != "" {
+		t := m.Tag
+		tag = &t
+	}
+
+	w.pending = append(w.pending, MessageRow{
+		ReceivedAt:     m.ReceptionTime.UnixMilli(),
+		Timestamp:      m.Timestamp.UnixMilli(),
+		Sender:         m.SenderAddress,
+		Hostname:       m.Hostname,
+		Facility:       &facility,
+		Severity:       &severity,
+		Tag:            tag,
+		Message:        m.Content,
+		Format:         m.Format,
+		StructuredData: m.StructuredData,
+	})
+	if len(w.pending) > MaxPendingRows {
+		dropped := len(w.pending) - MaxPendingRows
+		w.pending = append([]MessageRow(nil), w.pending[dropped:]...)
+		metrics.DBRowsDropped.Add(float64(dropped))
+		w.logger.Error(fmt.Sprintf("Database buffer full, dropped %d oldest messages", dropped))
+	}
+}
+
+// Flush writes all pending messages in one transaction
+func (w *Writer) Flush() (int, error) {
+	w.flushMu.Lock()
+	defer w.flushMu.Unlock()
+
+	w.mu.Lock()
+	db := w.db
+	rows := w.pending
+	// New backing array: Add() must not overwrite rows while they are written
+	w.pending = make([]MessageRow, 0, cap(rows))
+	w.mu.Unlock()
+
+	if len(rows) == 0 || db == nil {
+		return 0, nil
+	}
+
+	start := time.Now()
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		metrics.DBWriteErrors.Inc()
+		w.recordError(&w.lastWriteError, err)
+		w.restoreRows(rows)
+		w.logger.Error("Failed to begin transaction", "err", err)
+		return 0, err
+	}
+
+	hosts := make(map[string]*HostRow)
+	for _, row := range rows {
+		if _, err := tx.Exec(
+			`INSERT INTO messages
+			   (received_at, timestamp, sender, hostname, facility, severity, tag, message, format, structured_data)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			row.ReceivedAt, row.Timestamp, row.Sender, row.Hostname, row.Facility, row.Severity,
+			row.Tag, row.Message, row.Format, row.StructuredData); err != nil {
+			tx.Rollback()
+			metrics.DBWriteErrors.Inc()
+			w.recordError(&w.lastWriteError, err)
+			w.restoreRows(rows)
+			w.logger.Error("Failed to insert message", "err", err)
+			return 0, err
+		}
+
+		host := hosts[row.Hostname]
+		if host != nil {
+			host.Sender = row.Sender
+			host.LastSeen = row.ReceivedAt
+			host.Count++
+			host.LastSeverity = row.Severity
+		} else {
+			hosts[row.Hostname] = &HostRow{
+				Hostname:     row.Hostname,
+				Sender:       row.Sender,
+				FirstSeen:    row.ReceivedAt,
+				LastSeen:     row.ReceivedAt,
+				Count:        1,
+				LastSeverity: row.Severity,
+			}
+		}
+	}
+
+	for _, host := range hosts {
+		if _, err := tx.Exec(
+			`INSERT INTO hosts (hostname, sender, first_seen, last_seen, message_count, last_severity)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (hostname) DO UPDATE SET
+			   sender        = excluded.sender,
+			   last_seen     = max(last_seen, excluded.last_seen),
+			   message_count = message_count + excluded.message_count,
+			   last_severity = excluded.last_severity`,
+			host.Hostname, host.Sender, host.FirstSeen, host.LastSeen, host.Count, host.LastSeverity); err != nil {
+			tx.Rollback()
+			metrics.DBWriteErrors.Inc()
+			w.recordError(&w.lastWriteError, err)
+			w.restoreRows(rows)
+			w.logger.Error("Failed to upsert host", "err", err)
+			return 0, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		metrics.DBWriteErrors.Inc()
+		w.recordError(&w.lastWriteError, err)
+		w.restoreRows(rows)
+		w.logger.Error("Failed to commit transaction", "err", err)
+		return 0, err
+	}
+
+	w.mu.Lock()
+	now := time.Now()
+	w.lastWriteAt = &now
+	w.lastWriteError = nil
+	w.mu.Unlock()
+
+	duration := time.Since(start).Seconds()
+	metrics.DBBatchDuration.Observe(duration)
+	metrics.DBRowsWritten.Add(float64(len(rows)))
+	w.logger.Debug("Flushed messages to database",
+		"count", len(rows),
+		"durationSeconds", duration)
+
+	return len(rows), nil
+}
+
+// Stop stops timers and closes the database
+func (w *Writer) Stop() error {
+	w.cancel()
+
+	if w.flushTicker != nil {
+		w.flushTicker.Stop()
+	}
+
+	// Wait for the loops, then write what is left
+	w.wg.Wait()
+
+	if _, err := w.Flush(); err != nil {
+		w.logger.Warn("Final database flush failed", "err", err)
+	}
+
+	w.mu.Lock()
+	db := w.db
+	w.db = nil
+	w.mu.Unlock()
+
+	if db == nil {
+		return nil
+	}
+
+	if _, err := db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		w.logger.Warn("WAL checkpoint failed", "err", err)
+	}
+	if err := db.Close(); err != nil {
+		return err
+	}
+
+	w.logger.Info("Database writer stopped")
+	return nil
+}
+
+// GetStatus returns the current status
+func (w *Writer) GetStatus() map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	var sizeBytes int64
+	info, err := os.Stat(w.dbPath)
+	if err == nil {
+		sizeBytes = info.Size()
+	}
+
+	status := map[string]any{
+		"path":          w.dbPath,
+		"isOpen":        w.db != nil,
+		"schemaVersion": SchemaVersion,
+		"pendingRows":   len(w.pending),
+		"sizeBytes":     sizeBytes,
+	}
+
+	if w.lastWriteAt != nil {
+		status["lastWriteAt"] = w.lastWriteAt
+	}
+
+	if w.lastWriteError != nil {
+		status["lastWriteError"] = w.lastWriteError
+	}
+
+	return status
+}
+
+// Private methods
+
+// migrate brings the schema up to date
+func (w *Writer) migrate() (int, int, error) {
+	conn, err := w.db.Conn(context.Background())
+	if err != nil {
+		return 0, 0, err
+	}
+	defer conn.Close()
+
+	var appID, version int
+	if err := conn.QueryRowContext(context.Background(), "PRAGMA application_id").Scan(&appID); err != nil {
+		return 0, 0, err
+	}
+	if err := conn.QueryRowContext(context.Background(), "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, 0, err
+	}
+
+	var objectCount int
+	if err := conn.QueryRowContext(context.Background(), "SELECT count(*) FROM sqlite_schema").Scan(&objectCount); err != nil {
+		return 0, 0, err
+	}
+
+	isNew := appID == 0 && version == 0 && objectCount == 0
+
+	if !isNew && appID != ApplicationID {
+		return version, version, fmt.Errorf("database is not a Phylax message store (application_id %d)", appID)
+	}
+
+	if version > SchemaVersion {
+		return version, version, fmt.Errorf("database schema version %d is newer than supported (%d)", version, SchemaVersion)
+	}
+
+	from := version
+
+	for v := version + 1; v <= SchemaVersion; v++ {
+		if _, err := conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); err != nil {
+			return from, SchemaVersion, err
+		}
+
+		schema := w.getMigration(v)
+		if _, err := conn.ExecContext(context.Background(), schema); err != nil {
+			conn.ExecContext(context.Background(), "ROLLBACK")
+			return from, SchemaVersion, fmt.Errorf("migration to schema version %d failed: %w", v, err)
+		}
+
+		if _, err := conn.ExecContext(context.Background(), fmt.Sprintf("PRAGMA user_version = %d", v)); err != nil {
+			conn.ExecContext(context.Background(), "ROLLBACK")
+			return from, SchemaVersion, err
+		}
+
+		if isNew && v == 1 {
+			if _, err := conn.ExecContext(context.Background(), fmt.Sprintf("PRAGMA application_id = %d", ApplicationID)); err != nil {
+				conn.ExecContext(context.Background(), "ROLLBACK")
+				return from, SchemaVersion, err
+			}
+		}
+
+		if _, err := conn.ExecContext(context.Background(), "COMMIT"); err != nil {
+			return from, SchemaVersion, err
+		}
+	}
+
+	return from, SchemaVersion, nil
+}
+
+// getMigration returns the SQL for a specific schema version
+func (w *Writer) getMigration(version int) string {
+	if version == 1 {
+		return `
+CREATE TABLE messages (
+  id              INTEGER PRIMARY KEY,
+  received_at     INTEGER NOT NULL,
+  timestamp       INTEGER NOT NULL,
+  sender          TEXT,
+  hostname        TEXT    NOT NULL,
+  facility        INTEGER,
+  severity        INTEGER,
+  tag             TEXT,
+  message         TEXT    NOT NULL,
+  format          TEXT    NOT NULL,
+  structured_data TEXT
+);
+
+CREATE INDEX messages_received_at ON messages (received_at);
+CREATE INDEX messages_hostname_received_at ON messages (hostname, received_at);
+CREATE INDEX messages_severity_received_at ON messages (severity, received_at);
+
+CREATE VIRTUAL TABLE messages_fts USING fts5 (
+  message, tag, hostname,
+  content = 'messages',
+  content_rowid = 'id',
+  tokenize = 'unicode61'
+);
+
+CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts (rowid, message, tag, hostname)
+  VALUES (new.id, new.message, new.tag, new.hostname);
+END;
+
+CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts (messages_fts, rowid, message, tag, hostname)
+  VALUES ('delete', old.id, old.message, old.tag, old.hostname);
+END;
+
+CREATE TABLE hosts (
+  hostname      TEXT PRIMARY KEY,
+  sender        TEXT,
+  first_seen    INTEGER NOT NULL,
+  last_seen     INTEGER NOT NULL,
+  message_count INTEGER NOT NULL,
+  last_severity INTEGER
+) WITHOUT ROWID;
+`
+	}
+	return ""
+}
+
+// cleanup deletes messages older than the retention period
+func (w *Writer) cleanup(now time.Time) error {
+	w.mu.Lock()
+	db := w.db
+	w.mu.Unlock()
+	if db == nil || w.retentionDays <= 0 {
+		return nil
+	}
+
+	cutoff := now.Add(-time.Duration(w.retentionDays) * dayMs).UnixMilli()
+	deleted := 0
+
+	for {
+		result, err := db.ExecContext(w.ctx,
+			fmt.Sprintf(`DELETE FROM messages WHERE id IN (
+				SELECT id FROM messages WHERE received_at < ? ORDER BY id LIMIT %d
+			)`, RetentionBatchSize),
+			cutoff)
+
+		if err != nil {
+			w.recordError(&w.lastRetentionError, err)
+			w.logger.Error("Failed to delete old messages", "err", err)
+			return err
+		}
+
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+
+		if changes < int64(RetentionBatchSize) {
+			break
+		}
+	}
+
+	metrics.DBRowsDeleted.Add(float64(deleted))
+	if deleted > 0 {
+		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
+			w.logger.Warn("Incremental vacuum failed", "err", err)
+		}
+
+		w.logger.Info("Deleted expired messages",
+			"deleted", deleted,
+			"olderThan", now.Add(-time.Duration(w.retentionDays)*dayMs))
+	}
+
+	return nil
+}
+
+// flushLoop periodically flushes pending messages
+func (w *Writer) flushLoop() {
+	defer w.wg.Done()
+	for {
+		select {
+		case <-w.ctx.Done():
+			return
+		case <-w.flushTicker.C:
+			w.Flush()
+		}
+	}
+}
+
+// retentionLoop runs the retention at startup and daily at 00:45 local time
+func (w *Writer) retentionLoop() {
+	defer w.wg.Done()
+	w.runRetention()
+	for {
+		timer := time.NewTimer(time.Until(schedule.NextDaily(time.Now(), retentionHour, retentionMinute)))
+		select {
+		case <-w.ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+			w.runRetention()
+		}
+	}
+}
+
+// runRetention runs one cleanup without overlapping runs. A successful run
+// clears the last retention error.
+func (w *Writer) runRetention() {
+	w.mu.Lock()
+	if w.isCleaning {
+		w.mu.Unlock()
+		return
+	}
+	w.isCleaning = true
+	w.mu.Unlock()
+
+	err := w.cleanup(time.Now())
+
+	w.mu.Lock()
+	now := time.Now()
+	w.lastRetentionRunAt = &now
+	if err == nil {
+		w.lastRetentionError = nil
+	}
+	w.isCleaning = false
+	w.mu.Unlock()
+}
+
+// HealthStatus is the state of the database writer for the health check.
+type HealthStatus struct {
+	Path               string
+	IsOpen             bool
+	PendingRows        int
+	SizeBytes          int64 // database file plus WAL file
+	LastWriteError     *ErrorRecord
+	LastRetentionError *ErrorRecord
+}
+
+// PendingRows returns the number of messages waiting for the next batch.
+func (w *Writer) PendingRows() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.pending)
+}
+
+// SizeBytes returns the size of the database file plus its WAL file.
+func (w *Writer) SizeBytes() int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.sizeBytes()
+}
+
+// HealthStatus returns the state of the database writer.
+func (w *Writer) HealthStatus() HealthStatus {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return HealthStatus{
+		Path:               w.dbPath,
+		IsOpen:             w.db != nil,
+		PendingRows:        len(w.pending),
+		SizeBytes:          w.sizeBytes(),
+		LastWriteError:     w.lastWriteError,
+		LastRetentionError: w.lastRetentionError,
+	}
+}
+
+// sizeBytes returns the size of the database file plus its WAL file.
+func (w *Writer) sizeBytes() int64 {
+	var size int64
+	for _, suffix := range []string{"", "-wal"} {
+		if info, err := os.Stat(w.dbPath + suffix); err == nil {
+			size += info.Size()
+		}
+	}
+	return size
+}
+
+// restoreRows puts failed rows back in the buffer
+func (w *Writer) restoreRows(rows []MessageRow) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	merged := make([]MessageRow, 0, len(rows)+len(w.pending))
+	merged = append(merged, rows...)
+	merged = append(merged, w.pending...)
+	w.pending = merged
+
+	if len(w.pending) > MaxPendingRows {
+		dropped := len(w.pending) - MaxPendingRows
+		w.pending = append([]MessageRow(nil), w.pending[dropped:]...)
+		metrics.DBRowsDropped.Add(float64(dropped))
+		w.logger.Error(fmt.Sprintf("Database buffer full, dropped %d oldest messages", dropped))
+	}
+}
+
+// recordError records an error with timestamp
+func (w *Writer) recordError(errRecord **ErrorRecord, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	*errRecord = &ErrorRecord{
+		At:      time.Now(),
+		Message: err.Error(),
+	}
+}

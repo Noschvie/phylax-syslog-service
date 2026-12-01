@@ -26,14 +26,14 @@ Read-only web GUI in its own container, in the look and feel of TasmoFleet and t
 
 Design: [design/service-go-design-v0.2.md](design/service-go-design-v0.2.md) (all decisions taken)
 
-- [ ] Phase 0: golden corpus and contract tests against the Node.js service
-- [ ] Phase 1: Go skeleton, receiver, parser and formatter
-- [ ] Phase 2: files (rotation, limit, ZIP, retention, shutdown)
-- [ ] Phase 3: database, heartbeat, health and metrics
+- [x] Phase 0: golden corpus and contract tests against the Node.js service
+- [x] Phase 1: Go skeleton, receiver, parser and formatter
+- [x] Phase 2: files (rotation, limit, ZIP, retention, shutdown)
+- [x] Phase 3: database, heartbeat, health and metrics
 - [ ] Phase 4: preview image, replay of real traffic, measurements
-- [ ] Phase 5: switch and removal of the Node.js implementation
+- [x] Phase 5: switch and removal of the Node.js implementation (#75)
 
 ### Tests
 
-- [ ] Tests for `HeartbeatSender` and `LogZipper`
+- [x] Tests for the heartbeat sender and the compression
 - [ ] Load test (messages per second on a Raspberry Pi)

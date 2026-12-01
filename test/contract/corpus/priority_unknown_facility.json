@@ -1,0 +1,28 @@
+{
+  "name": "priority_unknown_facility",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<999>Dec  1 12:00:14 server01 app: Facility out of range",
+    "hex": "3c3939393e4465632020312031323a30303a3134207365727665723031206170703a20466163696c697479206f7574206f662072616e6765"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 12:00:14.000 server01 [app] Facility out of range",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:14.000 server01 [app] Facility out of range"
+  },
+  "parsed": {
+    "format": "rfc3164",
+    "hostname": "server01",
+    "priority": 999,
+    "facility": 124,
+    "facilityName": "UNKNOWN",
+    "level": 7,
+    "levelName": "DEBUG",
+    "tag": "app",
+    "message": "Facility out of range",
+    "structuredData": null,
+    "timestamp": "2026-12-01T11:00:14.000Z",
+    "parseError": false
+  }
+}
