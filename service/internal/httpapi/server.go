@@ -1,15 +1,17 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/health"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/common/expfmt"
 )
 
 // HealthFunc returns the current health report.
@@ -19,21 +21,19 @@ type HealthFunc func() health.Report
 type Server struct {
 	config     *config.Config
 	logger     *logging.Logger
-	version    string
-	startTime  time.Time
 	health     HealthFunc
+	gatherer   prometheus.Gatherer
 	httpServer *http.Server
 }
 
-// NewServer creates a new HTTP API server; version is reported in /metrics,
-// getHealth builds the report of /health.
-func NewServer(cfg *config.Config, logger *logging.Logger, version string, getHealth HealthFunc) *Server {
+// NewServer creates a new HTTP API server; getHealth builds the report of
+// /health, gatherer provides the metrics of /metrics.
+func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc, gatherer prometheus.Gatherer) *Server {
 	s := &Server{
-		config:    cfg,
-		logger:    logger,
-		version:   version,
-		startTime: time.Now(),
-		health:    getHealth,
+		config:   cfg,
+		logger:   logger,
+		health:   getHealth,
+		gatherer: gatherer,
 	}
 
 	addr := fmt.Sprintf("%s:%d", s.config.HealthHost, s.config.HealthPort)
@@ -108,36 +108,25 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	send(w, r, report.HTTPStatus(), "application/json; charset=utf-8", append(body, '\n'))
 }
 
+// MetricsContentType is the Prometheus text exposition format, as in Node.js.
+const MetricsContentType = "text/plain; version=0.0.4; charset=utf-8"
+
 // handleMetrics handles GET /metrics (Prometheus text format)
 func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	uptime := int64(time.Since(s.startTime).Seconds())
-	startUnix := s.startTime.Unix()
+	families, err := s.gatherer.Gather()
+	if err != nil {
+		// Partial results are still useful; client_golang returns what it could gather
+		s.logger.Warn("Error gathering metrics", logging.Any("error", err))
+	}
 
-	// TODO: Implement actual metrics collection
-	metrics := fmt.Sprintf(`# HELP phylax_syslog_build_info Phylax Syslog Service build information
-# TYPE phylax_syslog_build_info gauge
-phylax_syslog_build_info{version="%s",go="1.23"} 1
-
-# HELP phylax_syslog_uptime_seconds Service uptime in seconds
-# TYPE phylax_syslog_uptime_seconds gauge
-phylax_syslog_uptime_seconds %d
-
-# HELP process_start_time_seconds Unix timestamp when the process started
-# TYPE process_start_time_seconds gauge
-process_start_time_seconds %d
-
-# HELP process_resident_memory_bytes Resident memory size in bytes
-# TYPE process_resident_memory_bytes gauge
-process_resident_memory_bytes 0
-
-# HELP go_memstats_heap_inuse_bytes Memory used by heap objects
-# TYPE go_memstats_heap_inuse_bytes gauge
-go_memstats_heap_inuse_bytes 0
-
-# HELP go_goroutines Number of goroutines
-# TYPE go_goroutines gauge
-go_goroutines 0
-`, s.version, uptime, startUnix)
-
-	send(w, r, http.StatusOK, "text/plain; version=0.0.4; charset=utf-8", []byte(metrics))
+	var buf bytes.Buffer
+	encoder := expfmt.NewEncoder(&buf, expfmt.NewFormat(expfmt.TypeTextPlain))
+	for _, family := range families {
+		if err := encoder.Encode(family); err != nil {
+			s.logger.Error("Error handling HTTP request", logging.Any("path", r.URL.Path), logging.Any("error", err))
+			send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8", []byte("Internal error\n"))
+			return
+		}
+	}
+	send(w, r, http.StatusOK, MetricsContentType, buf.Bytes())
 }

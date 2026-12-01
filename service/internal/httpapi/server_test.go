@@ -14,11 +14,12 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/health"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func newTestServer(report health.Report) *Server {
 	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	return NewServer(&config.Config{}, log, "test", func() health.Report { return report })
+	return NewServer(&config.Config{}, log, func() health.Report { return report }, prometheus.NewRegistry())
 }
 
 func do(s *Server, method, path string) *httptest.ResponseRecorder {

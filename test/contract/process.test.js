@@ -306,30 +306,105 @@ describe('Contract Tests - Service Process', () => {
   });
 
   describe('Metrics Endpoint', () => {
-    test('GET /metrics returns Prometheus text format', async () => {
+    // Every service metric with its type (docs/monitoring.md)
+    const METRICS = {
+      messages_received_total: 'counter',
+      received_bytes_total: 'counter',
+      message_errors_total: 'counter',
+      socket_errors_total: 'counter',
+      udp_receive_drops_total: 'counter',
+      udp_receive_queue_bytes: 'gauge',
+      udp_receive_buffer_bytes: 'gauge',
+      lines_written_total: 'counter',
+      write_errors_total: 'counter',
+      lines_dropped_total: 'counter',
+      write_duration_seconds: 'summary',
+      buffered_lines: 'gauge',
+      last_flush_timestamp_seconds: 'gauge',
+      loggers_active: 'gauge',
+      loggers_max: 'gauge',
+      loggers_released_total: 'counter',
+      overflow_messages_total: 'counter',
+      rotations_total: 'counter',
+      compressions_total: 'counter',
+      compression_duration_seconds: 'summary',
+      compression_queue_length: 'gauge',
+      retention_runs_total: 'counter',
+      retention_deleted_files_total: 'counter',
+      db_rows_written_total: 'counter',
+      db_write_errors_total: 'counter',
+      db_rows_dropped_total: 'counter',
+      db_rows_deleted_total: 'counter',
+      db_batch_duration_seconds: 'summary',
+      db_pending_rows: 'gauge',
+      db_size_bytes: 'gauge',
+      build_info: 'gauge',
+    };
+
+    // Value of a sample line, e.g. sample(body, 'phylax_syslog_loggers_max')
+    const sample = (body, series) => {
+      const line = body.split('\n').find((l) => l.startsWith(`${series} `));
+      return line === undefined ? undefined : Number(line.slice(series.length + 1));
+    };
+
+    test('GET /metrics exports every metric with the same name and type', async () => {
+      const service = startService({ env: { SYSLOG_MAX_LOGGERS: '42' } });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+
+        const response = await service.request('/metrics');
+        expect(response.status).toBe(200);
+        expect(response.headers['content-type']).toBe('text/plain; version=0.0.4; charset=utf-8');
+        expect(response.headers['cache-control']).toBe('no-store');
+
+        const body = response.body;
+        for (const [name, type] of Object.entries(METRICS)) {
+          expect(body).toContain(`# TYPE phylax_syslog_${name} ${type}\n`);
+        }
+
+        // Known label values are exported from the start
+        for (const format of ['rfc5424', 'rfc3164', 'phylax', 'fallback']) {
+          expect(sample(body, `phylax_syslog_messages_received_total{format="${format}"}`)).toBe(0);
+        }
+        for (const reason of ['daily', 'size']) {
+          expect(sample(body, `phylax_syslog_rotations_total{reason="${reason}"}`)).toBe(0);
+        }
+        expect(body).toMatch(/^phylax_syslog_build_info\{.*version="[^"]+".*\} 1$/m);
+        expect(sample(body, 'phylax_syslog_loggers_max')).toBe(42);
+        expect(sample(body, 'process_start_time_seconds')).toBeGreaterThan(0);
+        expect(sample(body, 'process_resident_memory_bytes')).toBeGreaterThan(0);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('counters follow received and written messages', async () => {
       const service = startService();
 
       try {
         await service.waitFor('phylax-syslog-service started');
 
-        const { body: response } = await service.request('/metrics');
+        const rfc3164 = '<14>Dec  1 12:00:00 metrichost app: counted';
+        const rfc5424 = '<13>1 2026-12-01T12:00:00.000Z metrichost app - - - counted too';
+        await service.sendSyslog(rfc3164);
+        await service.sendSyslog(rfc5424);
+        await new Promise((resolve) => setTimeout(resolve, 500));
 
-        // Should contain Prometheus format: HELP and TYPE lines
-        expect(response).toContain('# HELP');
-        expect(response).toContain('# TYPE');
-
-        // Should have build info metric
-        expect(response).toContain('phylax_syslog_build_info');
-        expect(response).toContain('version=');
-        expect(response).toContain('go=');
-
-        // Should have process metrics
-        expect(response).toContain('process_start_time_seconds');
-        expect(response).toContain('process_resident_memory_bytes');
-
-        // Should have runtime metrics
-        expect(response).toContain('go_memstats_heap_inuse_bytes');
-        expect(response).toContain('go_goroutines');
+        const { body } = await service.request('/metrics');
+        expect(sample(body, 'phylax_syslog_messages_received_total{format="rfc3164"}')).toBe(1);
+        expect(sample(body, 'phylax_syslog_messages_received_total{format="rfc5424"}')).toBe(1);
+        expect(sample(body, 'phylax_syslog_received_bytes_total')).toBe(
+          Buffer.byteLength(rfc3164) + Buffer.byteLength(rfc5424),
+        );
+        expect(sample(body, 'phylax_syslog_lines_written_total')).toBe(2);
+        expect(sample(body, 'phylax_syslog_loggers_active')).toBe(1);
+        expect(sample(body, 'phylax_syslog_buffered_lines')).toBe(0);
+        expect(sample(body, 'phylax_syslog_write_duration_seconds_count')).toBeGreaterThan(0);
+        expect(sample(body, 'phylax_syslog_last_flush_timestamp_seconds')).toBeGreaterThan(
+          Date.now() / 1000 - 10,
+        );
+        expect(sample(body, 'phylax_syslog_retention_runs_total{result="success"}')).toBe(1);
       } finally {
         await service.cleanup();
       }

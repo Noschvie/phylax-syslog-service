@@ -21,6 +21,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/health"
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 	"github.com/noschvie/phylax-syslog-service/internal/receiver"
 	"github.com/noschvie/phylax-syslog-service/internal/retention"
 	"github.com/noschvie/phylax-syslog-service/internal/writer"
@@ -103,7 +104,35 @@ func main() {
 		}
 		return health.Evaluate(snapshot, Version, time.Since(startTime), time.Now())
 	}
-	httpServer := httpapi.NewServer(cfg, logger, Version, getHealth)
+	metrics.RegisterState(metrics.State{
+		UDPStats: func() (float64, float64, bool) {
+			if !rcv.IsRunning() {
+				return 0, 0, false
+			}
+			stats, ok := receiver.ReadUDPSocketStats(cfg.SyslogPort)
+			return float64(stats.Drops), float64(stats.QueuedBytes), ok
+		},
+		UDPReceiveBuffer: rcv.ReceiveBufferBytes,
+		BufferedLines:    func() float64 { return float64(fileWriter.BufferedLines()) },
+		LastFlushUnix: func() float64 {
+			if at := fileWriter.StorageStatus().LastFlushAt; at != nil {
+				return float64(at.UnixMilli()) / 1000
+			}
+			return 0
+		},
+		LoggersActive:    func() float64 { return float64(fileWriter.Status().Active) },
+		LoggersMax:       func() float64 { return float64(cfg.SyslogMaxLoggers) },
+		CompressionQueue: func() float64 { return float64(fileWriter.StorageStatus().CompressionQueueLength) },
+		DBPendingRows:    func() float64 { return float64(dbWriter.PendingRows()) },
+		DBSizeBytes: func() float64 {
+			if !cfg.SyslogDBEnabled {
+				return 0
+			}
+			return float64(dbWriter.SizeBytes())
+		},
+		Version: Version,
+	})
+	httpServer := httpapi.NewServer(cfg, logger, getHealth, metrics.Registry)
 
 	// Start file writer
 	if err := fileWriter.Start(); err != nil {

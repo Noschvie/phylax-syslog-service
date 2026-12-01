@@ -14,6 +14,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 )
 
 // getTestNowOffset returns the test offset in milliseconds, if set.
@@ -119,8 +120,9 @@ func (r *Receiver) receive(ctx context.Context) {
 		r.logger.Debug("receiver stopped")
 	}()
 
-	// UDP buffer (RFC 5424 max is 480 bytes, some implementations use up to 1024)
-	buffer := make([]byte, 2048)
+	// Largest possible UDP payload: longer messages must not be truncated
+	// (RFC 5424 allows messages beyond 2048 bytes; Node.js receives them whole)
+	buffer := make([]byte, 65535)
 
 	for {
 		select {
@@ -141,9 +143,12 @@ func (r *Receiver) receive(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
+			metrics.SocketErrors.Inc()
 			r.logger.Error("udp read error", logging.Any("error", err))
 			continue
 		}
+
+		metrics.BytesReceived.Add(float64(n))
 
 		// Parse the received datagram
 		payload := buffer[:n]

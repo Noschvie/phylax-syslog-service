@@ -224,3 +224,41 @@ func TestConcurrentWriteAndRelease(t *testing.T) {
 		t.Fatalf("expected %d lines, got %d", lines, got)
 	}
 }
+
+func TestKeepUnwrittenLimitsBuffer(t *testing.T) {
+	fw, out := newTestFileWriter(t, 10, 0)
+	hl := fw.getOrCreateHostLogger("full")
+	hl.mutex.Lock()
+	for i := 0; i < MaxBufferedLines+10; i++ {
+		hl.buffer = append(hl.buffer, fmt.Sprintf("line %d", i))
+	}
+	// The first 5 lines were written before the error
+	hl.keepUnwrittenLocked(5)
+	n, first := len(hl.buffer), hl.buffer[0]
+	hl.mutex.Unlock()
+
+	if n != MaxBufferedLines {
+		t.Fatalf("buffer has %d lines, want %d", n, MaxBufferedLines)
+	}
+	if first != "line 10" {
+		t.Fatalf("oldest lines must be dropped first, buffer starts with %q", first)
+	}
+	if !strings.Contains(out.String(), "Write buffer full, dropped 5 oldest messages") {
+		t.Fatalf("missing log:\n%s", out.String())
+	}
+}
+
+func TestEmptyFileIsNotRotated(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	hl := fw.getOrCreateHostLogger("empty")
+	hl.mutex.Lock()
+	hl.rotateFileLocked(time.Now(), "size")
+	hl.mutex.Unlock()
+
+	entries, _ := os.ReadDir(fw.logDir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "empty.") && e.Name() != "empty.log" {
+			t.Fatalf("empty file was rotated to %s", e.Name())
+		}
+	}
+}

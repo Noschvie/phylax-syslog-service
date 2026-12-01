@@ -16,6 +16,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 	"github.com/noschvie/phylax-syslog-service/internal/schedule"
 
 	// Pure-Go SQLite driver (same as the viewer): works with CGO_ENABLED=0
@@ -201,6 +202,7 @@ func (w *Writer) Add(m *message.Message) {
 	if len(w.pending) > MaxPendingRows {
 		dropped := len(w.pending) - MaxPendingRows
 		w.pending = append([]MessageRow(nil), w.pending[dropped:]...)
+		metrics.DBRowsDropped.Add(float64(dropped))
 		w.logger.Error(fmt.Sprintf("Database buffer full, dropped %d oldest messages", dropped))
 	}
 }
@@ -224,6 +226,7 @@ func (w *Writer) Flush() (int, error) {
 	start := time.Now()
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
+		metrics.DBWriteErrors.Inc()
 		w.recordError(&w.lastWriteError, err)
 		w.restoreRows(rows)
 		w.logger.Error("Failed to begin transaction", "err", err)
@@ -239,6 +242,7 @@ func (w *Writer) Flush() (int, error) {
 			row.ReceivedAt, row.Timestamp, row.Sender, row.Hostname, row.Facility, row.Severity,
 			row.Tag, row.Message, row.Format, row.StructuredData); err != nil {
 			tx.Rollback()
+			metrics.DBWriteErrors.Inc()
 			w.recordError(&w.lastWriteError, err)
 			w.restoreRows(rows)
 			w.logger.Error("Failed to insert message", "err", err)
@@ -274,6 +278,7 @@ func (w *Writer) Flush() (int, error) {
 			   last_severity = excluded.last_severity`,
 			host.Hostname, host.Sender, host.FirstSeen, host.LastSeen, host.Count, host.LastSeverity); err != nil {
 			tx.Rollback()
+			metrics.DBWriteErrors.Inc()
 			w.recordError(&w.lastWriteError, err)
 			w.restoreRows(rows)
 			w.logger.Error("Failed to upsert host", "err", err)
@@ -282,6 +287,7 @@ func (w *Writer) Flush() (int, error) {
 	}
 
 	if err := tx.Commit(); err != nil {
+		metrics.DBWriteErrors.Inc()
 		w.recordError(&w.lastWriteError, err)
 		w.restoreRows(rows)
 		w.logger.Error("Failed to commit transaction", "err", err)
@@ -295,6 +301,8 @@ func (w *Writer) Flush() (int, error) {
 	w.mu.Unlock()
 
 	duration := time.Since(start).Seconds()
+	metrics.DBBatchDuration.Observe(duration)
+	metrics.DBRowsWritten.Add(float64(len(rows)))
 	w.logger.Debug("Flushed messages to database",
 		"count", len(rows),
 		"durationSeconds", duration)
@@ -518,6 +526,7 @@ func (w *Writer) cleanup(now time.Time) error {
 		}
 	}
 
+	metrics.DBRowsDeleted.Add(float64(deleted))
 	if deleted > 0 {
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed", "err", err)
@@ -593,6 +602,20 @@ type HealthStatus struct {
 	LastRetentionError *ErrorRecord
 }
 
+// PendingRows returns the number of messages waiting for the next batch.
+func (w *Writer) PendingRows() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.pending)
+}
+
+// SizeBytes returns the size of the database file plus its WAL file.
+func (w *Writer) SizeBytes() int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.sizeBytes()
+}
+
 // HealthStatus returns the state of the database writer.
 func (w *Writer) HealthStatus() HealthStatus {
 	w.mu.Lock()
@@ -631,6 +654,7 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 	if len(w.pending) > MaxPendingRows {
 		dropped := len(w.pending) - MaxPendingRows
 		w.pending = append([]MessageRow(nil), w.pending[dropped:]...)
+		metrics.DBRowsDropped.Add(float64(dropped))
 		w.logger.Error(fmt.Sprintf("Database buffer full, dropped %d oldest messages", dropped))
 	}
 }

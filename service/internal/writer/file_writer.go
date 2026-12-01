@@ -15,6 +15,7 @@ import (
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 )
 
 // getNowWithTestOffset returns current time, adjusted by PHYLAX_TEST_NOW_OFFSET if set (in milliseconds).
@@ -52,6 +53,10 @@ func getNowWithTestOffset() time.Time {
 // OverflowLoggerName is the shared logger for hosts that arrive while
 // SYSLOG_MAX_LOGGERS is reached.
 const OverflowLoggerName = "_overflow"
+
+// MaxBufferedLines is the maximum number of lines a logger keeps after
+// repeated write errors; older lines are dropped (same as Node.js).
+const MaxBufferedLines = 100000
 
 // overflowWarningInterval is the minimum time between two "logger limit
 // reached" warnings.
@@ -220,6 +225,15 @@ func (fw *FileWriter) Flush() error {
 	return lastErr
 }
 
+// BufferedLines returns the number of lines received but not yet written.
+func (fw *FileWriter) BufferedLines() int {
+	total := 0
+	for _, hl := range fw.allLoggers() {
+		total += hl.bufferedLines()
+	}
+	return total
+}
+
 // StorageStatus returns the state of writing, flushing and compressing.
 func (fw *FileWriter) StorageStatus() StorageStatus {
 	var status StorageStatus
@@ -299,6 +313,7 @@ func (fw *FileWriter) releaseIdleLoggers(now time.Time) int {
 		}
 	}
 	fw.releasedTotal += uint64(released)
+	metrics.LoggersReleased.Add(float64(released))
 	active := len(fw.loggers)
 	fw.loggersMutex.Unlock()
 
@@ -378,6 +393,7 @@ func (fw *FileWriter) overflowLoggerLocked(key string) *HostLogger {
 
 	fw.overflowMessages++
 	fw.overflowMessagesTotal++
+	metrics.OverflowMessages.Inc()
 	now := time.Now()
 	fw.lastOverflowAt = now
 	if now.Sub(fw.lastOverflowWarningAt) >= overflowWarningInterval {
@@ -413,7 +429,14 @@ func (fw *FileWriter) rotationLoop() {
 // compressionWorker processes files for ZIP compression.
 func (fw *FileWriter) compressionWorker() {
 	for filePath := range fw.compressionQueue {
+		start := time.Now()
 		err := fw.compressFile(filePath)
+		if err != nil {
+			metrics.Compressions.WithLabelValues("failure").Inc()
+		} else {
+			metrics.CompressionDuration.Observe(time.Since(start).Seconds())
+			metrics.Compressions.WithLabelValues("success").Inc()
+		}
 		fw.statusMutex.Lock()
 		if err != nil {
 			fw.lastCompressionFailure = &CompressionFailure{At: time.Now(), File: filepath.Base(filePath), Message: err.Error()}
@@ -522,7 +545,7 @@ func (hl *HostLogger) Write(message string) error {
 		if err := hl.flushLocked(); err != nil {
 			return err
 		}
-		hl.rotateFileLocked(getNowWithTestOffset())
+		hl.rotateFileLocked(getNowWithTestOffset(), "size")
 	}
 
 	hl.buffer = append(hl.buffer, message)
@@ -551,39 +574,68 @@ func (hl *HostLogger) flushLocked() error {
 
 	if hl.file == nil {
 		if err := hl.ensureFile(); err != nil {
+			metrics.WriteErrors.Inc()
+			hl.keepUnwrittenLocked(0)
 			hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 			return err
 		}
 	}
 
+	start := time.Now()
 	for i, line := range hl.buffer {
 		if _, err := hl.file.WriteString(line + "\n"); err != nil {
 			// Keep only the lines not written yet, so a retry does not
 			// duplicate the ones before
-			hl.buffer = append(hl.buffer[:0], hl.buffer[i:]...)
-			hl.bufferBytes = 0
-			for _, rest := range hl.buffer {
-				hl.bufferBytes += len(rest) + 1
-			}
+			metrics.LinesWritten.Add(float64(i))
+			hl.keepUnwrittenLocked(i)
+			metrics.WriteErrors.Inc()
 			hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 			hl.logger.Error("write failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 			return err
 		}
 		hl.currentSize += int64(len(line) + 1)
 	}
+	written := len(hl.buffer)
 
 	hl.buffer = hl.buffer[:0]
 	hl.bufferBytes = 0
 
 	// Sync to disk
 	if err := hl.file.Sync(); err != nil {
+		metrics.WriteErrors.Inc()
 		hl.lastWriteError = &ErrorRecord{At: time.Now(), Message: err.Error()}
 		hl.logger.Error("sync failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 		return err
 	}
 
+	metrics.WriteDuration.Observe(time.Since(start).Seconds())
+	metrics.LinesWritten.Add(float64(written))
 	hl.lastWriteError = nil
 	return nil
+}
+
+// keepUnwrittenLocked drops the first written lines from the buffer after a
+// failed write and limits it to MaxBufferedLines, dropping the oldest lines
+// (must hold mutex).
+func (hl *HostLogger) keepUnwrittenLocked(written int) {
+	hl.buffer = append(hl.buffer[:0], hl.buffer[written:]...)
+	if len(hl.buffer) > MaxBufferedLines {
+		dropped := len(hl.buffer) - MaxBufferedLines
+		hl.buffer = append(hl.buffer[:0], hl.buffer[dropped:]...)
+		metrics.LinesDropped.Add(float64(dropped))
+		hl.logger.Error(fmt.Sprintf("%s: Write buffer full, dropped %d oldest messages", hl.hostname, dropped))
+	}
+	hl.bufferBytes = 0
+	for _, line := range hl.buffer {
+		hl.bufferBytes += len(line) + 1
+	}
+}
+
+// bufferedLines returns the number of lines not yet written.
+func (hl *HostLogger) bufferedLines() int {
+	hl.mutex.Lock()
+	defer hl.mutex.Unlock()
+	return len(hl.buffer)
 }
 
 // lastWriteErrorMessage returns the message of the last failed flush, or ""
@@ -610,12 +662,14 @@ func (hl *HostLogger) checkDateRotationLocked() {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	if today.After(hl.lastRotateDate) {
-		hl.rotateFileLocked(today)
+		hl.rotateFileLocked(today, "daily")
 	}
 }
 
-// rotateFileLocked rotates the current log file (must hold mutex).
-func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
+// rotateFileLocked rotates the current log file (must hold mutex). reason is
+// "daily" or "size" (for metrics). An empty file is not rotated, so no empty
+// archives are created.
+func (hl *HostLogger) rotateFileLocked(rotateDate time.Time, reason string) {
 	// Close current file
 	if hl.file != nil {
 		hl.file.Close()
@@ -623,7 +677,7 @@ func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
 	}
 
 	// Rename current file to dated name
-	if _, err := os.Stat(hl.logFilePath); err == nil {
+	if info, err := os.Stat(hl.logFilePath); err == nil && info.Size() > 0 {
 		dateStr := hl.lastRotateDate.Format("2006-01-02")
 		// Build rotated path: strip .log, add date, sequence, then .log
 		// Example: rothost.log -> rothost.2026-12-01.1.log
@@ -647,6 +701,7 @@ func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
 			hl.logger.Error("rotation rename failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
 		} else {
 			hl.logger.Info("file rotated", logging.Any("hostname", hl.hostname), logging.Any("old", rotatedPath))
+			metrics.Rotations.WithLabelValues(reason).Inc()
 			// Queue for compression
 			if hl.onRotate != nil {
 				hl.onRotate(rotatedPath)
