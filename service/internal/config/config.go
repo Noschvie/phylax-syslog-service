@@ -58,104 +58,140 @@ func LoadEnvFile() {
 	readEnvFile(".env")
 }
 
-// Load reads configuration from .env file and environment variables
+// Load reads the configuration from the environment (after .env) and
+// validates it with the rules of the Node.js implementation. An empty
+// variable means its default. The first invalid value is returned as error.
 func Load() (*Config, error) {
-	// First read .env file if it exists
 	readEnvFile(".env")
 
-	cfg := &Config{}
+	v := &validator{}
+	cfg := &Config{
+		LogFormat: v.oneOf("LOG_FORMAT", "json", "json", "text"),
+		LogLevel:  v.str("LOG_LEVEL", "info"),
 
-	// Logging
-	cfg.LogFormat = getenv("LOG_FORMAT", "json")
-	if cfg.LogFormat != "json" && cfg.LogFormat != "text" {
-		return nil, fmt.Errorf("invalid LOG_FORMAT: %s (must be 'json' or 'text')", cfg.LogFormat)
+		SyslogPort:          v.port("SYSLOG_PORT", 514),
+		SyslogUDPBufferSize: v.greaterThan("SYSLOG_UDP_BUFFER_SIZE", 1048576, 0),
+		SyslogLogDir:        v.str("SYSLOG_LOG_DIR", "./logs"),
+		// At least 1 MiB
+		SyslogFileSizeLimit: v.greaterThan("SYSLOG_FILE_SIZE_LIMIT", 52428800, 1048576),
+		SyslogFlushInterval: v.greaterThan("SYSLOG_FLUSH_INTERVAL", 5000, 0),
+		SyslogLogFormat:     v.str("SYSLOG_LOG_FORMAT", "standard"),
+		SyslogMaxLoggers:    v.greaterThan("SYSLOG_MAX_LOGGERS", 1000, 0),
+		SyslogLoggerIdleTO:  v.nonNegative("SYSLOG_LOGGER_IDLE_TIMEOUT", 3600000),
+
+		SyslogDBEnabled:       v.boolean("SYSLOG_DB_ENABLED", false),
+		SyslogDBPath:          v.str("SYSLOG_DB_PATH", "/var/lib/phylax/syslog.db"),
+		SyslogDBFlushInterval: v.greaterThan("SYSLOG_DB_FLUSH_INTERVAL", 1000, 0),
+		SyslogDBRetentionDays: v.nonNegative("SYSLOG_DB_RETENTION_DAYS", 14),
+
+		HealthHost: v.str("HEALTH_HOST", "127.0.0.1"),
+		HealthPort: v.port("HEALTH_PORT", 8091),
+
+		HeartbeatEnabled:     v.boolean("HEARTBEAT_ENABLED", false),
+		HeartbeatPort:        v.port("HEARTBEAT_PORT", 11514),
+		HeartbeatInterval:    v.greaterThan("HEARTBEAT_INTERVAL", 5000, 0),
+		HeartbeatDestination: v.str("HEARTBEAT_DESTINATION", "127.0.0.1"),
+
+		SyslogLogRetentionDays: v.nonNegative("SYSLOG_LOG_RETENTION_DAYS", 30),
+
+		TZ: v.str("TZ", "UTC"),
 	}
-	cfg.LogLevel = getenv("LOG_LEVEL", "info")
-
-	// Syslog Service
-	var err error
-	cfg.SyslogPort, err = getenvInt("SYSLOG_PORT", 514)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_PORT: %w", err)
-	}
-
-	cfg.SyslogUDPBufferSize, err = getenvInt("SYSLOG_UDP_BUFFER_SIZE", 1048576)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_UDP_BUFFER_SIZE: %w", err)
-	}
-
-	cfg.SyslogLogDir = getenv("SYSLOG_LOG_DIR", "./logs")
-	if err := os.MkdirAll(cfg.SyslogLogDir, 0755); err != nil {
-		return nil, fmt.Errorf("cannot create SYSLOG_LOG_DIR: %w", err)
-	}
-
-	cfg.SyslogFileSizeLimit, err = getenvInt("SYSLOG_FILE_SIZE_LIMIT", 52428800)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_FILE_SIZE_LIMIT: %w", err)
-	}
-
-	cfg.SyslogFlushInterval, err = getenvInt("SYSLOG_FLUSH_INTERVAL", 5000)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_FLUSH_INTERVAL: %w", err)
-	}
-
-	cfg.SyslogLogFormat = getenv("SYSLOG_LOG_FORMAT", "standard")
-
-	cfg.SyslogMaxLoggers, err = getenvInt("SYSLOG_MAX_LOGGERS", 1000)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_MAX_LOGGERS: %w", err)
+	if v.err != nil {
+		return nil, v.err
 	}
 
-	cfg.SyslogLoggerIdleTO, err = getenvInt("SYSLOG_LOGGER_IDLE_TIMEOUT", 3600000)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_LOGGER_IDLE_TIMEOUT: %w", err)
+	// The log directory must exist (it is created if missing) and be writable
+	if err := writableDir(cfg.SyslogLogDir); err != nil {
+		return nil, fmt.Errorf("SYSLOG_LOG_DIR directory is not accessible: %s. Error: %w", cfg.SyslogLogDir, err)
 	}
-
-	// Database (optional)
-	cfg.SyslogDBEnabled = getenvBool("SYSLOG_DB_ENABLED", false)
-	cfg.SyslogDBPath = getenv("SYSLOG_DB_PATH", "/var/lib/phylax/syslog.db")
-
-	cfg.SyslogDBFlushInterval, err = getenvInt("SYSLOG_DB_FLUSH_INTERVAL", 1000)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_DB_FLUSH_INTERVAL: %w", err)
-	}
-
-	cfg.SyslogDBRetentionDays, err = getenvInt("SYSLOG_DB_RETENTION_DAYS", 14)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_DB_RETENTION_DAYS: %w", err)
-	}
-
-	// Health & Metrics
-	cfg.HealthHost = getenv("HEALTH_HOST", "127.0.0.1")
-	cfg.HealthPort, err = getenvInt("HEALTH_PORT", 8091)
-	if err != nil {
-		return nil, fmt.Errorf("invalid HEALTH_PORT: %w", err)
-	}
-
-	// Heartbeat (optional)
-	cfg.HeartbeatEnabled = getenvBool("HEARTBEAT_ENABLED", false)
-	cfg.HeartbeatPort, err = getenvInt("HEARTBEAT_PORT", 11514)
-	if err != nil {
-		return nil, fmt.Errorf("invalid HEARTBEAT_PORT: %w", err)
-	}
-
-	cfg.HeartbeatInterval, err = getenvInt("HEARTBEAT_INTERVAL", 5000)
-	if err != nil {
-		return nil, fmt.Errorf("invalid HEARTBEAT_INTERVAL: %w", err)
-	}
-
-	cfg.HeartbeatDestination = getenv("HEARTBEAT_DESTINATION", "127.0.0.1")
-
-	// Log Retention
-	cfg.SyslogLogRetentionDays, err = getenvInt("SYSLOG_LOG_RETENTION_DAYS", 30)
-	if err != nil {
-		return nil, fmt.Errorf("invalid SYSLOG_LOG_RETENTION_DAYS: %w", err)
-	}
-
-	// Timezone
-	cfg.TZ = getenv("TZ", "UTC")
-
 	return cfg, nil
+}
+
+// validator reads variables and keeps the first error.
+type validator struct {
+	err error
+}
+
+func (v *validator) fail(format string, args ...any) {
+	if v.err == nil {
+		v.err = fmt.Errorf(format, args...)
+	}
+}
+
+// str returns the variable, or def when it is unset or empty.
+func (v *validator) str(key, def string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return def
+}
+
+func (v *validator) oneOf(key, def string, allowed ...string) string {
+	value := v.str(key, def)
+	for _, a := range allowed {
+		if value == a {
+			return value
+		}
+	}
+	v.fail("invalid %s: %s (must be one of %s)", key, value, strings.Join(allowed, ", "))
+	return def
+}
+
+func (v *validator) integer(key string, def int) (int, string, bool) {
+	raw := v.str(key, strconv.Itoa(def))
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	return n, raw, err == nil
+}
+
+func (v *validator) port(key string, def int) int {
+	n, raw, ok := v.integer(key, def)
+	if !ok || n < 1 || n > 65535 {
+		v.fail("%s must be a valid port (1-65535), got: %s", key, raw)
+	}
+	return n
+}
+
+func (v *validator) greaterThan(key string, def, min int) int {
+	n, raw, ok := v.integer(key, def)
+	if !ok || n <= min {
+		v.fail("%s must be > %d, got: %s", key, min, raw)
+	}
+	return n
+}
+
+func (v *validator) nonNegative(key string, def int) int {
+	n, raw, ok := v.integer(key, def)
+	if !ok || n < 0 {
+		v.fail("%s must be >= 0, got: %s", key, raw)
+	}
+	return n
+}
+
+// boolean accepts only "true" and "false", like the Node.js implementation.
+func (v *validator) boolean(key string, def bool) bool {
+	switch value := v.str(key, strconv.FormatBool(def)); value {
+	case "true":
+		return true
+	case "false":
+		return false
+	default:
+		v.fail("%s: expected boolean value (true or false), got: %s", key, value)
+		return def
+	}
+}
+
+// writableDir creates dir if needed and checks that it is writable.
+func writableDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".phylax-write-test-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name)
 }
 
 // readEnvFile reads a .env file and sets environment variables
@@ -189,32 +225,6 @@ func readEnvFile(filename string) {
 			}
 		}
 	}
-}
-
-// Helper functions
-func getenv(key, defaultValue string) string {
-	if value, ok := os.LookupEnv(key); ok {
-		return value
-	}
-	return defaultValue
-}
-
-func getenvInt(key string, defaultValue int) (int, error) {
-	if value, ok := os.LookupEnv(key); ok {
-		intVal, err := strconv.Atoi(value)
-		if err != nil {
-			return 0, fmt.Errorf("cannot parse %s=%s as integer: %w", key, value, err)
-		}
-		return intVal, nil
-	}
-	return defaultValue, nil
-}
-
-func getenvBool(key string, defaultValue bool) bool {
-	if value, ok := os.LookupEnv(key); ok {
-		return value == "true" || value == "1" || value == "yes"
-	}
-	return defaultValue
 }
 
 // MustLoad loads configuration and panics on error
