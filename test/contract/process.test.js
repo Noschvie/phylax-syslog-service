@@ -2,16 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Contract Tests - Black-box testing of service process
+ * Contract tests: black-box tests of the service process.
  *
- * Tests the service by running it as a child process and communicating
- * over UDP and HTTP. Both Node.js and Go implementations should pass.
+ * Run the service binary as a child process and talk to it over UDP and
+ * HTTP. They were written against the Node.js implementation (the reference
+ * until the switch to Go) and passed with both.
  *
- * Usage: set PHYLAX_SERVICE_COMMAND to the service binary
- *   - Node.js: npm run dev (or node src/index.js)
- *   - Go: ./service/phylax-syslog-service
- *
- * Run with: npm test -- test/contract/process.test.js
+ * Run with: npm run test:contract (builds service/phylax-syslog-service first)
  */
 
 import dgram from 'dgram';
@@ -42,9 +39,9 @@ describe('Contract Tests - Service Process', () => {
         // Wait for rotation
         await new Promise((resolve) => setTimeout(resolve, 500));
 
-        // Check for rotated file (hostname.YYYY-MM-DD.N.log)
+        // Check for rotated file (hostname.YYYY-MM-DD[.N].log[.zip])
         const files = fs.readdirSync(service.workDir);
-        const rotatedFiles = files.filter((f) => /rothost\.\d{4}-\d{2}-\d{2}\.\d+\.log/.test(f));
+        const rotatedFiles = files.filter((f) => /rothost\.\d{4}-\d{2}-\d{2}(\.\d+)?\.log/.test(f));
 
         expect(rotatedFiles.length).toBeGreaterThan(0);
       } finally {

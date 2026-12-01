@@ -50,6 +50,9 @@ func main() {
 		Version = v
 	}
 
+	// .env first, so LOG_FORMAT and LOG_LEVEL from it apply to the logger
+	config.LoadEnvFile()
+
 	// Initialize logger
 	logger, err := logging.NewLogger()
 	if err != nil {

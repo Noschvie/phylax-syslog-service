@@ -50,6 +50,14 @@ type Config struct {
 	TZ string
 }
 
+// LoadEnvFile loads .env from the current working directory into the
+// environment, if it exists. Variables already set in the environment take
+// precedence. main calls it before the logger reads LOG_FORMAT and LOG_LEVEL;
+// calling it again is harmless.
+func LoadEnvFile() {
+	readEnvFile(".env")
+}
+
 // Load reads configuration from .env file and environment variables
 func Load() (*Config, error) {
 	// First read .env file if it exists
@@ -175,8 +183,8 @@ func readEnvFile(filename string) {
 				(strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) {
 				value = value[1 : len(value)-1]
 			}
-			// Only set if not already in environment
-			if os.Getenv(key) == "" {
+			// Only set if not already in environment (an empty value counts as set)
+			if _, set := os.LookupEnv(key); !set {
 				os.Setenv(key, value)
 			}
 		}
