@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Command phylax-syslog-viewer is the read-only web GUI for the message
+// database of the Phylax Syslog Service.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	// The distroless image has no time zone database; embed it so TZ works.
+	_ "time/tzdata"
+
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/config"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/web"
+)
+
+// version is set at build time: -ldflags "-X main.version=2026.12.15".
+var version = "dev"
+
+func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "version":
+			fmt.Println(version)
+			return
+		case "healthcheck":
+			os.Exit(healthcheck())
+		default:
+			fmt.Fprintf(os.Stderr, "unknown command %q (version, healthcheck)\n", os.Args[1])
+			os.Exit(2)
+		}
+	}
+	if err := run(); err != nil {
+		slog.Error("viewer stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	cfg, err := config.FromEnvironment()
+	if err != nil {
+		return err
+	}
+
+	messages := store.New(cfg.DBPath)
+	defer messages.Close()
+	if err := messages.Check(context.Background()); err != nil {
+		// Not fatal: the service may create the database later. Pages explain the state.
+		logger.Warn("message database not available yet", "path", cfg.DBPath, "reason", err.Error())
+	}
+
+	handler := web.NewHandler(web.Dependencies{
+		Store:    messages,
+		Service:  service.New(cfg.ServiceURL),
+		Location: cfg.Location,
+		Version:  version,
+		Logger:   logger,
+	})
+
+	server := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errs := make(chan error, 1)
+	go func() {
+		logger.Info("Phylax Syslog Viewer started",
+			"version", version, "addr", cfg.HTTPAddr, "database", cfg.DBPath,
+			"service", cfg.ServiceURL, "timeZone", cfg.Location.String())
+		errs <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errs:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		logger.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// healthcheck is the Docker health check of the distroless image (no shell,
+// no wget): GET /healthz of the running viewer on the local port.
+func healthcheck() int {
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8090"
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "invalid HTTP_ADDR:", err)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "unhealthy:", resp.Status)
+		return 1
+	}
+	return 0
+}

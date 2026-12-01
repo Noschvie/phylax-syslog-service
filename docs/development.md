@@ -102,6 +102,7 @@ phylax-syslog-service/
 ├── scripts/
 │   ├── create-fixture-db.js     # Contract fixture database for the viewer
 │   └── update-changelog-for-release.js
+├── viewer/                      # Phylax Syslog Viewer (Go), see viewer/README.md
 ├── docs/                        # Detailed documentation
 ├── .github/                     # Workflows, Dependabot
 ├── Dockerfile
@@ -140,10 +141,10 @@ How the components work together: [architecture.md](architecture.md).
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `test.yml` | push / PR to `main`, `development` | `npm ci`, lint, format check, unit tests, integration tests (Node 26) |
-| `docker-build.yml` | push to `main`, `development`, tags `v*`; PRs (build only) | Multi-arch build (QEMU + Buildx), push to GHCR with SBOM and provenance |
+| `test.yml` | push / PR to `main`, `development` | Service: `npm ci`, lint, format check, unit tests, integration tests (Node 26). Viewer: fixture database, `go mod tidy -diff`, generated templates, `gofmt`, `go vet`, `go test -race`, build |
+| `docker-build.yml` | push to `main`, `development`, tags `v*`; PRs (build only) | Multi-arch build of both images (`phylax-syslog-service`, `phylax-syslog-viewer`), push to GHCR with SBOM and provenance |
 | `create-release.yml` | manual | Release process, see below |
-| `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions; keeps `latest`, `main`, `development` and `v*` |
+| `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions of both packages; keeps `latest`, `main`, `development` and `v*` |
 
 ## Release Process
 

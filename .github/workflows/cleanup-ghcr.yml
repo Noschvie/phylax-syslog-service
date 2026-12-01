@@ -9,13 +9,17 @@ permissions:
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [phylax-syslog-service, phylax-syslog-viewer]
 
     steps:
       - name: Delete SHA-tagged image versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
-          PACKAGE: phylax-syslog-service
+          PACKAGE: ${{ matrix.package }}
         run: |
           echo "Fetching package versions..."
 

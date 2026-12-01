@@ -10,7 +10,7 @@ import globals from 'globals';
 // conflict with Prettier.
 export default [
   {
-    ignores: ['node_modules/', 'coverage/', 'dist/', 'logs/', 'volumes/'],
+    ignores: ['node_modules/', 'coverage/', 'dist/', 'logs/', 'volumes/', 'viewer/'],
   },
   js.configs.recommended,
   {

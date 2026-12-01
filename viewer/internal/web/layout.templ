@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// Layout is the app shell of the TasmoFleet product family, as in the PMSS API Tester:
+// sidebar with brand and navigation, top bar with breadcrumbs and theme toggle.
+templ Layout(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang="en" data-theme="light">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
+			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"historyCacheSize":0}'/>
+			<title>{ meta.Title } · Phylax Syslog Viewer</title>
+			<link rel="preload" href="/static/geist-latin.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href="/static/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
+			<link rel="stylesheet" href="/static/app.css"/>
+			<script src="/static/htmx.min.js" defer></script>
+			<script src="/static/app.js" defer></script>
+		</head>
+		<body hx-boost="true">
+			<div class="app-shell">
+				<aside class="sidebar" aria-label="Main navigation">
+					<a class="brand" href="/" aria-label="Phylax Syslog Viewer home">
+						<span class="brand-mark" aria-hidden="true">S</span>
+						<span class="brand-copy"><strong>PHYLAX</strong><small>Syslog Viewer</small></span>
+					</a>
+					<div class="nav-caption">WORKSPACE</div>
+					<nav>
+						@navItem(meta.Nav == "overview", "/", "▦", "Overview")
+						@navItem(meta.Nav == "messages", "/messages", "≡", "Messages")
+						<span class="nav-item nav-muted"><span class="nav-icon" aria-hidden="true">◉</span><span>Live</span><span class="nav-soon">soon</span></span>
+						<span class="nav-item nav-muted"><span class="nav-icon" aria-hidden="true">⌂</span><span>Hosts</span><span class="nav-soon">soon</span></span>
+					</nav>
+					<div class="sidebar-bottom">
+						<div class="sidebar-rule"></div>
+						<div class="version-label">{ meta.Version }</div>
+					</div>
+				</aside>
+				<main class="main-content">
+					<header class="topbar">
+						<div class="breadcrumbs"><span>Phylax Syslog</span><span class="crumb-separator">/</span><strong>{ meta.Title }</strong></div>
+						<div class="topbar-actions">
+							<button class="theme-toggle" type="button" aria-label="Toggle color scheme" title="Toggle color scheme">
+								<span class="theme-light" aria-hidden="true">☼</span><span class="theme-dark" aria-hidden="true">◐</span>
+							</button>
+						</div>
+					</header>
+					<div class="page-body">
+						{ children... }
+						<footer class="page-footer">
+							Phylax Syslog Viewer <span>·</span> { meta.Version } <span>·</span> times in { meta.TimeZone } <span>·</span> TasmoFleet product family
+						</footer>
+					</div>
+				</main>
+			</div>
+		</body>
+	</html>
+}
+
+templ navItem(active bool, href, icon, label string) {
+	if active {
+		<a class="nav-item active" href={ templ.SafeURL(href) } aria-current="page"><span class="nav-icon" aria-hidden="true">{ icon }</span><span>{ label }</span></a>
+	} else {
+		<a class="nav-item" href={ templ.SafeURL(href) }><span class="nav-icon" aria-hidden="true">{ icon }</span><span>{ label }</span></a>
+	}
+}
+
+templ pageHeading(eyebrow, title, subtitle string) {
+	<div class="page-heading">
+		<div>
+			<div class="eyebrow">{ eyebrow }</div>
+			<h1>{ title }</h1>
+			<p class="subtitle">{ subtitle }</p>
+		</div>
+		<div class="readonly-badge"><span class="lock-icon" aria-hidden="true">▣</span> Read-only</div>
+	</div>
+}
+
+templ unavailableNotice(reason string) {
+	<div class="notice" role="alert"><strong>Message database not available</strong>{ reason }</div>
+}

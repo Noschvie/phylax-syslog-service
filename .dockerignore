@@ -9,6 +9,8 @@ volumes
 test
 docs
 scripts
+viewer
+build
 *.md
 .env
 .env.*
