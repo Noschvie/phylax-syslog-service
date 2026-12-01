@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.8
+------------
+
 ### Changed
 - **The service is now written in Go** (`service/`); the Node.js implementation is removed. Configuration, log files (names, line format, rotation, compression, retention), message database, `/health` and the viewer stay the same: the Go service was tested against recorded results of the Node.js implementation (53 parser cases) and the contract tests were run against both before the switch. The image is a static binary on distroless (no shell).
 - **Migration** when updating from `2026.12.01.7` or earlier:
