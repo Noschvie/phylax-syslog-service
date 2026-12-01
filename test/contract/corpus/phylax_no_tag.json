@@ -1,0 +1,28 @@
+{
+  "name": "phylax_no_tag",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>2026-12-01 11:07:00,456 nas no tag here",
+    "hex": "3c31343e323032362d31322d30312031313a30373a30302c343536206e6173206e6f207461672068657265"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 11:07:00.456 nas no tag here",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 11:07:00.456 nas no tag here"
+  },
+  "parsed": {
+    "format": "phylax",
+    "hostname": "nas",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "no tag here",
+    "structuredData": null,
+    "timestamp": "2026-12-01T10:07:00.456Z",
+    "parseError": false
+  }
+}

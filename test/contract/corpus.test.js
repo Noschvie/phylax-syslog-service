@@ -2,68 +2,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Golden Corpus Contract Tests
+ * Golden corpus: structure of the recorded reference results.
  *
- * Tests the parser and formatter against the golden corpus generated from
- * the Node.js implementation. Both the Node.js and Go implementations
- * must produce identical output lines and parsed fields.
- *
- * Usage: set PHYLAX_SERVICE_COMMAND to the service binary path
- *   - Node.js: npm run dev (or node src/index.js)
- *   - Go: ./phylax-syslog-service
+ * Every file in corpus/ records how the Node.js implementation parsed and
+ * formatted a datagram (test/contract/corpus.generator.js). The Go service
+ * is checked against them in service/internal/message/corpus_test.go; this
+ * test only makes sure no file is incomplete.
  */
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const CORPUS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'corpus');
+const corpusFiles = fs.readdirSync(CORPUS_DIR).filter((f) => f.endsWith('.json'));
 
-const CORPUS_DIR = path.join(__dirname, 'corpus');
-
-describe('Golden Corpus Contract Tests', () => {
-  describe('Parser and Formatter', () => {
-    // Load all corpus files
-    const corpusFiles = fs.readdirSync(CORPUS_DIR).filter((f) => f.endsWith('.json'));
-
-    test.each(corpusFiles)('corpus: %s', (filename) => {
-      const corpusPath = path.join(CORPUS_DIR, filename);
-      const corpus = JSON.parse(fs.readFileSync(corpusPath, 'utf-8'));
-
-      // Test case content verification
-      expect(corpus).toHaveProperty('name');
-      expect(corpus).toHaveProperty('datagram');
-      expect(corpus).toHaveProperty('receptionTime');
-      expect(corpus).toHaveProperty('outputs');
-      expect(corpus).toHaveProperty('parsed');
-
-      expect(corpus.datagram).toHaveProperty('raw');
-      expect(corpus.datagram).toHaveProperty('hex');
-      expect(corpus.outputs).toHaveProperty('standard');
-      expect(corpus.outputs).toHaveProperty('extended');
-
-      expect(corpus.parsed).toHaveProperty('hostname');
-      expect(corpus.parsed).toHaveProperty('priority');
-      expect(corpus.parsed).toHaveProperty('facility');
-      expect(corpus.parsed).toHaveProperty('level');
-      expect(corpus.parsed).toHaveProperty('message');
-      expect(corpus.parsed).toHaveProperty('timestamp');
-    });
+describe('Golden corpus', () => {
+  test('is not empty', () => {
+    expect(corpusFiles.length).toBeGreaterThan(40);
   });
 
-  describe('Service Process', () => {
-    // These tests will be extended to run against the actual service process
-    // They verify that the service can:
-    // - Accept datagrams
-    // - Parse and format them correctly
-    // - Write output lines to files
-    // - Return health/metrics
-    // - Handle shutdown gracefully
+  test.each(corpusFiles)('%s is complete', (filename) => {
+    const corpus = JSON.parse(fs.readFileSync(path.join(CORPUS_DIR, filename), 'utf-8'));
 
-    test.skip('receives and processes datagram (requires PHYLAX_SERVICE_COMMAND)', async () => {
-      // Implementation in phase 2 when the service structure is in place
-      expect(true).toBe(true);
-    });
+    expect(corpus.name).toBe(filename.replace(/\.json$/, ''));
+    expect(typeof corpus.timeZone).toBe('string');
+    expect(corpus.datagram.hex).toMatch(/^([0-9a-f]{2})*$/);
+    expect(Number.isNaN(Date.parse(corpus.receptionTime))).toBe(false);
+    expect(typeof corpus.outputs.standard).toBe('string');
+    expect(typeof corpus.outputs.extended).toBe('string');
+    expect(['rfc5424', 'rfc3164', 'phylax', 'fallback']).toContain(corpus.parsed.format);
+    for (const field of ['hostname', 'facilityName', 'levelName', 'message', 'timestamp']) {
+      expect(typeof corpus.parsed[field]).toBe('string');
+    }
+    for (const field of ['priority', 'facility', 'level']) {
+      expect(typeof corpus.parsed[field]).toBe('number');
+    }
+    expect(typeof corpus.parsed.parseError).toBe('boolean');
   });
 });

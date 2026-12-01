@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_invalid_timestamp",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1 2026-12-01 12:00:00 host app - - - not RFC 3339",
+    "hex": "3c31343e3120323032362d31322d30312031323a30303a303020686f737420617070202d202d202d206e6f74205246432033333339"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 192.0.2.1 <14>1 2026-12-01 12:00:00 host app - - - not RFC 3339",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 192.0.2.1 <14>1 2026-12-01 12:00:00 host app - - - not RFC 3339"
+  },
+  "parsed": {
+    "format": "fallback",
+    "hostname": "192.0.2.1",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": null,
+    "message": "<14>1 2026-12-01 12:00:00 host app - - - not RFC 3339",
+    "structuredData": null,
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": true
+  }
+}

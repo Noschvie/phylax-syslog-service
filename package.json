@@ -19,7 +19,7 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
-    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --testPathPatterns='(config|databaseWriter|env|fixture|health|logRetention|metricsRegistry|syslogLogger|syslogManager|syslogMessage|udpStats|workQueue)\\.test\\.js'",
+    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --testPathPatterns='(config|databaseWriter|env|health|logRetention|metricsRegistry|syslogLogger|syslogManager|syslogMessage|udpStats|workQueue)\\.test\\.js'",
     "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='(integration|monitoring|shutdown)\\.test\\.js' --forceExit",
     "test:contract": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --testPathPatterns='(contract)' --forceExit",
     "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
@@ -32,7 +32,7 @@
     "docker:stop": "docker compose -f docker-compose_dev.yml --profile viewer down",
     "docker:logs": "docker compose -f docker-compose_dev.yml --profile viewer logs -f",
     "clean": "rm -rf logs/ node_modules/ dist/",
-    "fixture:db": "node scripts/create-fixture-db.js",
+    "fixture:db": "cd service && go run ./cmd/create-fixture-db",
     "healthcheck": "node -e \"fetch('http://127.0.0.1:'+(process.env.HEALTH_PORT||8091)+'/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))\"",
     "format:check": "prettier --check ."
   },

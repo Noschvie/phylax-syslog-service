@@ -162,7 +162,7 @@ func (r *Receiver) receive(ctx context.Context) {
 		dg := &message.Datagram{
 			Payload:    append([]byte{}, payload...),
 			ReceivedAt: now,
-			RemoteAddr: remoteAddr.String(),
+			RemoteAddr: remoteAddr.IP.String(),
 			RemotePort: remoteAddr.Port,
 		}
 

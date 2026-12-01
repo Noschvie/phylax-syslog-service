@@ -111,4 +111,4 @@ sqlite> SELECT datetime(received_at / 1000, 'unixepoch', 'localtime'), hostname,
 
 ## Contract Fixture
 
-`npm run fixture:db` writes `build/fixture/syslog.db` with a fixed set of 14 messages (all formats, all severities, multi-line, structured data, two days) using the real writer. It is identical on every run and machine. The viewer tests read it, so a schema change that breaks the viewer fails CI. The messages are listed in `scripts/create-fixture-db.js`.
+`npm run fixture:db` writes `build/fixture/syslog.db` with a fixed set of 14 messages (all formats, all severities, multi-line, structured data, two days) using the real database writer of the service (`go run ./cmd/create-fixture-db` in `service/`). It is identical on every run and machine. The viewer tests read it, so a schema change that breaks the viewer fails CI. The messages are listed in `service/internal/fixture/fixture.go`.

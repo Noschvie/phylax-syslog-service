@@ -1,5 +1,6 @@
 {
   "name": "rfc3164_no_tag",
+  "timeZone": "Europe/Berlin",
   "datagram": {
     "raw": "<14>Dec  1 12:00:02 server01 Raw message",
     "hex": "3c31343e4465632020312031323a30303a303220736572766572303120526177206d657373616765"
@@ -8,9 +9,10 @@
   "senderAddr": "192.0.2.1",
   "outputs": {
     "standard": "2026-12-01 12:00:02.000 server01 Raw message",
-    "extended": "2026-12-01 12:00:02.000 014 01 6 server01 Raw message"
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 12:00:02.000 server01 Raw message"
   },
   "parsed": {
+    "format": "rfc3164",
     "hostname": "server01",
     "priority": 14,
     "facility": 1,
@@ -19,6 +21,7 @@
     "levelName": "INFO",
     "tag": null,
     "message": "Raw message",
+    "structuredData": null,
     "timestamp": "2026-12-01T11:00:02.000Z",
     "parseError": false
   }

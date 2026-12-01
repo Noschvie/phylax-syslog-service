@@ -1,5 +1,6 @@
 {
   "name": "invalid_format",
+  "timeZone": "Europe/Berlin",
   "datagram": {
     "raw": "This is not a valid syslog message at all",
     "hex": "54686973206973206e6f7420612076616c6964207379736c6f67206d65737361676520617420616c6c"
@@ -7,11 +8,12 @@
   "receptionTime": "2026-12-01T12:00:00.000Z",
   "senderAddr": "192.0.2.1",
   "outputs": {
-    "standard": "2026-12-01 13:00:00.000 unknown This is not a valid syslog message at all",
-    "extended": "2026-12-01 13:00:00.000 014 01 6 unknown This is not a valid syslog message at all"
+    "standard": "2026-12-01 13:00:00.000 192.0.2.1 This is not a valid syslog message at all",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 192.0.2.1 This is not a valid syslog message at all"
   },
   "parsed": {
-    "hostname": "unknown",
+    "format": "fallback",
+    "hostname": "192.0.2.1",
     "priority": 14,
     "facility": 1,
     "facilityName": "USER",
@@ -19,7 +21,8 @@
     "levelName": "INFO",
     "tag": null,
     "message": "This is not a valid syslog message at all",
+    "structuredData": null,
     "timestamp": "2026-12-01T12:00:00.000Z",
-    "parseError": "Could not parse message, using fallback"
+    "parseError": true
   }
 }

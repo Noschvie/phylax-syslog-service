@@ -1,0 +1,28 @@
+{
+  "name": "umlauts",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<15>Dec  1 11:09:00 kitchen-display app: Grüße aus der Küche – ✓",
+    "hex": "3c31353e4465632020312031313a30393a3030206b69746368656e2d646973706c6179206170703a204772c3bcc39f652061757320646572204bc3bc63686520e2809320e29c93"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 11:09:00.000 kitchen-display [app] Grüße aus der Küche – ✓",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 11:09:00.000 kitchen-display [app] Grüße aus der Küche – ✓"
+  },
+  "parsed": {
+    "format": "rfc3164",
+    "hostname": "kitchen-display",
+    "priority": 15,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 7,
+    "levelName": "DEBUG",
+    "tag": "app",
+    "message": "Grüße aus der Küche – ✓",
+    "structuredData": null,
+    "timestamp": "2026-12-01T10:09:00.000Z",
+    "parseError": false
+  }
+}

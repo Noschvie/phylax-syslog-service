@@ -149,56 +149,81 @@ describe('Contract Tests - Service Process', () => {
     }, 30000);
   });
 
-  describe('Message Format - Standard', () => {
-    test('output line format matches specification', async () => {
+  describe('Message Format', () => {
+    const readLog = (service, name) =>
+      fs.readFileSync(path.join(service.workDir, name), 'utf-8').trimEnd().split('\n');
+
+    const waitForLog = async (service, name) => {
+      const file = path.join(service.workDir, name);
+      for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return readLog(service, name);
+    };
+
+    test('standard: TIMESTAMP HOSTNAME [TAG] MESSAGE', async () => {
       const service = startService();
 
       try {
         await service.waitFor('phylax-syslog-service started');
+        await service.sendSyslog('<14>Dec  1 12:00:00 testhost app[42]: Test message');
+        await service.sendSyslog('<14>Dec  1 12:00:01 testhost no tag here');
 
-        // Send a test message
-        await service.sendSyslog('<14>Dec  1 12:00:00 testhost app: Test message');
-
-        await new Promise((resolve) => setTimeout(resolve, 500));
-
-        // Read the output file
-        const files = fs.readdirSync(service.workDir).filter((f) => f.endsWith('.log'));
-        expect(files.length).toBeGreaterThan(0);
-
-        const content = fs.readFileSync(path.join(service.workDir, files[0]), 'utf-8');
-
-        // Format: YYYY-MM-DD HH:mm:ss.fff HOSTNAME [TAG] MESSAGE
-        const lines = content.trim().split('\n');
-        expect(lines.length).toBeGreaterThan(0);
-
-        const line = lines[0];
-        // Should contain timestamp, hostname, tag, message
-        expect(line).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}/); // Timestamp
-        expect(line).toContain('testhost'); // Hostname
-        expect(line).toContain('[app]'); // Tag
-        expect(line).toContain('Test message'); // Message
+        const lines = await waitForLog(service, 'testhost.log');
+        expect(lines).toEqual([
+          expect.stringMatching(/^\d{4}-12-01 12:00:00\.000 testhost \[app\] Test message$/),
+          expect.stringMatching(/^\d{4}-12-01 12:00:01\.000 testhost no tag here$/),
+        ]);
       } finally {
         await service.cleanup();
       }
     }, 30000);
 
-    test('control characters are escaped', async () => {
+    test('extended: RECEPTION_TIME SENDER TIMESTAMP HOSTNAME [TAG] MESSAGE', async () => {
+      const service = startService({ env: { SYSLOG_LOG_FORMAT: 'extended' } });
+
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        await service.sendSyslog('<14>Dec  1 12:00:00 exthost app: extended');
+
+        const [line] = await waitForLog(service, 'exthost.log');
+        expect(line).toMatch(
+          /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} 127\.0\.0\.1 \d{4}-12-01 12:00:00\.000 exthost \[app\] extended$/,
+        );
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
+
+    test('control characters are escaped, every message stays on one line', async () => {
       const service = startService();
 
       try {
         await service.waitFor('phylax-syslog-service started');
+        await service.sendSyslog(
+          '<14>Dec  1 12:00:00 escapehost app: Tab\there Bell\x07 Line1\nLine2\r\n',
+        );
 
-        // Send message with tab and control character
-        await service.sendSyslog('<14>Dec  1 12:00:00 escapehost app: Tab\there Bell\x07End');
+        const lines = await waitForLog(service, 'escapehost.log');
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/\[app\] Tab\there Bell#007 Line1#012Line2$/);
+      } finally {
+        await service.cleanup();
+      }
+    }, 30000);
 
-        await new Promise((resolve) => setTimeout(resolve, 500));
+    test('unparsable messages are written under the sender address', async () => {
+      const service = startService();
 
-        const files = fs.readdirSync(service.workDir).filter((f) => f.endsWith('.log'));
-        const content = fs.readFileSync(path.join(service.workDir, files[0]), 'utf-8');
+      try {
+        await service.waitFor('phylax-syslog-service started');
+        await service.sendSyslog('plain text without syslog header');
 
-        // Tab should be preserved, bell should be escaped as #007
-        expect(content).toContain('\t');
-        expect(content).toContain('#007');
+        const [line] = await waitForLog(service, '127.0.0.1.log');
+        expect(line).toMatch(
+          /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} 127\.0\.0\.1 plain text without syslog header$/,
+        );
       } finally {
         await service.cleanup();
       }

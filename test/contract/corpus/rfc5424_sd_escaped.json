@@ -1,0 +1,28 @@
+{
+  "name": "rfc5424_sd_escaped",
+  "timeZone": "Europe/Berlin",
+  "datagram": {
+    "raw": "<14>1 2026-12-01T12:00:00Z host app - - [a@1 x=\"quote \\\" bracket \\] backslash \\\\ end\"][b@2 y=\"two\"] after sd",
+    "hex": "3c31343e3120323032362d31322d30315431323a30303a30305a20686f737420617070202d202d205b61403120783d2271756f7465205c2220627261636b6574205c5d206261636b736c617368205c5c20656e64225d5b62403220793d2274776f225d206166746572207364"
+  },
+  "receptionTime": "2026-12-01T12:00:00.000Z",
+  "senderAddr": "192.0.2.1",
+  "outputs": {
+    "standard": "2026-12-01 13:00:00.000 host [app] after sd",
+    "extended": "2026-12-01 13:00:00.000 192.0.2.1 2026-12-01 13:00:00.000 host [app] after sd"
+  },
+  "parsed": {
+    "format": "rfc5424",
+    "hostname": "host",
+    "priority": 14,
+    "facility": 1,
+    "facilityName": "USER",
+    "level": 6,
+    "levelName": "INFO",
+    "tag": "app",
+    "message": "after sd",
+    "structuredData": "[a@1 x=\"quote \\\" bracket \\] backslash \\\\ end\"][b@2 y=\"two\"]",
+    "timestamp": "2026-12-01T12:00:00.000Z",
+    "parseError": false
+  }
+}

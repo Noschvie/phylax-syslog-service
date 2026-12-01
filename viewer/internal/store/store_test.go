@@ -15,7 +15,7 @@ import (
 )
 
 // The tests read the contract fixture written by the Node service
-// (npm run fixture:db, scripts/create-fixture-db.js): 14 messages received on
+// (npm run fixture:db, service/internal/fixture): 14 messages received on
 // 30 Nov 2026 10:00-10:01 UTC and 1 Dec 2026 10:00-10:11 UTC.
 
 // fixtureNow lies shortly after the last fixture message.
