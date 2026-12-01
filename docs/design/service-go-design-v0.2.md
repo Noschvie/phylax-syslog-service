@@ -4,7 +4,6 @@
 **Date:** 1 December 2026
 **Status:** All decisions taken (section 11); basis for phase 0
 
-**Changes from 0.1:** service and viewer stay separate Go modules after the switch (D1); `NODE_ENV` is renamed to `LOG_FORMAT` with the same function (D6), already in the Node.js service in phase 0, with `NODE_ENV` accepted as deprecated fallback until the switch; the proposals for D2 to D5 are accepted (own metrics registry, `go_*` runtime metrics, `slog` JSON service logs, preview tag `go-preview`).
 
 ---
 
