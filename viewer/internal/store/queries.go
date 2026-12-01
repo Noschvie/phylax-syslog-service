@@ -1,0 +1,310 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Message is one row of the messages table.
+type Message struct {
+	ID             int64
+	ReceivedAt     time.Time
+	Timestamp      time.Time
+	Sender         string
+	Hostname       string
+	Facility       int
+	Severity       int
+	Tag            string
+	Text           string
+	Format         string
+	StructuredData string
+}
+
+// Filter selects messages. Zero values mean "no restriction"; MaxSeverity and
+// Facility use -1 for that, because 0 is a valid value.
+type Filter struct {
+	// Since limits to messages received within this duration before now; 0 = all.
+	Since time.Duration
+	// Host is an exact hostname.
+	Host string
+	// MaxSeverity keeps messages with severity <= MaxSeverity (0 emergency .. 7 debug).
+	MaxSeverity int
+	// Facility is an exact facility number.
+	Facility int
+	// Tag is an exact tag.
+	Tag string
+	// Text is a full-text search: every word is searched as a prefix, all must match.
+	Text string
+}
+
+// NoFilter returns a filter without restrictions.
+func NoFilter() Filter {
+	return Filter{MaxSeverity: -1, Facility: -1}
+}
+
+// Cursor positions a page by message id (keyset paging).
+type Cursor struct {
+	// Before returns the page of messages older than this id.
+	Before int64
+	// After returns the page of messages newer than this id.
+	After int64
+}
+
+// Page is one page of messages, newest first.
+type Page struct {
+	Messages []Message
+	HasOlder bool
+	HasNewer bool
+}
+
+// MatchQuery turns user input into an FTS5 query: every word is quoted (no
+// FTS syntax from the browser) and searched as a prefix; all words must match.
+// "9FBF link" becomes `"9FBF"* AND "link"*`. Returns "" if no word remains.
+func MatchQuery(text string) string {
+	var terms []string
+	for _, word := range strings.Fields(text) {
+		word = strings.ReplaceAll(word, `"`, "")
+		if word == "" {
+			continue
+		}
+		terms = append(terms, `"`+word+`"*`)
+	}
+	return strings.Join(terms, " AND ")
+}
+
+// Messages returns one page of messages matching the filter, newest first.
+func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limit int, now time.Time) (Page, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return Page{}, err
+	}
+
+	var where []string
+	var args []any
+	if filter.Since > 0 {
+		where = append(where, "received_at >= ?")
+		args = append(args, now.Add(-filter.Since).UnixMilli())
+	}
+	if filter.Host != "" {
+		where = append(where, "hostname = ?")
+		args = append(args, filter.Host)
+	}
+	if filter.MaxSeverity >= 0 {
+		where = append(where, "severity <= ?")
+		args = append(args, filter.MaxSeverity)
+	}
+	if filter.Facility >= 0 {
+		where = append(where, "facility = ?")
+		args = append(args, filter.Facility)
+	}
+	if filter.Tag != "" {
+		where = append(where, "tag = ?")
+		args = append(args, filter.Tag)
+	}
+	if match := MatchQuery(filter.Text); match != "" {
+		where = append(where, "id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
+		args = append(args, match)
+	}
+
+	order := "DESC"
+	switch {
+	case cursor.After > 0:
+		where = append(where, "id > ?")
+		args = append(args, cursor.After)
+		order = "ASC"
+	case cursor.Before > 0:
+		where = append(where, "id < ?")
+		args = append(args, cursor.Before)
+	}
+
+	query := `SELECT id, received_at, timestamp, coalesce(sender, ''), hostname,
+	                 coalesce(facility, -1), coalesce(severity, -1), coalesce(tag, ''),
+	                 message, format, coalesce(structured_data, '')
+	          FROM messages`
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	// One more row than requested shows whether there is a further page.
+	query += fmt.Sprintf(" ORDER BY id %s LIMIT ?", order)
+	args = append(args, limit+1)
+
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return Page{}, err
+	}
+	defer rows.Close()
+
+	var messages []Message
+	for rows.Next() {
+		var m Message
+		var receivedAt, timestamp int64
+		if err := rows.Scan(&m.ID, &receivedAt, &timestamp, &m.Sender, &m.Hostname, &m.Facility,
+			&m.Severity, &m.Tag, &m.Text, &m.Format, &m.StructuredData); err != nil {
+			return Page{}, err
+		}
+		m.ReceivedAt = time.UnixMilli(receivedAt).UTC()
+		m.Timestamp = time.UnixMilli(timestamp).UTC()
+		messages = append(messages, m)
+	}
+	if err := rows.Err(); err != nil {
+		return Page{}, err
+	}
+
+	page := Page{}
+	more := len(messages) > limit
+	if more {
+		messages = messages[:limit]
+	}
+	if order == "ASC" {
+		for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+			messages[i], messages[j] = messages[j], messages[i]
+		}
+		page.HasNewer = more
+		page.HasOlder = true // we came from an older page
+	} else {
+		page.HasOlder = more
+		page.HasNewer = cursor.Before > 0 // we came from a newer page
+	}
+	page.Messages = messages
+	return page, nil
+}
+
+// Hostnames returns all known hostnames, sorted.
+func (s *Store) Hostnames(ctx context.Context) ([]string, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return queryStrings(ctx, db, "SELECT hostname FROM hosts ORDER BY hostname COLLATE NOCASE")
+}
+
+// HourBucket is the number of messages received in one hour.
+type HourBucket struct {
+	Start  time.Time
+	Count  int64
+	Errors int64
+}
+
+// HostCount is the number of messages of one host.
+type HostCount struct {
+	Hostname string
+	Count    int64
+	Errors   int64
+}
+
+// Overview are the key figures of the overview page.
+type Overview struct {
+	Messages24h    int64
+	Errors24h      int64
+	ActiveHosts24h int64
+	TotalHosts     int64
+	TotalMessages  int64
+	Oldest         time.Time // zero if the database is empty
+	Newest         time.Time
+	Hourly         []HourBucket // 24 buckets, the last one is the current hour
+	TopHosts       []HostCount  // most messages in the last 24 h
+	SizeBytes      int64
+}
+
+// ErrorSeverity is the highest severity counted as error (0 emergency .. 3 error).
+const ErrorSeverity = 3
+
+// Overview returns the key figures relative to now.
+func (s *Store) Overview(ctx context.Context, now time.Time) (Overview, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	since := now.Add(-24 * time.Hour).UnixMilli()
+	o := Overview{SizeBytes: s.SizeBytes()}
+
+	if err := db.QueryRowContext(ctx,
+		`SELECT count(*), coalesce(sum(severity <= ?), 0) FROM messages WHERE received_at >= ?`,
+		ErrorSeverity, since).Scan(&o.Messages24h, &o.Errors24h); err != nil {
+		return Overview{}, err
+	}
+	if err := db.QueryRowContext(ctx,
+		`SELECT count(*), coalesce(sum(last_seen >= ?), 0) FROM hosts`, since).
+		Scan(&o.TotalHosts, &o.ActiveHosts24h); err != nil {
+		return Overview{}, err
+	}
+	var oldest, newest sql.NullInt64
+	if err := db.QueryRowContext(ctx,
+		`SELECT count(*), min(received_at), max(received_at) FROM messages`).
+		Scan(&o.TotalMessages, &oldest, &newest); err != nil {
+		return Overview{}, err
+	}
+	if oldest.Valid {
+		o.Oldest = time.UnixMilli(oldest.Int64).UTC()
+		o.Newest = time.UnixMilli(newest.Int64).UTC()
+	}
+
+	// 24 hourly buckets ending with the current hour
+	first := now.UTC().Truncate(time.Hour).Add(-23 * time.Hour)
+	o.Hourly = make([]HourBucket, 24)
+	for i := range o.Hourly {
+		o.Hourly[i].Start = first.Add(time.Duration(i) * time.Hour)
+	}
+	rows, err := db.QueryContext(ctx,
+		`SELECT (received_at - ?) / 3600000 AS bucket, count(*), sum(severity <= ?)
+		 FROM messages WHERE received_at >= ? GROUP BY bucket`,
+		first.UnixMilli(), ErrorSeverity, first.UnixMilli())
+	if err != nil {
+		return Overview{}, err
+	}
+	for rows.Next() {
+		var bucket, count, errorCount int64
+		if err := rows.Scan(&bucket, &count, &errorCount); err != nil {
+			rows.Close()
+			return Overview{}, err
+		}
+		if bucket >= 0 && bucket < int64(len(o.Hourly)) {
+			o.Hourly[bucket].Count = count
+			o.Hourly[bucket].Errors = errorCount
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return Overview{}, err
+	}
+
+	rows, err = db.QueryContext(ctx,
+		`SELECT hostname, count(*) AS c, sum(severity <= ?) FROM messages
+		 WHERE received_at >= ? GROUP BY hostname ORDER BY c DESC, hostname LIMIT 5`,
+		ErrorSeverity, since)
+	if err != nil {
+		return Overview{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h HostCount
+		if err := rows.Scan(&h.Hostname, &h.Count, &h.Errors); err != nil {
+			return Overview{}, err
+		}
+		o.TopHosts = append(o.TopHosts, h)
+	}
+	return o, rows.Err()
+}
+
+func queryStrings(ctx context.Context, db *sql.DB, query string, args ...any) ([]string, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var values []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		values = append(values, value)
+	}
+	return values, rows.Err()
+}

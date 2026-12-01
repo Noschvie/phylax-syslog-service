@@ -10,3 +10,6 @@ package-lock.json
 volumes/
 Dockerfile
 docker-compose*.yml
+
+# Viewer assets: app.css is kept in sync with the PMSS API Tester, htmx is vendored
+viewer/internal/web/static/
