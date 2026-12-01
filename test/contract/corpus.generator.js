@@ -154,15 +154,25 @@ function generateCorpus() {
 
   // RFC 3164 - With PID in tag
   testCases.push(
-    createTestCase('rfc3164_with_pid', '<14>Dec  1 12:00:01 server01 MyApp[1234]: Message with PID', baseTime),
+    createTestCase(
+      'rfc3164_with_pid',
+      '<14>Dec  1 12:00:01 server01 MyApp[1234]: Message with PID',
+      baseTime,
+    ),
   );
 
   // RFC 3164 - Without tag
-  testCases.push(createTestCase('rfc3164_no_tag', '<14>Dec  1 12:00:02 server01 Raw message', baseTime));
+  testCases.push(
+    createTestCase('rfc3164_no_tag', '<14>Dec  1 12:00:02 server01 Raw message', baseTime),
+  );
 
   // RFC 3164 - Single digit day
   testCases.push(
-    createTestCase('rfc3164_single_day', '<14>Dec  5 12:00:03 server01 app: Single digit day', baseTime),
+    createTestCase(
+      'rfc3164_single_day',
+      '<14>Dec  5 12:00:03 server01 app: Single digit day',
+      baseTime,
+    ),
   );
 
   // RFC 5424 - ISO timestamp with timezone
@@ -203,7 +213,11 @@ function generateCorpus() {
 
   // Multi-line message (line breaks preserved in message)
   testCases.push(
-    createTestCase('multiline', '<14>Dec  1 12:00:05 server01 app: Line 1\nLine 2\nLine 3', baseTime),
+    createTestCase(
+      'multiline',
+      '<14>Dec  1 12:00:05 server01 app: Line 1\nLine 2\nLine 3',
+      baseTime,
+    ),
   );
 
   // Message with trailing newlines
@@ -233,12 +247,18 @@ function generateCorpus() {
   // Very long hostname
   const longHostname = 'a'.repeat(255);
   testCases.push(
-    createTestCase('long_hostname', `<14>Dec  1 12:00:10 ${longHostname} app: Long hostname`, baseTime),
+    createTestCase(
+      'long_hostname',
+      `<14>Dec  1 12:00:10 ${longHostname} app: Long hostname`,
+      baseTime,
+    ),
   );
 
   // Very long message
   const longMessage = 'x'.repeat(5000);
-  testCases.push(createTestCase('long_message', `<14>Dec  1 12:00:11 server01 app: ${longMessage}`, baseTime));
+  testCases.push(
+    createTestCase('long_message', `<14>Dec  1 12:00:11 server01 app: ${longMessage}`, baseTime),
+  );
 
   // Empty message
   testCases.push(createTestCase('empty_message', '<14>Dec  1 12:00:12 server01 app: ', baseTime));
@@ -248,11 +268,7 @@ function generateCorpus() {
 
   // Completely invalid format (fallback)
   testCases.push(
-    createTestCase(
-      'invalid_format',
-      'This is not a valid syslog message at all',
-      baseTime,
-    ),
+    createTestCase('invalid_format', 'This is not a valid syslog message at all', baseTime),
   );
 
   // Priority edge cases: min and max
@@ -267,12 +283,20 @@ function generateCorpus() {
   const decemberEnd = new Date('2026-12-31T23:59:00Z');
   const _januaryStart = new Date('2027-01-01T00:00:30Z');
   testCases.push(
-    createTestCase('year_inference_dec_to_jan', '<14>Jan  1 00:00:05 server01 app: New year', decemberEnd),
+    createTestCase(
+      'year_inference_dec_to_jan',
+      '<14>Jan  1 00:00:05 server01 app: New year',
+      decemberEnd,
+    ),
   );
 
   // Message with spaces in tag
   testCases.push(
-    createTestCase('tag_no_space', '<14>Dec  1 12:00:15 server01 "My App": Message with quoted tag', baseTime),
+    createTestCase(
+      'tag_no_space',
+      '<14>Dec  1 12:00:15 server01 "My App": Message with quoted tag',
+      baseTime,
+    ),
   );
 
   // Save all test cases

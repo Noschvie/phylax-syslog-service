@@ -55,7 +55,9 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
   } else {
     // Fall back to Node.js
     command = process.execPath;
-    args = preload ? ['--import', `data:text/javascript,${preload}`, nodeEntryPoint] : [nodeEntryPoint];
+    args = preload
+      ? ['--import', `data:text/javascript,${preload}`, nodeEntryPoint]
+      : [nodeEntryPoint];
     execOptions = { cwd: workDir, env };
   }
 

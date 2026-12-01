@@ -85,9 +85,7 @@ async function main() {
 
   // If PHYLAX_SERVICE_COMMAND is set, only test that one
   if (process.env.PHYLAX_SERVICE_COMMAND) {
-    console.log(
-      `Testing specific implementation: ${process.env.PHYLAX_SERVICE_COMMAND}`,
-    );
+    console.log(`Testing specific implementation: ${process.env.PHYLAX_SERVICE_COMMAND}`);
     const success = await runTests({
       command: process.env.PHYLAX_SERVICE_COMMAND,
       args: [],
