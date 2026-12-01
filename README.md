@@ -17,6 +17,7 @@ Multi-arch images (`linux/amd64`, `linux/arm64`) are published to the GitHub Con
 - **Rotation** daily and when a size limit is reached, followed by **ZIP compression**
 - **Retention**: rotated files and archives are deleted after a configurable number of days
 - **Message database** (optional): all messages additionally in SQLite, as data source for the Phylax Syslog Viewer
+- **Phylax Syslog Viewer** (optional, own container): read-only web GUI with overview, message list, filters and full-text search ([viewer/README.md](viewer/README.md))
 - **Buffered writes** with a configurable flush interval
 - **Monitoring**: `/health` with detailed checks for the Docker health check and Uptime Kuma, `/metrics` in Prometheus format, optional **UDP heartbeat**
 - **Structured JSON logging** of the service itself (pino)
@@ -59,7 +60,8 @@ For local development without Docker see [docs/development.md](docs/development.
 | [docs/monitoring.md](docs/monitoring.md) | `/health` checks, `/metrics`, Prometheus scrape config and alerts, Uptime Kuma |
 | [docs/development.md](docs/development.md) | Local setup, scripts, tests, CI/CD, release process |
 | [docs/roadmap.md](docs/roadmap.md) | Open issues and planned features |
-| [docs/design/viewer-design-v0.2.md](docs/design/viewer-design-v0.2.md) | Design of the planned web GUI, Phylax Syslog Viewer |
+| [viewer/README.md](viewer/README.md) | Phylax Syslog Viewer: configuration, endpoints, development |
+| [docs/design/viewer-design-v0.2.md](docs/design/viewer-design-v0.2.md) | Design of the web GUI, Phylax Syslog Viewer |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## License

@@ -1,0 +1,113 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "fmt"
+
+templ MessagesPage(meta PageMeta, view MessagesView) {
+	@Layout(meta) {
+		@pageHeading("SYSLOG", "Messages", view.Subtitle())
+		if view.Unavailable != "" {
+			@unavailableNotice(view.Unavailable)
+		}
+		<form class="info-panel filter-bar" method="get" action="/messages" role="search">
+			<label class="field">
+				<span>Time range</span>
+				<select name="range">
+					for _, option := range timeRanges {
+						<option value={ option.Value } selected?={ option.Value == view.Form.Range }>{ option.Label }</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Host</span>
+				<select name="host">
+					<option value="">All hosts</option>
+					for _, host := range view.Hosts {
+						<option value={ host } selected?={ host == view.Form.Host }>{ host }</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Severity</span>
+				<select name="sev">
+					<option value="">All</option>
+					for severity, name := range severityNames() {
+						<option value={ fmt.Sprint(severity) } selected?={ fmt.Sprint(severity) == view.Form.Severity }>{ name } or worse</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Facility</span>
+				<select name="fac">
+					<option value="">All</option>
+					for facility, name := range facilityNames() {
+						<option value={ fmt.Sprint(facility) } selected?={ fmt.Sprint(facility) == view.Form.Facility }>{ name }</option>
+					}
+				</select>
+			</label>
+			<label class="field">
+				<span>Tag</span>
+				<input type="text" name="tag" value={ view.Form.Tag } placeholder="exact tag" autocomplete="off" spellcheck="false"/>
+			</label>
+			<label class="field">
+				<span>Search</span>
+				<input type="search" name="q" value={ view.Form.Text } placeholder="words or word beginnings" autocomplete="off" spellcheck="false"/>
+			</label>
+			<div class="filter-actions">
+				<button class="button" type="submit">Apply</button>
+				<a class="button secondary" href="/messages">Reset</a>
+			</div>
+		</form>
+		if view.Error != "" {
+			<div class="notice" role="alert"><strong>Query failed</strong>{ view.Error }</div>
+		}
+		<section class="info-panel panel table-panel" aria-label="Messages">
+			<div class="table-scroll">
+				<table class="message-table">
+					<thead>
+						<tr>
+							<th>RECEIVED <span class="zone">{ meta.ZoneAbbr }</span></th>
+							<th>HOST</th>
+							<th>SEVERITY</th>
+							<th class="col-facility">FACILITY</th>
+							<th class="col-tag">TAG</th>
+							<th>MESSAGE</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, message := range view.Page.Messages {
+							<tr>
+								<td class="col-time"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) } title={ view.FormatTime(message.Timestamp) + " message time" }>{ view.FormatTime(message.ReceivedAt) }</time></td>
+								<td class="col-host"><a href={ templ.SafeURL(view.WithHost(message.Hostname)) } title={ message.Sender }>{ message.Hostname }</a></td>
+								<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
+								<td class="col-facility">{ facilityName(message.Facility) }</td>
+								<td class="col-tag">{ message.Tag }</td>
+								<td class="col-message"><span class="message-text" title={ message.Text }>{ singleLine(message.Text) }</span></td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			if len(view.Page.Messages) == 0 && view.Unavailable == "" && view.Error == "" {
+				<p class="empty-hint pager">No messages match the filter.</p>
+			}
+			<div class="pager">
+				<span>{ view.PageInfo() }</span>
+				<span class="pager-links">
+					if view.Page.HasNewer {
+						<a class="button secondary" href={ templ.SafeURL(view.NewerLink()) }>‹ Newer</a>
+					} else {
+						<span class="button disabled">‹ Newer</span>
+					}
+					if view.Page.HasOlder {
+						<a class="button secondary" href={ templ.SafeURL(view.OlderLink()) }>Older ›</a>
+					} else {
+						<span class="button disabled">Older ›</span>
+					}
+				</span>
+			</div>
+		</section>
+	}
+}
