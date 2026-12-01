@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/dispatcher"
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
@@ -68,7 +69,8 @@ func main() {
 
 	// Initialize components
 	fileWriter := writer.New(cfg, logger)
-	disp := dispatcher.New(cfg, logger, fileWriter)
+	dbWriter := database.New(cfg, logger)
+	disp := dispatcher.New(cfg, logger, fileWriter, dbWriter)
 	rcv := receiver.New(cfg, logger, disp.HandleMessage)
 	httpServer := httpapi.NewServer(cfg, logger)
 
@@ -76,6 +78,16 @@ func main() {
 	if err := fileWriter.Start(); err != nil {
 		logger.Error("failed to start file writer", logging.Any("error", err))
 		os.Exit(1)
+	}
+
+	// Start database writer (if enabled)
+	if cfg.SyslogDBEnabled {
+		if err := dbWriter.Start(); err != nil {
+			logger.Error("failed to start database writer", logging.Any("error", err))
+			os.Exit(1)
+		}
+		logger.Info("database writer started",
+			logging.Any("path", cfg.SyslogDBPath))
 	}
 
 	// Start receiver

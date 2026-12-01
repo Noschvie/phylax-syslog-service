@@ -2,4 +2,4 @@ module github.com/noschvie/phylax-syslog-service
 
 go 1.23
 
-require modernc.org/sqlite v1.33.1
+require github.com/mattn/go-sqlite3 v1.14.53
