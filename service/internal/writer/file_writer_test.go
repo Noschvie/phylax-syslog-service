@@ -1,0 +1,226 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package writer
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/logging"
+)
+
+func newTestFileWriter(t *testing.T, maxLoggers, idleTimeoutMs int) (*FileWriter, *bytes.Buffer) {
+	t.Helper()
+	cfg := &config.Config{
+		SyslogLogDir:       t.TempDir(),
+		SyslogMaxLoggers:   maxLoggers,
+		SyslogLoggerIdleTO: idleTimeoutMs,
+	}
+	var out bytes.Buffer
+	var mu sync.Mutex
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(lockedWriter{&out, &mu}, nil))}
+	fw := New(cfg, log)
+	if err := fw.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { fw.Stop() })
+	return fw, &out
+}
+
+type lockedWriter struct {
+	w  io.Writer
+	mu *sync.Mutex
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return string(data)
+}
+
+func TestSanitizeName(t *testing.T) {
+	cases := map[string]string{
+		"host-1.example.com": "host-1.example.com",
+		"../../etc/passwd":   ".._.._etc_passwd",
+		"a b/c\\d:e":         "a_b_c_d_e",
+		"":                   "unknown",
+		"Umlaut-ä":           "Umlaut-_",
+	}
+	for in, want := range cases {
+		if got := SanitizeName(in); got != want {
+			t.Errorf("SanitizeName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWriteMessageStaysInsideLogDir(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	if err := fw.WriteMessage("../escape", "line"); err != nil {
+		t.Fatal(err)
+	}
+	fw.Flush()
+
+	if _, err := os.Stat(filepath.Join(filepath.Dir(fw.logDir), "escape.log")); err == nil {
+		t.Fatal("log file was written outside the log directory")
+	}
+	if got := readFile(t, filepath.Join(fw.logDir, ".._escape.log")); got != "line\n" {
+		t.Fatalf("unexpected content %q", got)
+	}
+}
+
+func TestOverflowWhenLoggerLimitReached(t *testing.T) {
+	fw, out := newTestFileWriter(t, 2, 0)
+
+	for i := 1; i <= 4; i++ {
+		host := fmt.Sprintf("host%d", i)
+		if err := fw.WriteMessage(host, "msg from "+host); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fw.Flush()
+
+	for _, host := range []string{"host1", "host2"} {
+		if _, err := os.Stat(filepath.Join(fw.logDir, host+".log")); err != nil {
+			t.Errorf("%s.log missing: %v", host, err)
+		}
+	}
+	for _, host := range []string{"host3", "host4"} {
+		if _, err := os.Stat(filepath.Join(fw.logDir, host+".log")); err == nil {
+			t.Errorf("%s.log must not exist above the limit", host)
+		}
+	}
+	overflow := readFile(t, filepath.Join(fw.logDir, OverflowLoggerName+".log"))
+	if overflow != "msg from host3\nmsg from host4\n" {
+		t.Fatalf("unexpected overflow content %q", overflow)
+	}
+
+	status := fw.Status()
+	if status.Active != 2 || status.Max != 2 || status.OverflowMessages != 2 || status.LastOverflowAt == nil {
+		t.Fatalf("unexpected status %+v", status)
+	}
+
+	// Only one warning within the warning interval
+	if n := strings.Count(out.String(), "Logger limit reached"); n != 1 {
+		t.Fatalf("expected 1 warning, got %d:\n%s", n, out.String())
+	}
+
+	// Hosts that already have a logger keep writing to their own file
+	fw.WriteMessage("host1", "again")
+	fw.Flush()
+	if got := readFile(t, filepath.Join(fw.logDir, "host1.log")); got != "msg from host1\nagain\n" {
+		t.Fatalf("unexpected host1 content %q", got)
+	}
+}
+
+func TestIdleLoggerIsReleasedAndReopened(t *testing.T) {
+	fw, out := newTestFileWriter(t, 1, 50)
+
+	fw.WriteMessage("idlehost", "first")
+	fw.Flush()
+	if fw.Status().Active != 1 {
+		t.Fatal("logger should be active after the first message")
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	fw.Flush()
+	status := fw.Status()
+	if status.Active != 0 || status.Released != 1 {
+		t.Fatalf("idle logger not released: %+v", status)
+	}
+	if !strings.Contains(out.String(), "Released 1 idle loggers") {
+		t.Fatalf("missing release log:\n%s", out.String())
+	}
+
+	// The released slot is free again: the next host gets its own file, not
+	// _overflow.log, and the old file is reopened and appended to.
+	fw.WriteMessage("otherhost", "other")
+	fw.Flush()
+	if _, err := os.Stat(filepath.Join(fw.logDir, OverflowLoggerName+".log")); err == nil {
+		t.Fatal("released logger must free its slot")
+	}
+	time.Sleep(100 * time.Millisecond)
+	fw.Flush()
+	fw.WriteMessage("idlehost", "second")
+	fw.Flush()
+	if got := readFile(t, filepath.Join(fw.logDir, "idlehost.log")); got != "first\nsecond\n" {
+		t.Fatalf("unexpected content after reopen %q", got)
+	}
+}
+
+func TestIdleTimeoutZeroNeverReleases(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	fw.WriteMessage("host", "line")
+	fw.Flush()
+	if released := fw.releaseIdleLoggers(time.Now().Add(24 * time.Hour)); released != 0 {
+		t.Fatalf("released %d loggers with SYSLOG_LOGGER_IDLE_TIMEOUT=0", released)
+	}
+}
+
+func TestLoggerWithBufferedLinesIsNotReleased(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 1)
+	fw.WriteMessage("busy", "pending line")
+	// No flush: the line is still buffered
+	if released := fw.releaseIdleLoggers(time.Now().Add(time.Hour)); released != 0 {
+		t.Fatal("logger with buffered lines must not be released")
+	}
+}
+
+// Writes racing with the idle release must not lose lines (run with -race).
+func TestConcurrentWriteAndRelease(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 1)
+
+	const lines = 2000
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < lines; i++ {
+			fw.WriteMessage("racehost", fmt.Sprintf("line %d", i))
+			if i%50 == 0 {
+				time.Sleep(2 * time.Millisecond)
+			}
+		}
+	}()
+	done := make(chan struct{})
+	flusherDone := make(chan struct{})
+	go func() {
+		defer close(flusherDone)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				fw.Flush()
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}()
+	wg.Wait()
+	close(done)
+	<-flusherDone
+	fw.Flush()
+
+	got := strings.Count(readFile(t, filepath.Join(fw.logDir, "racehost.log")), "\n")
+	if got != lines {
+		t.Fatalf("expected %d lines, got %d", lines, got)
+	}
+}
