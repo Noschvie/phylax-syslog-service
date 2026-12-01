@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.5
+------------
+
 ### Fixed
 - RFC 3164 messages (no year in the time stamp) were dated one year back as soon as their time stamp was even a second ahead of the reception time, e.g. with a sender clock that runs slightly ahead. The parser now takes the year that puts the time stamp closest to the reception time, which also handles New Year in both directions.
 
