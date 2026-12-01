@@ -7,6 +7,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 	"github.com/noschvie/phylax-syslog-service/internal/writer"
 )
 
@@ -39,10 +40,11 @@ func (d *Dispatcher) HandleMessage(ctx context.Context, dg *message.Datagram) {
 	// Parse the message
 	msg := message.Parse(payload, dg.ReceivedAt)
 	if msg == nil {
+		metrics.MessageErrors.Inc()
 		d.logger.Error("failed to parse message")
-		// TODO: increment error metrics
 		return
 	}
+	metrics.MessagesReceived.WithLabelValues(msg.Format).Inc()
 
 	// Log the parsed message (for JSON/text output) to stdout
 	output := msg.FormatOutput(d.config.SyslogLogFormat)
@@ -59,8 +61,6 @@ func (d *Dispatcher) HandleMessage(ctx context.Context, dg *message.Datagram) {
 	if d.dbWriter != nil && d.config.SyslogDBEnabled {
 		d.dbWriter.Add(msg)
 	}
-
-	// TODO: Update metrics
 }
 
 // Flush ensures all pending writes are flushed.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 	"github.com/noschvie/phylax-syslog-service/internal/schedule"
 )
 
@@ -138,11 +139,14 @@ func (r *LogRetention) RunSafely() {
 	r.lastRunAt = &now
 	r.running = false
 	if err != nil {
+		metrics.RetentionRuns.WithLabelValues("failure").Inc()
 		r.runsFailure++
 		r.lastError = &ErrorRecord{At: now, Message: err.Error()}
 		r.logger.Error("Log retention cleanup failed", logging.Any("error", err))
 		return
 	}
+	metrics.RetentionRuns.WithLabelValues("success").Inc()
+	metrics.RetentionDeletedFiles.Add(float64(len(deleted)))
 	r.runsSuccess++
 	r.deletedFiles += uint64(len(deleted))
 	r.lastError = nil
