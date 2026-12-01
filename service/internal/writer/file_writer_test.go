@@ -262,3 +262,72 @@ func TestEmptyFileIsNotRotated(t *testing.T) {
 		}
 	}
 }
+
+// Two size rotations on the same day must not overwrite the archive of the
+// first one (names as in Node.js: host.DATE.log, host.DATE.1.log, ...).
+func TestRotationNamesDoNotCollideWithArchives(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	fw.config.SyslogFileSizeLimit = 100
+	date := time.Now().Format("2006-01-02")
+
+	waitFor := func(name string) {
+		t.Helper()
+		for i := 0; i < 100; i++ {
+			if _, err := os.Stat(filepath.Join(fw.logDir, name)); err == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s not created", name)
+	}
+
+	for round := 0; round < 3; round++ {
+		// Fill the file beyond the limit, the next write rotates it
+		for i := 0; i < 3; i++ {
+			fw.WriteMessage("rot", fmt.Sprintf("round %d line %d %s", round, i, strings.Repeat("x", 40)))
+		}
+		fw.Flush()
+	}
+	waitFor("rot." + date + ".log.zip")
+	waitFor("rot." + date + ".1.log.zip")
+
+	entries, _ := os.ReadDir(fw.logDir)
+	var archives []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".zip") {
+			archives = append(archives, e.Name())
+		}
+	}
+	if len(archives) < 2 {
+		t.Fatalf("archives were overwritten: %v", archives)
+	}
+}
+
+// A file last written on an earlier day is rotated under that day with the
+// next message (e.g. after a restart past midnight), as in Node.js.
+func TestExistingFileFromEarlierDayIsRotatedUnderItsDate(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	path := filepath.Join(fw.logDir, "old.log")
+	if err := os.WriteFile(path, []byte("from yesterday\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	yesterday := time.Now().AddDate(0, 0, -1)
+	os.Chtimes(path, yesterday, yesterday)
+
+	fw.WriteMessage("old", "today")
+	fw.Flush()
+
+	rotated := filepath.Join(fw.logDir, "old."+yesterday.Format("2006-01-02")+".log")
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(rotated); err == nil {
+			break
+		}
+		if _, err := os.Stat(rotated + ".zip"); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := readFile(t, path); got != "today\n" {
+		t.Fatalf("active file has %q, want only today's line", got)
+	}
+}

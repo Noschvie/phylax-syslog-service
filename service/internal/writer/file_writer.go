@@ -2,6 +2,7 @@ package writer
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"errors"
 	"fmt"
 	"io"
@@ -128,7 +129,8 @@ type FileWriter struct {
 	loggersMutex     sync.RWMutex
 	isStopped        bool
 	rotationTicker   *time.Ticker
-	compressionQueue chan string // file paths to compress
+	compressionQueue chan string   // file paths to compress
+	compressionDone  chan struct{} // closed when the compression worker has finished
 
 	// Flush and compression state (guarded by statusMutex)
 	statusMutex              sync.Mutex
@@ -171,6 +173,7 @@ func New(cfg *config.Config, logger *logging.Logger) *FileWriter {
 		logDir:           cfg.SyslogLogDir,
 		loggers:          make(map[string]*HostLogger),
 		compressionQueue: make(chan string, 100),
+		compressionDone:  make(chan struct{}),
 	}
 }
 
@@ -349,8 +352,18 @@ func (fw *FileWriter) Stop() error {
 		}
 	}
 
-	// Close compression queue
+	// Close compression queue and wait for the running compression, like
+	// Node.js; a rotated file whose compression did not finish stays on disk
 	close(fw.compressionQueue)
+	if fw.rotationTicker == nil {
+		// Never started: there is no compression worker
+		close(fw.compressionDone)
+	}
+	select {
+	case <-fw.compressionDone:
+	case <-time.After(compressionShutdownTimeout):
+		fw.logger.Warn("Compression still running at shutdown, leaving it unfinished")
+	}
 
 	fw.logger.Info("file writer stopped")
 	return nil
@@ -426,8 +439,12 @@ func (fw *FileWriter) rotationLoop() {
 	}
 }
 
+// compressionShutdownTimeout is how long Stop waits for compressions.
+const compressionShutdownTimeout = 60 * time.Second
+
 // compressionWorker processes files for ZIP compression.
 func (fw *FileWriter) compressionWorker() {
+	defer close(fw.compressionDone)
 	for filePath := range fw.compressionQueue {
 		start := time.Now()
 		err := fw.compressFile(filePath)
@@ -467,6 +484,10 @@ func (fw *FileWriter) compressFile(filePath string) error {
 
 	zw := zip.NewWriter(zipFile)
 	defer zw.Close()
+	// Best compression (level 9), as in Node.js
+	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(out, flate.BestCompression)
+	})
 
 	// Open source file
 	srcFile, err := os.Open(filePath)
@@ -514,6 +535,16 @@ func NewHostLogger(hostname string, cfg *config.Config, logger *logging.Logger, 
 		lastRotateTime: now,
 		lastActivityAt: time.Now(),
 		onRotate:       onRotate,
+	}
+
+	// An existing file that was last written on an earlier day (e.g. before
+	// a restart past midnight) is rotated under that day with the next message
+	if info, err := os.Stat(logPath); err == nil && info.Size() > 0 {
+		mtime := info.ModTime().In(now.Location())
+		lastWriteDay := time.Date(mtime.Year(), mtime.Month(), mtime.Day(), 0, 0, 0, 0, now.Location())
+		if lastWriteDay.Before(hl.lastRotateDate) {
+			hl.lastRotateDate = lastWriteDay
+		}
 	}
 
 	// Open or create the file
@@ -686,16 +717,7 @@ func (hl *HostLogger) rotateFileLocked(rotateDate time.Time, reason string) {
 			baseName = baseName[:len(baseName)-4]
 		}
 
-		// Handle collisions by appending sequence number
-		seq := 1
-		rotatedPath := fmt.Sprintf("%s.%s.%d.log", baseName, dateStr, seq)
-		for {
-			if _, err := os.Stat(rotatedPath); err != nil {
-				break
-			}
-			seq++
-			rotatedPath = fmt.Sprintf("%s.%s.%d.log", baseName, dateStr, seq)
-		}
+		rotatedPath := rotatedFilePath(baseName, dateStr)
 
 		if err := os.Rename(hl.logFilePath, rotatedPath); err != nil {
 			hl.logger.Error("rotation rename failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
@@ -738,6 +760,23 @@ func (hl *HostLogger) releaseIfIdle(now time.Time, idleTimeout time.Duration) bo
 	}
 	hl.released = true
 	return true
+}
+
+// rotatedFilePath returns a rotated file path for the date that collides
+// neither with an earlier rotation of the same day nor with its compressed
+// archive (as in Node.js): first base.DATE.log, then base.DATE.1.log, ...
+func rotatedFilePath(base, date string) string {
+	for index := 0; ; index++ {
+		candidate := fmt.Sprintf("%s.%s.log", base, date)
+		if index > 0 {
+			candidate = fmt.Sprintf("%s.%s.%d.log", base, date, index)
+		}
+		_, errLog := os.Stat(candidate)
+		_, errZip := os.Stat(candidate + ".zip")
+		if os.IsNotExist(errLog) && os.IsNotExist(errZip) {
+			return candidate
+		}
+	}
 }
 
 // ensureFile ensures the log file exists and is open.
