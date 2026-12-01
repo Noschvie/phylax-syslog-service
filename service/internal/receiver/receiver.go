@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
@@ -55,8 +56,8 @@ type Receiver struct {
 	handler Handler
 
 	once    sync.Once
-	started bool
-	stopped bool
+	started atomic.Bool
+	stopped atomic.Bool
 }
 
 // New creates a new Receiver.
@@ -72,7 +73,7 @@ func New(cfg *config.Config, logger *logging.Logger, handler Handler) *Receiver 
 func (r *Receiver) Start(ctx context.Context) error {
 	var err error
 	r.once.Do(func() {
-		if r.started {
+		if r.started.Load() {
 			err = fmt.Errorf("receiver already started")
 			return
 		}
@@ -89,10 +90,11 @@ func (r *Receiver) Start(ctx context.Context) error {
 		}
 
 		// Configure receive buffer if specified
+		// A failure here is only a warning, as in Node.js: the service keeps
+		// running with the default buffer.
 		if r.config.SyslogUDPBufferSize > 0 {
-			err = r.socket.SetReadBuffer(r.config.SyslogUDPBufferSize)
-			if err != nil {
-				r.logger.Warn("could not set UDP receive buffer size", logging.Any("requested", r.config.SyslogUDPBufferSize), logging.Any("error", err))
+			if bufErr := r.socket.SetReadBuffer(r.config.SyslogUDPBufferSize); bufErr != nil {
+				r.logger.Warn("could not set UDP receive buffer size", logging.Any("requested", r.config.SyslogUDPBufferSize), logging.Any("error", bufErr))
 			} else {
 				r.logger.Info("UDP receive buffer configured", logging.Any("requested", r.config.SyslogUDPBufferSize))
 			}
@@ -101,7 +103,7 @@ func (r *Receiver) Start(ctx context.Context) error {
 		r.logger.Info("syslog receiver listening",
 			logging.Any("port", r.config.SyslogPort))
 
-		r.started = true
+		r.started.Store(true)
 
 		// Start receiving in a goroutine
 		go r.receive(ctx)
@@ -113,7 +115,7 @@ func (r *Receiver) Start(ctx context.Context) error {
 // receive reads UDP datagrams and processes them.
 func (r *Receiver) receive(ctx context.Context) {
 	defer func() {
-		r.stopped = true
+		r.stopped.Store(true)
 		r.logger.Debug("receiver stopped")
 	}()
 
@@ -166,7 +168,7 @@ func (r *Receiver) receive(ctx context.Context) {
 
 // Stop closes the UDP socket and waits for the receiver to stop.
 func (r *Receiver) Stop() error {
-	if !r.started {
+	if !r.started.Load() {
 		return nil
 	}
 
@@ -179,5 +181,5 @@ func (r *Receiver) Stop() error {
 
 // IsRunning returns true if the receiver is actively listening.
 func (r *Receiver) IsRunning() bool {
-	return r.started && !r.stopped
+	return r.started.Load() && !r.stopped.Load()
 }

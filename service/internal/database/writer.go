@@ -16,6 +16,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/message"
+	"github.com/noschvie/phylax-syslog-service/internal/schedule"
 
 	// Pure-Go SQLite driver (same as the viewer): works with CGO_ENABLED=0
 	// and includes FTS5.
@@ -27,6 +28,10 @@ const (
 	SchemaVersion      = 1
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
+
+	// Daily retention at 00:45 local time, after the file retention (00:30)
+	retentionHour   = 0
+	retentionMinute = 45
 )
 
 var dayMs = 24 * time.Hour
@@ -41,7 +46,6 @@ type Writer struct {
 	flushInterval      time.Duration
 	flushTicker        *time.Ticker
 	retentionDays      int
-	retentionTicker    *time.Ticker
 	mu                 sync.Mutex
 	flushMu            sync.Mutex // one flush at a time
 	ctx                context.Context
@@ -155,17 +159,10 @@ func (w *Writer) Start() error {
 	w.wg.Add(1)
 	go w.flushLoop()
 
-	// Start retention timer if enabled
+	// Retention at startup and daily at 00:45 local time
 	if w.retentionDays > 0 {
-		w.retentionTicker = time.NewTicker(24 * time.Hour)
 		w.wg.Add(1)
 		go w.retentionLoop()
-		// Run retention immediately on startup
-		w.wg.Add(1)
-		go func() {
-			defer w.wg.Done()
-			_ = w.cleanup(time.Now())
-		}()
 	}
 
 	w.logger.Info("Database writer started",
@@ -311,10 +308,6 @@ func (w *Writer) Stop() error {
 
 	if w.flushTicker != nil {
 		w.flushTicker.Stop()
-	}
-
-	if w.retentionTicker != nil {
-		w.retentionTicker.Stop()
 	}
 
 	// Wait for the loops, then write what is left
@@ -551,33 +544,78 @@ func (w *Writer) flushLoop() {
 	}
 }
 
-// retentionLoop periodically runs retention cleanup
+// retentionLoop runs the retention at startup and daily at 00:45 local time
 func (w *Writer) retentionLoop() {
 	defer w.wg.Done()
+	w.runRetention()
 	for {
+		timer := time.NewTimer(time.Until(schedule.NextDaily(time.Now(), retentionHour, retentionMinute)))
 		select {
 		case <-w.ctx.Done():
+			timer.Stop()
 			return
-		case <-w.retentionTicker.C:
-			w.mu.Lock()
-			cleaning := w.isCleaning
-			w.mu.Unlock()
-
-			if !cleaning {
-				w.mu.Lock()
-				w.isCleaning = true
-				w.mu.Unlock()
-
-				_ = w.cleanup(time.Now())
-
-				w.mu.Lock()
-				now := time.Now()
-				w.lastRetentionRunAt = &now
-				w.isCleaning = false
-				w.mu.Unlock()
-			}
+		case <-timer.C:
+			w.runRetention()
 		}
 	}
+}
+
+// runRetention runs one cleanup without overlapping runs. A successful run
+// clears the last retention error.
+func (w *Writer) runRetention() {
+	w.mu.Lock()
+	if w.isCleaning {
+		w.mu.Unlock()
+		return
+	}
+	w.isCleaning = true
+	w.mu.Unlock()
+
+	err := w.cleanup(time.Now())
+
+	w.mu.Lock()
+	now := time.Now()
+	w.lastRetentionRunAt = &now
+	if err == nil {
+		w.lastRetentionError = nil
+	}
+	w.isCleaning = false
+	w.mu.Unlock()
+}
+
+// HealthStatus is the state of the database writer for the health check.
+type HealthStatus struct {
+	Path               string
+	IsOpen             bool
+	PendingRows        int
+	SizeBytes          int64 // database file plus WAL file
+	LastWriteError     *ErrorRecord
+	LastRetentionError *ErrorRecord
+}
+
+// HealthStatus returns the state of the database writer.
+func (w *Writer) HealthStatus() HealthStatus {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return HealthStatus{
+		Path:               w.dbPath,
+		IsOpen:             w.db != nil,
+		PendingRows:        len(w.pending),
+		SizeBytes:          w.sizeBytes(),
+		LastWriteError:     w.lastWriteError,
+		LastRetentionError: w.lastRetentionError,
+	}
+}
+
+// sizeBytes returns the size of the database file plus its WAL file.
+func (w *Writer) sizeBytes() int64 {
+	var size int64
+	for _, suffix := range []string{"", "-wal"} {
+		if info, err := os.Stat(w.dbPath + suffix); err == nil {
+			size += info.Size()
+		}
+	}
+	return size
 }
 
 // restoreRows puts failed rows back in the buffer

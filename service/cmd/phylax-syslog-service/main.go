@@ -11,12 +11,14 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
 	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/dispatcher"
+	"github.com/noschvie/phylax-syslog-service/internal/health"
 	"github.com/noschvie/phylax-syslog-service/internal/httpapi"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
 	"github.com/noschvie/phylax-syslog-service/internal/receiver"
@@ -80,7 +82,28 @@ func main() {
 	disp := dispatcher.New(cfg, logger, fileWriter, dbWriter)
 	rcv := receiver.New(cfg, logger, disp.HandleMessage)
 	logRetention := retention.New(cfg, logger)
-	httpServer := httpapi.NewServer(cfg, logger, Version)
+
+	// /health reports "startup: fail" until every component is started
+	var ready atomic.Bool
+	startTime := time.Now()
+	getHealth := func() health.Report {
+		snapshot := health.Snapshot{
+			Ready:         ready.Load(),
+			UDPListening:  rcv.IsRunning(),
+			UDPPort:       cfg.SyslogPort,
+			LogDir:        cfg.SyslogLogDir,
+			FlushInterval: time.Duration(cfg.SyslogFlushInterval) * time.Millisecond,
+			Storage:       fileWriter.StorageStatus(),
+			Loggers:       fileWriter.Status(),
+			Retention:     logRetention.Status(),
+		}
+		if cfg.SyslogDBEnabled {
+			dbStatus := dbWriter.HealthStatus()
+			snapshot.Database = &dbStatus
+		}
+		return health.Evaluate(snapshot, Version, time.Since(startTime), time.Now())
+	}
+	httpServer := httpapi.NewServer(cfg, logger, Version, getHealth)
 
 	// Start file writer
 	if err := fileWriter.Start(); err != nil {
@@ -119,6 +142,8 @@ func main() {
 			logger.Error("http server error", logging.Any("error", err))
 		}
 	}()
+
+	ready.Store(true)
 
 	// Log the exact message the test helper expects
 	logger.Info("phylax-syslog-service started")
