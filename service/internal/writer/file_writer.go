@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -247,7 +248,12 @@ func (hl *HostLogger) Write(message string) error {
 
 	// Check if rotation is needed before writing
 	hl.checkDateRotationLocked()
-	hl.checkSizeRotationLocked()
+
+	// Check size AFTER considering new message
+	messageSize := int64(len(message) + 1) // +1 for newline
+	if hl.config.SyslogFileSizeLimit > 0 && hl.currentSize+messageSize > int64(hl.config.SyslogFileSizeLimit) {
+		hl.rotateFileLocked(time.Now())
+	}
 
 	hl.buffer = append(hl.buffer, message)
 	hl.bufferBytes += len(message) + 1 // +1 for newline
@@ -290,6 +296,12 @@ func (hl *HostLogger) flushLocked() error {
 	hl.buffer = hl.buffer[:0]
 	hl.bufferBytes = 0
 
+	// Sync to disk
+	if err := hl.file.Sync(); err != nil {
+		hl.logger.Error("sync failed", logging.Any("hostname", hl.hostname), logging.Any("error", err))
+		return err
+	}
+
 	return nil
 }
 
@@ -310,17 +322,6 @@ func (hl *HostLogger) checkDateRotationLocked() {
 	}
 }
 
-// checkSizeRotationLocked checks if rotation is needed by size (must hold mutex).
-func (hl *HostLogger) checkSizeRotationLocked() {
-	if hl.config.SyslogFileSizeLimit <= 0 {
-		return
-	}
-
-	if hl.currentSize > int64(hl.config.SyslogFileSizeLimit) {
-		hl.rotateFileLocked(time.Now())
-	}
-}
-
 // rotateFileLocked rotates the current log file (must hold mutex).
 func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
 	// Close current file
@@ -332,17 +333,22 @@ func (hl *HostLogger) rotateFileLocked(rotateDate time.Time) {
 	// Rename current file to dated name
 	if _, err := os.Stat(hl.logFilePath); err == nil {
 		dateStr := hl.lastRotateDate.Format("2006-01-02")
-		rotatedPath := fmt.Sprintf("%s.%s", hl.logFilePath, dateStr)
+		// Build rotated path: strip .log, add date, sequence, then .log
+		// Example: rothost.log -> rothost.2026-12-01.1.log
+		baseName := hl.logFilePath
+		if strings.HasSuffix(baseName, ".log") {
+			baseName = baseName[:len(baseName)-4]
+		}
 
 		// Handle collisions by appending sequence number
 		seq := 1
-		basePath := rotatedPath
+		rotatedPath := fmt.Sprintf("%s.%s.%d.log", baseName, dateStr, seq)
 		for {
 			if _, err := os.Stat(rotatedPath); err != nil {
 				break
 			}
-			rotatedPath = fmt.Sprintf("%s.%d", basePath, seq)
 			seq++
+			rotatedPath = fmt.Sprintf("%s.%s.%d.log", baseName, dateStr, seq)
 		}
 
 		if err := os.Rename(hl.logFilePath, rotatedPath); err != nil {

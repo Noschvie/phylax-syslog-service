@@ -100,6 +100,22 @@ func main() {
 	// Log the exact message the test helper expects
 	logger.Info("phylax-syslog-service started")
 
+	// Start periodic flush (every 100ms for responsive file I/O in tests, 1s in production)
+	flushInterval := 100 * time.Millisecond
+	if cfg.SyslogFlushInterval > 0 {
+		flushInterval = time.Duration(cfg.SyslogFlushInterval) * time.Millisecond
+	}
+	flushTicker := time.NewTicker(flushInterval)
+	defer flushTicker.Stop()
+
+	go func() {
+		for range flushTicker.C {
+			if err := disp.Flush(); err != nil {
+				logger.Error("periodic flush failed", logging.Any("error", err))
+			}
+		}
+	}()
+
 	// Wait for shutdown signal
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -109,10 +125,13 @@ func main() {
 		logger.Info("received signal",
 			logging.Any("signal", strings.ToUpper(sig.String())))
 
+		// Stop periodic flush
+		flushTicker.Stop()
+
 		// Graceful shutdown: cancel context, close services
 		cancel()
 
-		// Flush file writer
+		// Final flush before closing
 		if err := disp.Flush(); err != nil {
 			logger.Error("error flushing dispatcher", logging.Any("error", err))
 		}
