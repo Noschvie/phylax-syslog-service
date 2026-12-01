@@ -79,7 +79,7 @@
 ---
 
 ## Phase 4: Database & Completion
-**Status:** ⏳ **IN PROGRESS - 64% COMPLETE** (HTTP endpoints done, debugging signal handling)
+**Status:** 🟢 **IN PROGRESS - 71% COMPLETE** (HTTP endpoints done, file rotation complete)
 
 ### Tasks Completed
 - [x] HTTP Endpoints
@@ -88,55 +88,55 @@
 - [x] Message Format Output
   - [x] Standard format: YYYY-MM-DD HH:mm:ss.fff HOSTNAME [TAG] MESSAGE
   - [x] Control character escaping (octal #NNN format)
-- [x] File Writer Enhancements
+- [x] File Writer Complete
   - [x] File rotation by size (all tests passing)
+  - [x] File rotation by midnight boundary (all tests passing)  
   - [x] ZIP compression of rotated files (all tests passing)
   - [x] Periodic flushing (interval configurable)
   - [x] Added fsync() on Windows to ensure data reaches disk
   - [x] Test offset file support (.test-now-offset) for dynamic time manipulation
 
 ### Known Issues & Remaining Work
-1. **Midnight Rotation Test (1 test failing)**
-   - Status: Needs debugging
-   - Cause: .test-now-offset file read might have path/timing issue
-   - Impact: 1 test failing
+1. **Graceful Shutdown Tests (4 tests failing)**
+   - Status: Windows signal handling limitation
+   - Cause: `service.child.kill('SIGTERM')` on Windows doesn't work like Unix signals
+     - Windows uses CTRL_C instead of true SIGTERM
+     - Child process may be terminated without signal handler being called
+     - Exit code is null instead of 0
+   - Impact: 4 tests failing (graceful shutdown, buffered messages, exit codes)
+   - Solution needed: Windows-specific signal handling or use Node.js signal forwarding
 
-2. **Graceful Shutdown Tests (4 tests failing)**
-   - Status: Windows signal handling issue
-   - Cause: `service.child.kill('SIGTERM')` on Windows doesn't trigger signal handler like Unix does
-   - Exit code reported as null instead of 0
-   - Impact: 4 shutdown/exit code tests failing
-   - Workaround: May need Windows-specific signal handling or process termination event
-
-3. **Database Writer (not started)**
+2. **Database Writer (not started)**
    - SQLite integration
    - Batch inserts
    - Heartbeat sender
 
-### Test Progress
-- **9/14 contract tests passing (64%)**
-  - ✅ File Rotation › rotates file by size
-  - ✅ ZIP Compression › compresses rotated files
-  - ✅ ZIP Compression › ZIP contains original log file
-  - ✅ Message Format › output line format matches specification
-  - ✅ Control Characters › control characters are escaped
-  - ✅ Health Endpoint › GET /health returns JSON with correct status
-  - ✅ Health Endpoint › GET /health returns 503 on critical failure
-  - ✅ Metrics Endpoint › GET /metrics returns Prometheus text format
-  - ✅ Exit Codes › exits with code 1 on configuration error
-  - ❌ File Rotation › rotates at midnight (needs .test-now-offset debugging)
-  - ❌ Shutdown › graceful shutdown on SIGTERM (Windows signal handling)
-  - ❌ Shutdown › buffered messages are written on shutdown (Windows signal handling)
-  - ❌ Exit Codes › exits with code 0 on SIGTERM (Windows signal handling)
-  - ❌ Exit Codes › exits with code 0 on SIGINT (Windows signal handling)
+### Test Progress: 10/14 passing (71%)
+✅ **Passing Tests (10):**
+- File Rotation › rotates file by size
+- File Rotation › rotates at midnight
+- ZIP Compression › compresses rotated files
+- ZIP Compression › ZIP contains original log file
+- Message Format › output line format matches specification
+- Control Characters › control characters are escaped
+- Health Endpoint › GET /health returns JSON with correct status
+- Health Endpoint › GET /health returns 503 on critical failure
+- Metrics Endpoint › GET /metrics returns Prometheus text format
+- Exit Codes › exits with code 1 on configuration error
 
-**Commits:** c913c90, cc8acd8, dabbc18, e1d03c0, 39ae095, 29380fe  
+❌ **Failing Tests (4 - all Windows signal handling):**
+- Shutdown › graceful shutdown on SIGTERM
+- Shutdown › buffered messages are written on shutdown
+- Exit Codes › exits with code 0 on SIGTERM
+- Exit Codes › exits with code 0 on SIGINT
+
+**Commits:** c913c90, cc8acd8, dabbc18, e1d03c0, 39ae095, 29380fe, edb1bc3, 9c6113f  
 **Files Modified:** 
-- service/internal/writer/file_writer.go (rotation/compression/fsync)
+- service/internal/writer/file_writer.go (rotation/compression/fsync/offset-read)
 - service/internal/receiver/receiver.go (test offset support)
 - service/cmd/phylax-syslog-service/main.go (graceful shutdown)
 - test/helpers/service.js (flush interval config)
-- test/contract/process.test.js (test offset file support)
+- test/contract/process.test.js (test offset file support, regex fix)
 
 **Deliverables:**
 - All 14 contract tests pass for Go
