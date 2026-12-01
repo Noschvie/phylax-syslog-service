@@ -1,0 +1,133 @@
+# Phylax Syslog Service
+
+UDP syslog receiver written in Go. Listens for syslog messages (RFC 5424, RFC 3164, Phylax ISO format), writes them into log files per host, rotates by time and size, compresses to ZIP, and optionally stores in SQLite for the web GUI.
+
+Design: [../docs/design/service-go-design-v0.2.md](../docs/design/service-go-design-v0.2.md). Architecture: [../docs/architecture.md](../docs/architecture.md).
+
+## Run
+
+Recommended: Docker. Pre-built images from GHCR:
+
+```bash
+# in the repository root:
+cp .env.example .env
+# edit .env: TZ, SYSLOG_PORT (514 needs root outside a container), enable database if needed
+mkdir -p volumes/logs
+
+docker compose up -d
+docker compose ps        # becomes "healthy" after ~10 s
+
+# send a test message:
+echo "<14>Nov 30 21:00:00 testhost MyApp: Hello World" | nc -u -w1 127.0.0.1 514
+cat volumes/logs/testhost.log
+```
+
+See [../docs/deployment.md](../docs/deployment.md) for image tags, production setup, and troubleshooting.
+
+For local development without Docker: [../docs/development.md](../docs/development.md#local-setup).
+
+## Configuration
+
+All configuration through environment variables; `service/.env` is loaded automatically. See [../docs/configuration.md](../docs/configuration.md) for all variables and their defaults.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SYSLOG_PORT` | `514` | UDP port to listen on |
+| `SYSLOG_LOG_DIR` | `/var/log/phylax` | Directory for log files per host |
+| `SYSLOG_FLUSH_INTERVAL` | `5s` | Flush buffered writes (Go duration) |
+| `SYSLOG_ROTATE_SIZE` | `100M` | Rotate file when it reaches this size |
+| `SYSLOG_ROTATE_DAILY` | `true` | Rotate files daily at midnight |
+| `SYSLOG_RETENTION_DAYS` | `30` | Delete files after this many days |
+| `SYSLOG_DB_ENABLED` | `false` | Write all messages to SQLite (optional) |
+| `LOG_FORMAT` | `json` | Log format: `json` (production) or `text` (development) |
+| `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
+| `TZ` | `UTC` | Time zone for daily rotation and display |
+
+The service reads `.env` from its working directory; environment variables win.
+
+## Endpoints
+
+| Path | Description |
+| --- | --- |
+| `GET /health` | Detailed health checks (JSON), 200 or 503; for Docker health check and Uptime Kuma |
+| `GET /metrics` | Prometheus metrics: messages, errors, bytes, files, database writes |
+| `POST /health/heartbeat` | UDP heartbeat endpoint (optional, see configuration) |
+
+## Binaries
+
+Built in the repository root with `npm run build:service` or in `docker-compose_dev.yml`:
+
+| Binary | Purpose |
+| --- | --- |
+| `phylax-syslog-service` | Main service: UDP receiver, file rotation, health checks |
+| `create-fixture-db` | Writes the contract fixture database for the viewer tests |
+
+## Development
+
+Requirements: Go 1.26 or later.
+
+```bash
+cd service
+go run ./cmd/phylax-syslog-service   # runs in foreground, reads .env
+
+# tests with golden corpus and contract fixture:
+go test -race ./...
+
+# code quality:
+gofmt ./...
+go vet ./...
+go mod tidy
+```
+
+| Path | Content |
+| --- | --- |
+| `cmd/phylax-syslog-service/` | Entry point, shutdown, health check and heartbeat subcommands |
+| `cmd/create-fixture-db/` | Fixture generator for the viewer's browser tests |
+| `internal/config/` | Environment variables and defaults |
+| `internal/logging/` | Structured logging (log/slog), JSON or text format |
+| `internal/receiver/` | UDP listener, socket statistics, datagram routing |
+| `internal/message/` | Parsers (RFC 5424, RFC 3164, Phylax), golden corpus test against Node.js reference |
+| `internal/dispatcher/` | Routes datagrams to file and database writers |
+| `internal/writer/` | Per-host log files, rotation by time and size, ZIP compression |
+| `internal/retention/` | Deletes expired files and archives |
+| `internal/database/` | SQLite writes (batched, optional), schema, retention |
+| `internal/health/` | Health checks (listeners, database, available disk) |
+| `internal/metrics/` | Prometheus metrics (messages, bytes, errors, database writes) |
+| `internal/httpapi/` | HTTP handlers for `/health` and `/metrics` |
+| `internal/heartbeat/` | Optional UDP heartbeat sender |
+| `internal/schedule/` | Cron-like daily job scheduling |
+| `internal/fixture/` | Test data for the viewer's contract tests |
+| `Dockerfile` | Multi-arch image (linux/amd64, linux/arm64), distroless, non-root |
+
+Rules:
+
+- The service does not log message content (search texts, raw datagrams) to avoid leaking sensitive data.
+- Graceful shutdown: on SIGTERM, flush all buffers and close files before exit.
+- File names are sanitized against path traversal (`../`, absolute paths).
+- Parsers are tested against the Node.js reference implementation with the golden corpus (`internal/message/corpus_test.go`).
+- The contract fixture (database and log files) is the source of truth for the viewer's tests; a change in behavior must be reflected there.
+
+## Logging
+
+Service logs (not messages) go to stdout in JSON format (production) or text (development, `LOG_FORMAT=text`).
+
+```json
+{"level":"info","time":"2026-11-30T21:00:00+01:00","message":"Service started","component":"receiver","port":514}
+```
+
+Structured values: `logger.Info("message", logging.Any("count", n))`. See [docs/configuration.md](../docs/configuration.md) for log levels and disabling specific noisy components.
+
+## Monitoring
+
+Health checks and Prometheus metrics at `/health` and `/metrics`:
+
+```bash
+curl http://localhost:8091/health | jq
+curl http://localhost:8091/metrics
+```
+
+The `/health` response includes listener status, database health, available disk, and exit code for the Docker health check. See [docs/monitoring.md](../docs/monitoring.md) for Prometheus alerts and Uptime Kuma integration.
+
+## License
+
+Copyright (C) 2026 Noschvie. AGPL-3.0-or-later, see [../LICENSE](../LICENSE).
