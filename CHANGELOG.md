@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-01.4
+------------
+
 ### Added
 - Phylax Syslog Viewer, phase 2 (`viewer/`, image `ghcr.io/noschvie/phylax-syslog-viewer`): read-only web GUI in Go (templ, HTMX) in the look of TasmoFleet and the PMSS API Tester. Overview with service status, messages and errors of the last 24 hours, hourly chart, most active hosts and database size; message list with filters (time range, host, severity, facility, tag), full-text search and paging. Strict Content Security Policy, distroless image with built-in health check. Docs: `viewer/README.md`.
 - Compose profile `viewer` (`docker compose --profile viewer up -d`, port 8090), variables `VIEWER_PORT` and `VIEWER_TAG`.
