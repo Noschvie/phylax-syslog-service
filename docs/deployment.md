@@ -56,6 +56,21 @@ docker compose -f docker-compose_dev.yml up -d
 docker compose -f docker-compose_dev.yml logs -f
 ```
 
+### Web GUI (Phylax Syslog Viewer)
+
+`docker-compose.yml` contains the viewer as opt-in profile `viewer` (image `ghcr.io/noschvie/phylax-syslog-viewer`, tag `VIEWER_TAG`, default `latest`):
+
+```bash
+# .env
+SYSLOG_DB_ENABLED=true
+HEALTH_HOST=0.0.0.0     # service status card; the health port stays unpublished
+
+docker compose --profile viewer up -d
+# http://<host>:8090  (VIEWER_PORT)
+```
+
+The viewer mounts `./volumes/data`, runs as `${USER_ID}:${GROUP_ID}` like the service and opens the database read-only. There is no sign-in yet (phase 4); publish the port only in a trusted network or behind a reverse proxy with authentication. Details: [../viewer/README.md](../viewer/README.md).
+
 ### Update
 
 ```bash
