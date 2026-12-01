@@ -57,8 +57,7 @@ describe('SyslogMessage', () => {
 
     describe('year inference (RFC 3164 has no year)', () => {
       // Local times, as the parser builds them in the TZ of the process
-      const yearOf = (raw, reception) =>
-        new SyslogMessage(raw, reception).timestamp.getFullYear();
+      const yearOf = (raw, reception) => new SyslogMessage(raw, reception).timestamp.getFullYear();
 
       test('keeps the current year when the sender clock is slightly ahead', () => {
         const reception = new Date(2026, 11, 1, 2, 15, 0);
