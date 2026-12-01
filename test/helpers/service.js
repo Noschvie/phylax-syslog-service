@@ -12,12 +12,14 @@ import { fileURLToPath } from 'url';
 // Starts the real service in a child process with random ports
 // and a temporary log directory.
 //
-// Supports both Node.js (src/index.js) and Go (service/phylax-syslog-service)
-// Set PHYLAX_SERVICE_COMMAND environment variable to override the service command.
+// Runs the Node.js service (src/index.js) by default. To run another
+// implementation, e.g. the Go binary, set PHYLAX_SERVICE_COMMAND to its path
+// (relative paths are resolved against the project root). A binary lying
+// around in service/ is deliberately not picked up automatically: the
+// Node.js tests must not silently run against a stale or foreign build.
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const nodeEntryPoint = path.join(projectRoot, 'src/index.js');
-const goEntryPoint = path.join(projectRoot, 'service/phylax-syslog-service.exe');
 
 const randomPort = () => String(20000 + Math.floor(Math.random() * 20000));
 
@@ -43,17 +45,12 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
   const serviceCmd = process.env.PHYLAX_SERVICE_COMMAND;
 
   if (serviceCmd) {
-    // Use specified command
-    command = serviceCmd;
-    args = [];
-    execOptions = { cwd: workDir, env };
-  } else if (fs.existsSync(goEntryPoint)) {
-    // Use Go service if available
-    command = goEntryPoint;
+    // Use specified command (the child runs in workDir, so resolve it here)
+    command = path.resolve(projectRoot, serviceCmd);
     args = [];
     execOptions = { cwd: workDir, env };
   } else {
-    // Fall back to Node.js
+    // Node.js implementation
     command = process.execPath;
     args = preload
       ? ['--import', `data:text/javascript,${preload}`, nodeEntryPoint]
@@ -104,7 +101,7 @@ export const startService = ({ preload, env: extraEnv = {} } = {}) => {
           res.on('data', (chunk) => {
             body += chunk;
           });
-          res.on('end', () => resolve(body)); // Return body string directly for JSON parsing
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
         },
       );
       req.on('error', reject);

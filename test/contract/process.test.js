@@ -211,7 +211,9 @@ describe('Contract Tests - Service Process', () => {
         await service.waitFor('phylax-syslog-service started');
 
         const response = await service.request('/health');
-        const health = JSON.parse(response);
+        expect(response.status).toBe(200);
+        expect(response.headers['content-type']).toMatch(/^application\/json/);
+        const health = JSON.parse(response.body);
 
         expect(health).toHaveProperty('status');
         expect(health).toHaveProperty('version');
@@ -252,8 +254,8 @@ describe('Contract Tests - Service Process', () => {
         // Try health check - should fail or return 503
         try {
           const response = await service.request('/health');
-          if (response) {
-            const health = JSON.parse(response);
+          if (response.body) {
+            const health = JSON.parse(response.body);
             // If we get a response, check status
             if (health.status === 'fail') {
               expect(health.status).toBe('fail');
@@ -280,7 +282,7 @@ describe('Contract Tests - Service Process', () => {
       try {
         await service.waitFor('phylax-syslog-service started');
 
-        const response = await service.request('/metrics');
+        const { body: response } = await service.request('/metrics');
 
         // Should contain Prometheus format: HELP and TYPE lines
         expect(response).toContain('# HELP');
