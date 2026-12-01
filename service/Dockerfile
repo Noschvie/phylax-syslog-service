@@ -7,7 +7,7 @@
 # The build stage runs on the build platform and cross-compiles, so a
 # multi-arch build (linux/amd64, linux/arm64) needs no emulation.
 # CGO is off: the SQLite driver (modernc.org/sqlite) is pure Go.
-FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
