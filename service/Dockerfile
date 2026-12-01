@@ -1,64 +1,45 @@
+# syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: 2026 Noschvie
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Multi-stage build for Go service (production image)
-# Build stage: compile the Go binary with minimal dependencies
-FROM golang:1.27.1-alpine AS builder
+# Go port of the syslog service (production image).
+#
+# The build stage runs on the build platform and cross-compiles, so a
+# multi-arch build (linux/amd64, linux/arm64) needs no emulation.
+# CGO is off: the SQLite driver (modernc.org/sqlite) is pure Go.
+FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine AS build
+WORKDIR /src
 
-WORKDIR /app
-
-# Copy Go module files
 COPY go.mod go.sum ./
+RUN go mod download && go mod verify
 
-# Download dependencies
-RUN go mod download && \
-    go mod verify
-
-# Copy source code
 COPY . .
-
-# Build Go binary (disable CGO for maximum portability)
-# Strip debug info and optimize for size
+ARG TARGETOS TARGETARCH
 ARG VERSION=dev
-ARG COMMIT=unknown
-ARG BUILD_TIME=unknown
+RUN mkdir -p /out/var/log/syslog /out/var/lib/phylax \
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+       go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" \
+       -o /out/phylax-syslog-service ./cmd/phylax-syslog-service
 
-RUN CGO_ENABLED=0 GOOS=linux go build \
-    -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildTime=${BUILD_TIME}" \
-    -o phylax-syslog-service \
-    ./cmd/phylax-syslog-service
+# Minimal runtime image: no shell, no package manager.
+FROM gcr.io/distroless/static-debian13:nonroot
 
-# Production stage: minimal distroless image (no shell, no package manager)
-# Uses distroless base image for maximum security and smallest image size
-FROM gcr.io/distroless/base-debian13:nonroot
+# Log and data directories (the runtime image has no shell for mkdir).
+# Owned by UID 1000 like the Node.js image, which matches the default
+# USER_ID/GROUP_ID of the Compose files and the bind-mounted volumes.
+COPY --from=build --chown=1000:1000 /out/var/log/syslog /var/log/syslog
+COPY --from=build --chown=1000:1000 /out/var/lib/phylax /var/lib/phylax
+COPY --from=build /out/phylax-syslog-service /phylax-syslog-service
 
-# Version shown in /health and /metrics (set by build workflow from image tag)
-ARG APP_VERSION=dev
-ENV APP_VERSION=${APP_VERSION}
+# TZ works without extra packages: the base image ships /usr/share/zoneinfo
+USER 1000:1000
 
-WORKDIR /app
-
-# Copy binary from builder stage
-COPY --from=builder /app/phylax-syslog-service /app/phylax-syslog-service
-
-# Create log and data directories with proper ownership
-# distroless runs as nonroot user (UID 65532)
-# Use mkdir in a build script since distroless has no shell at runtime
-RUN mkdir -p /var/log/syslog /var/lib/phylax && \
-    chown -R 65532:65532 /var/log/syslog /var/lib/phylax && \
-    chmod 755 /var/log/syslog /var/lib/phylax
-
-# Expose syslog UDP port and health/metrics port
-# (8091 listens on 127.0.0.1 by default, unless HEALTH_HOST is set)
+# Syslog UDP port and health/metrics port
+# (8091 listens on 127.0.0.1 only, unless HEALTH_HOST is set)
 EXPOSE 514/udp 8091/tcp
 
-# Health check using curl from distroless (available in base-debian13)
-# Checks the /health endpoint with a 3-second timeout
+# The binary queries its own /health (no shell or wget in the image).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["/busybox/wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:${HEALTH_PORT:-8091}/health"]
+  CMD ["/phylax-syslog-service", "healthcheck"]
 
-# Run as nonroot user (distroless default)
-USER nonroot
-
-# Start application directly (no init system needed with distroless)
-ENTRYPOINT ["/app/phylax-syslog-service"]
+ENTRYPOINT ["/phylax-syslog-service"]

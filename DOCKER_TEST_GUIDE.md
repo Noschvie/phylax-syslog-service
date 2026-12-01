@@ -20,49 +20,57 @@ Der `build-docker` Job:
 - Nutzt `docker/build-push-action@v5`
 - Baut mit `service/Dockerfile`
 - Context: `./service`
-- Output: `phylax-syslog-service:latest`
-- Multi-Platform: `linux/amd64,linux/arm64` (via QEMU)
-- Build Args:
-  - `VERSION`: GitHub ref + SHA
-  - `COMMIT`: Full commit SHA
-  - `BUILD_TIME`: ISO 8601 timestamp
+- Output: `phylax-syslog-service:test` (nur gebaut, nicht gepusht – das macht `docker-build.yml`)
+- Build Arg `VERSION`: Branch + SHA
 
 ### Schritt 3: Image Details
 
-**Base Image:** `gcr.io/distroless/base-debian13:nonroot`
-- Minimal (security hardened)
-- Kein Shell, kein Package Manager
-- 12 MB base image
+**Base Image:** `gcr.io/distroless/static-debian13:nonroot`
+- Kein Shell, kein Package Manager, enthält `/usr/share/zoneinfo` (TZ)
+- Läuft als UID/GID 1000 (wie das Node.js-Image, passend zu `USER_ID`/`GROUP_ID` der Compose-Files)
 
 **Build Stage:** `golang:1.27.1-alpine`
-- CGO_ENABLED=0 (maximum portability)
-- Strip debug symbols (-s -w)
-- Optimize for size
+- Cross-Compile auf der Build-Plattform (amd64/arm64 ohne QEMU-Emulation)
+- `CGO_ENABLED=0` – möglich, weil der SQLite-Treiber `modernc.org/sqlite` reines Go ist (wie im Viewer)
+- `-trimpath -ldflags="-s -w -X main.Version=…"`
 
 **Exposed Ports:**
-- 514/udp - Syslog receiver
-- 8091/tcp - Health/Metrics API
+- 514/udp – Syslog receiver
+- 8091/tcp – Health/Metrics API
 
 **Health Check:**
 ```bash
-wget -q -T 3 -O /dev/null http://127.0.0.1:8091/health
+/phylax-syslog-service healthcheck   # GET http://127.0.0.1:$HEALTH_PORT/health, Exit 0 bei 200
 # Interval: 30s, Timeout: 5s, Retries: 3
 ```
+
+### Schritt 3a: Test mit docker-compose.yml
+
+`docker-build.yml` veröffentlicht das Go-Image als `ghcr.io/noschvie/phylax-syslog-service`
+mit dem Branch-Namen als Tag. In `.env` genügt daher:
+
+```bash
+IMAGE_TAG=feature-go-port-phase0
+```
+
+```bash
+docker compose pull && docker compose --profile viewer up -d
+```
+
+`IMAGE_TAG` gilt für Service **und** Viewer; der Viewer wird für den Feature-Branch ebenfalls gebaut.
 
 ### Schritt 4: Lokales Testing (wenn Docker vorhanden)
 
 ```bash
 # 1. Build the Docker image
 docker build -t phylax-syslog-service:dev \
-  --build-arg VERSION=dev \
-  --build-arg COMMIT=$(git rev-parse HEAD) \
-  --build-arg BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
-  -f service/Dockerfile \
+  --build-arg VERSION=dev-$(git rev-parse --short HEAD) \
   ./service
 
-# 2. Run the container
+# 2. Run the container (HEALTH_HOST=0.0.0.0, sonst ist 8091 nur im Container erreichbar)
 docker run -d \
   --name phylax-test \
+  -e HEALTH_HOST=0.0.0.0 \
   -p 514:514/udp \
   -p 8091:8091/tcp \
   -e LOG_FORMAT=json \
@@ -101,23 +109,23 @@ Wenn alle Tests grün sind ✅:
 | Go gofmt | ✅ | Go formatting OK |
 | Go vet | ✅ | No suspicious constructs |
 | Go unit tests | ✅ | Build succeeds |
-| Contract tests | ✅ | 34/38 pass (4 expected Windows fails) |
+| Contract tests | ✅ | 37/38 pass, 1 skipped (Linux) |
 | Docker build | ✅ | Multi-platform image built |
 
 ### Schritt 6: Image Inspection (nach GitHub build)
 
 ```bash
 # List images in registry
-docker pull ghcr.io/Noschvie/phylax-syslog-service:feature-go-port-phase0
+docker pull ghcr.io/noschvie/phylax-syslog-service:feature-go-port-phase0
 
 # Check image size
-docker images ghcr.io/Noschvie/phylax-syslog-service
+docker images ghcr.io/noschvie/phylax-syslog-service
 
 # Inspect image details
-docker inspect ghcr.io/Noschvie/phylax-syslog-service:feature-go-port-phase0
+docker inspect ghcr.io/noschvie/phylax-syslog-service:feature-go-port-phase0
 
 # Check health
-docker run --rm ghcr.io/Noschvie/phylax-syslog-service:feature-go-port-phase0 --version
+docker run --rm ghcr.io/noschvie/phylax-syslog-service:feature-go-port-phase0 version
 ```
 
 ---
@@ -154,9 +162,8 @@ Nach erfolgreichem Workflow:
 
 ✅ **Docker Image**
 - Multi-platform (linux/amd64, linux/arm64)
-- Size: ~50-70 MB
-- Base: distroless
-- Runs as: nonroot (UID 65532)
+- Base: distroless/static
+- Runs as: UID/GID 1000
 
 ✅ **Service Health**
 - `/health` returns 200 OK
@@ -176,7 +183,7 @@ Nach erfolgreichem Workflow:
 
 ---
 
-**Last Updated:** 2026-12-01 12:52  
+**Last Updated:** 2026-12-01  
 **Workflow File:** `.github/workflows/test.yml`, `.github/workflows/docker-build.yml`  
 **Docker File:** `service/Dockerfile`  
-**Build Args:** VERSION, COMMIT, BUILD_TIME
+**Build Args:** VERSION

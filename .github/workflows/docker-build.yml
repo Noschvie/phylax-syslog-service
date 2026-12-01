@@ -27,10 +27,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Syslog service (Node.js)
+          # Syslog service (Go port, service/). The Node.js implementation
+          # (Dockerfile in the repository root) is no longer published.
           - image: noschvie/phylax-syslog-service
-            context: .
-            version-arg: APP_VERSION
+            context: service
+            version-arg: VERSION
           # Syslog viewer (Go, viewer/)
           - image: noschvie/phylax-syslog-viewer
             context: viewer

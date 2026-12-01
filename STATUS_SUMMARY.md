@@ -107,7 +107,7 @@
 - 10+ lines dispatcher.go changes
 - 5+ lines main.go changes
 - 20+ lines message.go extensions
-- 1 new dependency: github.com/mattn/go-sqlite3
+- 1 new dependency: modernc.org/sqlite (pure Go, CGO_ENABLED=0, wie im Viewer)
 
 **Commits:**
 - `60e195b` - Phase 4: Implement Database Writer for SQLite Message Store
@@ -144,7 +144,7 @@
 | `service/internal/dispatcher/dispatcher.go` | +10 | Add dbWriter.Add(msg) |
 | `service/cmd/phylax-syslog-service/main.go` | +15 | Initialize & start dbWriter |
 | `service/internal/message/message.go` | +20 | Add ReceptionTime, Format fields |
-| `service/go.mod` | +1 | Add github.com/mattn/go-sqlite3 |
+| `service/go.mod` | +1 | Add modernc.org/sqlite |
 | `service/go.sum` | +16 | Dependency checksums |
 | `STATUS_SUMMARY.md` | NEW | Session progress tracking |
 

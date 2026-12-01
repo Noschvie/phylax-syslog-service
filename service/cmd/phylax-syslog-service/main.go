@@ -34,9 +34,15 @@ func main() {
 			fmt.Println(Version)
 			os.Exit(0)
 		case "healthcheck":
-			// TODO: implement health check command
-			os.Exit(0)
+			// Docker HEALTHCHECK: the distroless image has no shell or wget
+			os.Exit(healthcheck())
 		}
+	}
+
+	// The image sets APP_VERSION from the image tag (same as the Node.js
+	// service); a version baked in via -ldflags takes precedence.
+	if v := os.Getenv("APP_VERSION"); Version == "dev" && v != "" {
+		Version = v
 	}
 
 	// Initialize logger
@@ -72,7 +78,7 @@ func main() {
 	dbWriter := database.New(cfg, logger)
 	disp := dispatcher.New(cfg, logger, fileWriter, dbWriter)
 	rcv := receiver.New(cfg, logger, disp.HandleMessage)
-	httpServer := httpapi.NewServer(cfg, logger)
+	httpServer := httpapi.NewServer(cfg, logger, Version)
 
 	// Start file writer
 	if err := fileWriter.Start(); err != nil {
@@ -178,4 +184,25 @@ func main() {
 	// Keep the service running
 	wg.Wait()
 	os.Exit(exitCode)
+}
+
+// healthcheck queries the service's own /health endpoint and returns the
+// process exit code: 0 for HTTP 200, 1 otherwise (503 = a check failed).
+func healthcheck() int {
+	port := os.Getenv("HEALTH_PORT")
+	if port == "" {
+		port = "8091"
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/health")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "health status", resp.StatusCode)
+		return 1
+	}
+	return 0
 }

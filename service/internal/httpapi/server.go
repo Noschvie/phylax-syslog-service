@@ -30,12 +30,13 @@ type Server struct {
 	httpServer *http.Server
 }
 
-// NewServer creates a new HTTP API server
-func NewServer(cfg *config.Config, logger *logging.Logger) *Server {
+// NewServer creates a new HTTP API server; version is reported in /health
+// and /metrics.
+func NewServer(cfg *config.Config, logger *logging.Logger, version string) *Server {
 	s := &Server{
 		config:    cfg,
 		logger:    logger,
-		version:   "dev",
+		version:   version,
 		startTime: time.Now(),
 		mux:       http.NewServeMux(),
 	}
