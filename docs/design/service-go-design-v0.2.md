@@ -4,7 +4,6 @@
 **Date:** 1 December 2026
 **Status:** All decisions taken (section 11); basis for phase 0
 
-
 ---
 
 ## 1. Objective
