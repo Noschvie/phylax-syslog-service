@@ -2,9 +2,9 @@
 
 **Version:** 0.2
 **Date:** 1 December 2026
-**Status:** Decisions D1 and D6 taken; D2 to D5 proposed (section 11)
+**Status:** All decisions taken (section 11); basis for phase 0
 
-**Changes from 0.1:** service and viewer stay separate Go modules after the switch (D1); `NODE_ENV` is renamed to `LOG_FORMAT` with the same function (D6), already in the Node.js service in phase 0, with `NODE_ENV` accepted as deprecated fallback until the switch.
+**Changes from 0.1:** service and viewer stay separate Go modules after the switch (D1); `NODE_ENV` is renamed to `LOG_FORMAT` with the same function (D6), already in the Node.js service in phase 0, with `NODE_ENV` accepted as deprecated fallback until the switch; the proposals for D2 to D5 are accepted (own metrics registry, `go_*` runtime metrics, `slog` JSON service logs, preview tag `go-preview`).
 
 ---
 
@@ -294,13 +294,13 @@ Every phase is a pull request (or a few) of its own and can stop there: phase 0 
 
 ## 11. Decisions
 
-| # | Question | Decision / proposal | Status |
+| # | Question | Decision | Status |
 | --- | --- | --- | --- |
 | D1 | Layout after the switch: two Go modules (`service/`, `viewer/`) or one module at the root | **Two separate modules, also after the switch** (4.5) | decided |
-| D2 | Metrics: own small registry (port of `metricsRegistry.js`) or `prometheus/client_golang` | Own registry: exact control of the output, no further dependencies | proposed |
-| D3 | Node.js runtime metrics: replace with `go_*` (3.12) | Yes; listed in CHANGELOG and monitoring.md | proposed |
-| D4 | Service log format: `slog` JSON with text levels instead of pino's numeric levels | Yes; nobody parses the service's own logs today (Uptime Kuma uses `/health`) | proposed |
-| D5 | Preview in phase 4: separate tag (`go-preview`) of the same image, or a separate image name | Tag `go-preview` of `phylax-syslog-service`, never `latest` | proposed |
+| D2 | Metrics: own small registry (port of `metricsRegistry.js`) or `prometheus/client_golang` | **Own registry**: exact control of the output, no further dependencies | decided |
+| D3 | Node.js runtime metrics: replace with `go_*` (3.12) | **Yes**; listed in CHANGELOG and monitoring.md | decided |
+| D4 | Service log format: `slog` JSON with text levels instead of pino's numeric levels | **Yes**; nobody parses the service's own logs today (Uptime Kuma uses `/health`) | decided |
+| D5 | Preview in phase 4: separate tag (`go-preview`) of the same image, or a separate image name | **Tag `go-preview` of `phylax-syslog-service`, never `latest`** | decided |
 | D6 | `NODE_ENV` as switch for human-readable logs | **Keep the switch and its function, rename it to `LOG_FORMAT`** (`json`/`text`), in the Node.js service already in phase 0, `NODE_ENV` as deprecated fallback until phase 5 (3.13) | decided |
 
 ## 12. Summary

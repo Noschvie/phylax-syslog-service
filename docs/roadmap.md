@@ -24,7 +24,7 @@ Read-only web GUI in its own container, in the look and feel of TasmoFleet and t
 
 ### Port of the service to Go
 
-Design: [design/service-go-design-v0.2.md](design/service-go-design-v0.2.md) (decisions D1 and D6 taken, D2 to D5 proposed)
+Design: [design/service-go-design-v0.2.md](design/service-go-design-v0.2.md) (all decisions taken)
 
 - [ ] Phase 0: golden corpus and contract tests against the Node.js service
 - [ ] Phase 1: Go skeleton, receiver, parser and formatter
