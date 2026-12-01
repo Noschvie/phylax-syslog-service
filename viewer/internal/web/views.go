@@ -18,7 +18,7 @@ import (
 // PageMeta are the values of the app shell.
 type PageMeta struct {
 	Title    string
-	Nav      string // overview, messages
+	Nav      string // overview, messages, live, hosts
 	Version  string
 	TimeZone string // "Europe/Vienna (CET)"
 	ZoneAbbr string // "CET"
@@ -337,11 +337,6 @@ func (v MessagesView) WithHost(host string) string {
 	return v.link(func(values url.Values) { values.Set("host", host) })
 }
 
-// FormatTime formats a time with milliseconds in the configured zone.
-func (v MessagesView) FormatTime(t time.Time) string {
-	return t.In(v.location).Format(timeLayout)
-}
-
 // Subtitle describes the active filter.
 func (v MessagesView) Subtitle() string {
 	label := "All messages"
@@ -370,6 +365,15 @@ func (v MessagesView) PageInfo() string {
 
 func hostLink(host string) string {
 	return "/messages?" + url.Values{"range": {defaultRange}, "host": {host}}.Encode()
+}
+
+// allOfHostLink is the message list of one host without time limit.
+func allOfHostLink(host string) string {
+	return "/messages?" + url.Values{"range": {"all"}, "host": {host}}.Encode()
+}
+
+func detailLink(id int64) string {
+	return "/messages/" + strconv.FormatInt(id, 10)
 }
 
 // --- Formatting -------------------------------------------------------------
@@ -422,4 +426,225 @@ func formatBytes(bytes int64) string {
 
 func fmtFloat(value float64) string {
 	return strconv.FormatFloat(value, 'f', 1, 64)
+}
+
+// --- Message detail ---------------------------------------------------------
+
+// contextSize is the number of messages of the same host shown before and after.
+const contextSize = 25
+
+// DetailView is the detail page of one message.
+type DetailView struct {
+	Unavailable string
+	Message     store.Message
+	Context     store.Context
+	location    *time.Location
+}
+
+// FormatTime formats a time with milliseconds in the configured zone.
+func (v DetailView) FormatTime(t time.Time) string {
+	return t.In(v.location).Format(timeLayout)
+}
+
+// Delay describes how long after its own time stamp the message was received.
+func (v DetailView) Delay() string {
+	d := v.Message.ReceivedAt.Sub(v.Message.Timestamp)
+	switch {
+	case d == 0:
+		return "same time"
+	case d > 0:
+		return "received " + formatDuration(d) + " after the message time"
+	default:
+		return "message time " + formatDuration(-d) + " after reception (sender clock ahead)"
+	}
+}
+
+// FormatName is the readable name of the parser that read the message.
+func (v DetailView) FormatName() string {
+	switch v.Message.Format {
+	case "rfc5424":
+		return "RFC 5424"
+	case "rfc3164":
+		return "RFC 3164"
+	case "phylax":
+		return "Phylax ISO"
+	case "fallback":
+		return "Unparsed (raw text)"
+	default:
+		return v.Message.Format
+	}
+}
+
+// Lines is the number of lines of the message text.
+func (v DetailView) Lines() int {
+	return strings.Count(v.Message.Text, "\n") + 1
+}
+
+// formatDuration formats a positive duration: 250 ms, 1.25 s, 3 min 4 s, 2 h 5 min, 3 days.
+func formatDuration(d time.Duration) string {
+	switch {
+	case d < time.Second:
+		return fmt.Sprintf("%d ms", d.Milliseconds())
+	case d < time.Minute:
+		return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.3f", d.Seconds()), "0"), ".") + " s"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min %d s", int(d.Minutes()), int(d.Seconds())%60)
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h %d min", int(d.Hours()), int(d.Minutes())%60)
+	default:
+		return fmt.Sprintf("%d days", int(d.Hours()/24))
+	}
+}
+
+// --- Hosts ------------------------------------------------------------------
+
+// HostRow is one row of the host list.
+type HostRow struct {
+	store.Host
+	Quiet bool
+	Ago   string
+}
+
+// HostsView is the host list.
+type HostsView struct {
+	Unavailable string
+	Error       string
+	Hosts       []HostRow
+	QuietAfter  time.Duration
+	location    *time.Location
+}
+
+func newHostsView(hosts []store.Host, now time.Time, quietAfter time.Duration, location *time.Location) HostsView {
+	view := HostsView{QuietAfter: quietAfter, location: location}
+	for _, h := range hosts {
+		age := now.Sub(h.LastSeen)
+		view.Hosts = append(view.Hosts, HostRow{Host: h, Quiet: age > quietAfter, Ago: formatAgo(age)})
+	}
+	return view
+}
+
+// FormatDate formats a time to the minute in the configured zone.
+func (v HostsView) FormatDate(t time.Time) string {
+	return t.In(v.location).Format(dateLayout)
+}
+
+// QuietCount is the number of quiet hosts.
+func (v HostsView) QuietCount() int {
+	n := 0
+	for _, h := range v.Hosts {
+		if h.Quiet {
+			n++
+		}
+	}
+	return n
+}
+
+// Subtitle summarises the list.
+func (v HostsView) Subtitle() string {
+	switch quiet := v.QuietCount(); {
+	case len(v.Hosts) == 0:
+		return "Every sender that has sent a message, most recently seen first."
+	case quiet == 0:
+		return fmt.Sprintf("%d hosts, all sent a message within %s.", len(v.Hosts), formatQuietAfter(v.QuietAfter))
+	default:
+		return fmt.Sprintf("%d hosts, %d quiet for more than %s.", len(v.Hosts), quiet, formatQuietAfter(v.QuietAfter))
+	}
+}
+
+// formatAgo formats the age of a time stamp: just now, 5 min ago, 3 h ago, 2 days ago.
+func formatAgo(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
+	}
+}
+
+// formatQuietAfter formats HOST_QUIET_AFTER: 24h -> "24 h", 90m -> "90 min".
+func formatQuietAfter(d time.Duration) string {
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d min", int(d.Minutes()))
+}
+
+// --- Live view --------------------------------------------------------------
+
+// liveMaxRows is the number of rows the live page keeps (viewer design 5.4).
+const liveMaxRows = 500
+
+// LiveForm holds the live filter as entered.
+type LiveForm struct {
+	Host     string
+	Severity string
+	Text     string
+}
+
+// parseLiveQuery reads the live filter; invalid values are ignored.
+func parseLiveQuery(query url.Values) (LiveForm, string, int, string) {
+	form := LiveForm{Host: strings.TrimSpace(query.Get("host")), Text: strings.TrimSpace(query.Get("q"))}
+	severity := -1
+	if value, err := strconv.Atoi(query.Get("sev")); err == nil && value >= 0 && value < len(store.SeverityNames) {
+		severity = value
+		form.Severity = strconv.Itoa(value)
+	}
+	return form, form.Host, severity, form.Text
+}
+
+func (f LiveForm) values() url.Values {
+	values := url.Values{}
+	for name, value := range map[string]string{"host": f.Host, "sev": f.Severity, "q": f.Text} {
+		if value != "" {
+			values.Set(name, value)
+		}
+	}
+	return values
+}
+
+// LiveView is the live page.
+type LiveView struct {
+	Unavailable string
+	Form        LiveForm
+	Hosts       []string
+	MaxRows     int
+}
+
+// StreamURL is the event source of the page.
+func (v LiveView) StreamURL() string {
+	if query := v.Form.values().Encode(); query != "" {
+		return "/live/stream?" + query
+	}
+	return "/live/stream"
+}
+
+// Subtitle describes the active filter.
+func (v LiveView) Subtitle() string {
+	label := "New messages as they arrive"
+	if v.Form.Host != "" {
+		label += " from " + v.Form.Host
+	}
+	return label + fmt.Sprintf(", newest first; the page keeps the latest %d.", v.MaxRows)
+}
+
+func orDash(value string) string {
+	if value == "" {
+		return "–"
+	}
+	return value
+}
+
+func numberOrDash(value int) string {
+	if value < 0 {
+		return "–"
+	}
+	return strconv.Itoa(value)
+}
+
+func liveHostQuery(host string) string {
+	return url.Values{"host": {host}}.Encode()
 }

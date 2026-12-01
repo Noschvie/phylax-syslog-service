@@ -6,6 +6,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 	_ "time/tzdata"
 )
 
@@ -27,6 +28,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Location.String() != "UTC" {
 		t.Errorf("default location = %s, want UTC", cfg.Location)
 	}
+	if cfg.LivePollInterval != time.Second || cfg.HostQuietAfter != 24*time.Hour {
+		t.Errorf("durations = %s, %s", cfg.LivePollInterval, cfg.HostQuietAfter)
+	}
 }
 
 func TestLoadValues(t *testing.T) {
@@ -35,6 +39,8 @@ func TestLoadValues(t *testing.T) {
 		"DB_PATH":            "/data/syslog.db",
 		"SYSLOG_SERVICE_URL": "http://phylax-syslog:8080/",
 		"TZ":                 "Europe/Vienna",
+		"LIVE_POLL_INTERVAL": "500ms",
+		"HOST_QUIET_AFTER":   "2h",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +54,9 @@ func TestLoadValues(t *testing.T) {
 	if cfg.Location.String() != "Europe/Vienna" {
 		t.Errorf("Location = %s", cfg.Location)
 	}
+	if cfg.LivePollInterval != 500*time.Millisecond || cfg.HostQuietAfter != 2*time.Hour {
+		t.Errorf("durations = %s, %s", cfg.LivePollInterval, cfg.HostQuietAfter)
+	}
 }
 
 func TestLoadRejectsInvalidValues(t *testing.T) {
@@ -55,6 +64,9 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"unknown time zone": {"TZ": "Europe/Nowhere"},
 		"service url":       {"SYSLOG_SERVICE_URL": "phylax-syslog:8080"},
 		"service scheme":    {"SYSLOG_SERVICE_URL": "ftp://phylax-syslog"},
+		"poll interval":     {"LIVE_POLL_INTERVAL": "1"},
+		"poll too fast":     {"LIVE_POLL_INTERVAL": "1ms"},
+		"quiet after":       {"HOST_QUIET_AFTER": "tomorrow"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Load(env(values)); err == nil {

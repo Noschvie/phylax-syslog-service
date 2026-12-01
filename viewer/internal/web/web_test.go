@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
@@ -24,6 +25,14 @@ import (
 var fixtureNow = time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC)
 
 func fixtureStore(t *testing.T) *store.Store {
+	t.Helper()
+	s := store.New(fixtureCopy(t))
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// fixtureCopy copies the contract fixture into a temporary directory.
+func fixtureCopy(t *testing.T) string {
 	t.Helper()
 	source := os.Getenv("PHYLAX_FIXTURE_DB")
 	if source == "" {
@@ -37,24 +46,29 @@ func fixtureStore(t *testing.T) *store.Store {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := store.New(path)
-	t.Cleanup(func() { s.Close() })
-	return s
+	return path
 }
 
 func newTestHandler(t *testing.T, s *store.Store, svc *service.Client) http.Handler {
+	t.Helper()
+	return newTestHandlerWith(t, s, svc, nil)
+}
+
+func newTestHandlerWith(t *testing.T, s *store.Store, svc *service.Client, broker *live.Broker) http.Handler {
 	t.Helper()
 	vienna, err := time.LoadLocation("Europe/Vienna")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return NewHandler(Dependencies{
-		Store:    s,
-		Service:  svc,
-		Location: vienna,
-		Version:  "test",
-		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now:      func() time.Time { return fixtureNow },
+		Store:          s,
+		Service:        svc,
+		Location:       vienna,
+		Live:           broker,
+		HostQuietAfter: 30 * time.Minute,
+		Version:        "test",
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:            func() time.Time { return fixtureNow },
 	})
 }
 
@@ -143,7 +157,7 @@ func TestPagesShowNoticeWhenDatabaseIsMissing(t *testing.T) {
 	missing := store.New(filepath.Join(t.TempDir(), "missing.db"))
 	t.Cleanup(func() { missing.Close() })
 	h := newTestHandler(t, missing, service.New(""))
-	for _, target := range []string{"/", "/messages"} {
+	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live"} {
 		resp, body := get(t, h, target)
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("%s: status = %d", target, resp.StatusCode)
@@ -226,7 +240,7 @@ func TestHealthz(t *testing.T) {
 
 func TestSecurityHeadersOnAllResponses(t *testing.T) {
 	h := newTestHandler(t, fixtureStore(t), service.New(""))
-	for _, target := range []string{"/", "/messages", "/healthz", "/static/app.css", "/nope"} {
+	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live", "/healthz", "/static/app.css", "/nope"} {
 		resp, _ := get(t, h, target)
 		csp := resp.Header.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {

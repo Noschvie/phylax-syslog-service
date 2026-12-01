@@ -32,8 +32,8 @@ templ Layout(meta PageMeta) {
 					<nav>
 						@navItem(meta.Nav == "overview", "/", "▦", "Overview")
 						@navItem(meta.Nav == "messages", "/messages", "≡", "Messages")
-						<span class="nav-item nav-muted"><span class="nav-icon" aria-hidden="true">◉</span><span>Live</span><span class="nav-soon">soon</span></span>
-						<span class="nav-item nav-muted"><span class="nav-icon" aria-hidden="true">⌂</span><span>Hosts</span><span class="nav-soon">soon</span></span>
+						@navItem(meta.Nav == "live", "/live", "◉", "Live")
+						@navItem(meta.Nav == "hosts", "/hosts", "⌂", "Hosts")
 					</nav>
 					<div class="sidebar-bottom">
 						<div class="sidebar-rule"></div>

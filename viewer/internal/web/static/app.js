@@ -19,3 +19,99 @@
 		localStorage.setItem("phylax-syslog-theme", theme);
 	});
 })();
+
+// Live view: one EventSource per page. Rows arrive as rendered <tr> HTML;
+// the newest is inserted at the top, the table keeps data-live-max rows.
+// hx-boost swaps the page body, so the stream is closed before every swap
+// and opened again when the new content contains a live panel.
+(() => {
+	let current = null;
+
+	function close() {
+		if (current) {
+			current.source.close();
+			current = null;
+		}
+	}
+
+	function parseRow(html) {
+		const template = document.createElement("template");
+		template.innerHTML = html.trim();
+		const row = template.content.firstElementChild;
+		return row instanceof HTMLTableRowElement ? row : null;
+	}
+
+	function open() {
+		const panel = document.querySelector("[data-live-stream]");
+		if (!panel) {
+			close();
+			return;
+		}
+		if (current && current.panel === panel) return;
+		close();
+
+		const rows = panel.querySelector("[data-live-rows]");
+		const empty = panel.querySelector("[data-live-empty]");
+		const status = panel.querySelector("[data-live-status]");
+		const statusText = panel.querySelector("[data-live-status-text]");
+		const indicator = status.querySelector(".status-indicator");
+		const count = panel.querySelector("[data-live-count]");
+		const pauseButton = panel.querySelector("[data-live-pause]");
+		const maxRows = Number(panel.dataset.liveMax) || 500;
+		const state = { panel, source: new EventSource(panel.dataset.liveStream), paused: false, pending: [] };
+		current = state;
+
+		const setStatus = (text, kind) => {
+			statusText.textContent = text;
+			indicator.className = "status-indicator " + kind;
+		};
+		const updateCount = () => {
+			const shown = rows.rows.length;
+			empty.hidden = shown > 0 || state.pending.length > 0;
+			count.textContent = state.paused && state.pending.length > 0
+				? state.pending.length + " new while paused"
+				: shown === 1 ? "1 message" : shown + " messages";
+		};
+		const insert = (row) => {
+			if (rows.querySelector('tr[data-id="' + row.dataset.id + '"]')) return;
+			row.classList.add("live-new");
+			rows.prepend(row);
+			while (rows.rows.length > maxRows) rows.lastElementChild.remove();
+		};
+
+		state.source.addEventListener("open", () => setStatus("Live", ""));
+		state.source.addEventListener("error", () => {
+			setStatus(state.source.readyState === EventSource.CLOSED ? "Disconnected – reload the page" : "Reconnecting…", "degraded");
+		});
+		state.source.addEventListener("message", (event) => {
+			const row = parseRow(event.data);
+			if (!row) return;
+			if (state.paused) {
+				state.pending.push(row);
+				if (state.pending.length > maxRows) state.pending.shift();
+			} else {
+				insert(row);
+			}
+			updateCount();
+		});
+		pauseButton.addEventListener("click", () => {
+			state.paused = !state.paused;
+			pauseButton.textContent = state.paused ? "Resume" : "Pause";
+			pauseButton.setAttribute("aria-pressed", String(state.paused));
+			if (!state.paused) {
+				state.pending.forEach(insert);
+				state.pending = [];
+			}
+			if (state.source.readyState === EventSource.OPEN) {
+				setStatus(state.paused ? "Paused" : "Live", state.paused ? "muted" : "");
+			}
+			updateCount();
+		});
+		updateCount();
+	}
+
+	document.addEventListener("DOMContentLoaded", open);
+	document.addEventListener("htmx:beforeSwap", close);
+	document.addEventListener("htmx:afterSettle", open);
+	window.addEventListener("pagehide", close);
+})();
