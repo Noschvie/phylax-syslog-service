@@ -2,14 +2,14 @@
 
 With `SYSLOG_DB_ENABLED=true` the service writes every received message into a SQLite database, **in addition** to the log files. The database is the data source of the Phylax Syslog Viewer (web GUI, see [design/viewer-design-v0.2.md](design/viewer-design-v0.2.md)). The log files remain the long-term archive.
 
-This document is the reference for the schema. It is the contract between the service (writer) and the viewer (reader): `src/db/schema.js` and this page must always match.
+This document is the reference for the schema. It is the contract between the service (writer) and the viewer (reader): the migrations in `service/internal/database/writer.go` and this page must always match.
 
 ## File and Access
 
 | | |
 | --- | --- |
 | Path | `SYSLOG_DB_PATH`, default `/var/lib/phylax/syslog.db` (Docker volume `./volumes/data`) |
-| Engine | SQLite via the built-in `node:sqlite` module of Node.js 26 (no native dependency) |
+| Engine | SQLite via `modernc.org/sqlite` (pure Go, no CGO; the viewer uses the same driver) |
 | Journal mode | WAL: one writer, any number of readers, readers never block the writer |
 | Writer | Only the service. One transaction per batch (`SYSLOG_DB_FLUSH_INTERVAL`, default 1 s) |
 | Readers | Open the file read-only (`mode=ro` / `readOnly`) with a `busy_timeout`. Readers need access to the `-shm` file, so they run with the same UID (1000) and the directory must be writable for it. |

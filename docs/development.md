@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- Node.js 26 or newer (see `engines` in `package.json`)
-- npm
+- Go 1.26 or newer (service and viewer)
+- Node.js 26 and npm, only for the tooling: contract tests (Jest), ESLint, Prettier, release script
 - Docker with Buildx (only for building images)
 - `nc` (netcat) or Python for sending test messages
 
@@ -13,16 +13,17 @@
 git clone https://github.com/Noschvie/phylax-syslog-service.git
 cd phylax-syslog-service
 git switch development
-npm ci
+npm ci                    # tooling only
 
-cp .env.example .env
-# set SYSLOG_PORT=5514 (514 needs root outside a container)
-# set SYSLOG_LOG_DIR=./logs
+cp .env.example service/.env
+# in service/.env: SYSLOG_PORT=5514 (514 needs root outside a container),
+# SYSLOG_LOG_DIR=./logs, LOG_FORMAT=text, LOG_LEVEL=debug
 
-npm run dev       # nodemon, restarts on file changes
+cd service
+go run ./cmd/phylax-syslog-service
 ```
 
-For readable service logs instead of JSON, also set `NODE_ENV=development` and `LOG_LEVEL=debug` in `.env`.
+The service reads `.env` from its working directory. Variables set in the environment win.
 
 ## Sending Test Messages
 
@@ -50,62 +51,59 @@ python3 -c "import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).send
 
 The lines appear in `<SYSLOG_LOG_DIR>/server01.log` after the next flush (`SYSLOG_FLUSH_INTERVAL`, default 5 s).
 
+## Tests
+
+| Command | What it checks |
+| --- | --- |
+| `cd service && go test -race ./...` | Unit tests of all packages, including the **golden corpus** (`internal/message/corpus_test.go`: every datagram in `test/contract/corpus` parsed and formatted exactly like the Node.js reference) and the contract fixture |
+| `npm run test:contract` | Builds `service/phylax-syslog-service` and runs the **contract tests** (`test/contract/process.test.js`): the binary as a black box over UDP and HTTP (formats, rotation, ZIP, retention, logger limits, health, metrics, heartbeat, shutdown, exit codes). `PHYLAX_SERVICE_COMMAND` runs them against another binary. |
+| `cd viewer && go test -race ./...` | Viewer tests; they read the contract fixture (`npm run fixture:db` first) |
+
+The contract tests and the corpus were recorded with the Node.js implementation, the reference before the switch to Go. A change in behaviour shows up there first; update them only deliberately (see `test/contract/corpus/README.md`).
+
 ## npm Scripts
 
 | Script | Description |
 | --- | --- |
-| `npm start` | Start the service |
-| `npm run dev` | Start with nodemon (auto-restart) |
-| `npm test` | All tests with coverage |
-| `npm run test:unit` | Unit tests (config, `.env` loading, retention, logger, manager, parser, work queue) with coverage |
-| `npm run test:integration` | Integration tests: UDP service on port 5514 with real messages; the complete service in a child process (shutdown, exit codes) |
-| `npm run test:watch` | Jest watch mode |
-| `npm run test:coverage` | Coverage as text report |
-| `npm run lint` / `lint:fix` | ESLint for the whole repository (code quality) |
+| `npm test` / `npm run test:contract` | Build the service binary and run the contract tests |
+| `npm run build:service` | Build `service/phylax-syslog-service` |
+| `npm run lint` / `lint:fix` | ESLint for the JavaScript in the repository (tests, scripts, config) |
 | `npm run format` / `format:check` | Prettier for the whole repository (formatting) |
 | `npm run fixture:db` | Write the contract fixture database `build/fixture/syslog.db` (see [database.md](database.md#contract-fixture)) |
-| `npm run healthcheck` | Query `http://127.0.0.1:${HEALTH_PORT:-8091}/health` of a locally running service (exit code 0 or 1) |
-| `npm run docker:build` | Build a local image `phylax-syslog:latest` |
 | `npm run docker:run` / `docker:logs` / `docker:stop` | Build and run service and viewer from this checkout (`docker-compose_dev.yml`, profile `viewer`) |
-
-Tests use port 5514 (set in `test/jest.globalSetup.js`) and temporary directories.
 
 ## Project Structure
 
 ```
 phylax-syslog-service/
-├── src/
-│   ├── index.js                 # Entry point, shutdown
-│   ├── config.js                # Environment configuration and validation
-│   ├── httpServer.js            # GET /health, GET /metrics
-│   ├── health.js                # Health checks
-│   ├── metrics.js               # Metric definitions
-│   ├── heartbeat/
-│   │   └── heartbeatSender.js   # Optional UDP heartbeat
-│   ├── syslog/
-│   │   ├── syslogService.js     # UDP listener
-│   │   ├── syslogMessage.js     # Parser and line formatting
-│   │   ├── syslogManager.js     # Routing to per-host loggers
-│   │   ├── syslogLogger.js      # Buffering, writing, rotation
-│   │   ├── logZipper.js         # ZIP compression
-│   │   └── logRetention.js      # Deletes expired files
-│   ├── db/
-│   │   ├── schema.js            # Database schema and migrations
-│   │   └── databaseWriter.js    # Batched writes, hosts, database retention
-│   └── utils/
-│       ├── env.js               # Loads .env before anything else
-│       ├── logger.js            # pino setup
-│       ├── metricsRegistry.js   # Counters, gauges, summaries, Prometheus format
-│       ├── version.js           # APP_VERSION
-│       └── workQueue.js         # Sequential async task queue
-├── test/                        # Jest tests (*.test.js), helpers/ to start the service
-├── scripts/
-│   ├── create-fixture-db.js     # Contract fixture database for the viewer
-│   └── update-changelog-for-release.js
+├── service/                     # Syslog service (Go), see architecture.md
+│   ├── cmd/
+│   │   ├── phylax-syslog-service/   # Entry point, shutdown, healthcheck subcommand
+│   │   └── create-fixture-db/       # Contract fixture database for the viewer
+│   ├── internal/
+│   │   ├── config/              # Environment, .env, validation
+│   │   ├── logging/             # Service logs (log/slog)
+│   │   ├── receiver/            # UDP listener, socket statistics
+│   │   ├── message/             # Parser and line formatting, golden corpus test
+│   │   ├── dispatcher/          # Routing to file and database writer
+│   │   ├── writer/              # Per-host loggers, rotation, compression
+│   │   ├── retention/           # Deletes expired files
+│   │   ├── database/            # Batched writes, schema, database retention
+│   │   ├── health/              # Health checks
+│   │   ├── metrics/             # Metric definitions
+│   │   ├── httpapi/             # GET /health, GET /metrics
+│   │   ├── heartbeat/           # Optional UDP heartbeat
+│   │   ├── schedule/            # Daily job times
+│   │   └── fixture/             # Fixture content
+│   └── Dockerfile
 ├── viewer/                      # Phylax Syslog Viewer (Go), see viewer/README.md
-├── docs/                        # Detailed documentation
+├── test/
+│   ├── contract/                # Contract tests (Jest) and the golden corpus
+│   └── helpers/                 # Starts the service binary for the tests
+├── scripts/
+│   └── update-changelog-for-release.js
+├── docs/                        # Detailed documentation; go-port/ holds the port's working documents
 ├── .github/                     # Workflows, Dependabot
-├── Dockerfile
 ├── docker-compose.yml           # Operation: pre-built images (IMAGE_TAG)
 ├── docker-compose_dev.yml       # Development: builds both images from source
 ├── .env.example
@@ -117,14 +115,12 @@ How the components work together: [architecture.md](architecture.md).
 
 ## Code Style
 
-- ES modules (`"type": "module"`), Node.js built-ins without the `node:` prefix are fine
-- **Prettier owns the formatting** (`.prettierrc`: 2 spaces, single quotes, semicolons, trailing commas, 100 characters per line). Run `npm run format` before committing; CI fails on unformatted files.
-- **ESLint checks code quality only** (`eslint.config.js`: recommended rules, unused variables, unused disable directives). `eslint-config-prettier` switches off all rules that would conflict with Prettier. `src/`, `test/` (with Jest globals), `scripts/` and the config files are linted.
+- **Go:** `gofmt` (CI fails on unformatted files), `go vet`, `go mod tidy`. Service logs through `log/slog` with key-value pairs: `logger.Info("Message", logging.Any("count", n))`.
+- **JavaScript** (tests, scripts): **Prettier owns the formatting** (`.prettierrc`: 2 spaces, single quotes, semicolons, trailing commas, 100 characters per line), **ESLint checks code quality only** (`eslint.config.js`). Run `npm run format` before committing; CI fails on unformatted files.
 - Formatting-only commits are listed in `.git-blame-ignore-revs`; GitHub hides them in the blame view. Locally: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
-- Service logs through pino with the object first: `logger.info({ count }, 'Message')`; errors as `logger.error({ err: error }, 'What failed')`
 - New source files start with the SPDX header:
 
-  ```js
+  ```go
   // SPDX-FileCopyrightText: 2026 Noschvie
   // SPDX-License-Identifier: AGPL-3.0-or-later
   ```
@@ -135,13 +131,13 @@ How the components work together: [architecture.md](architecture.md).
 - Work on a feature branch (`fix/...`, `feat/...`, `docs/...`) and open a pull request against `development`.
 - Commit messages in imperative mood (`Fix rotation file name`, not `Fixed ...`).
 - Add an entry to the `Unreleased` section of `CHANGELOG.md` (`Added`, `Changed`, `Fixed`, `Security`). Keep the heading exactly as `Unreleased` with a `----------` underline; the release script looks for it.
-- Dependabot opens weekly PRs for npm, the Docker base image and GitHub Actions; minor and patch npm updates are grouped.
+- Dependabot opens weekly PRs for the Go modules (`service/`, `viewer/`), the Docker base images, the npm tooling and GitHub Actions; minor and patch updates are grouped.
 
 ## CI/CD
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `test.yml` | push / PR to `main`, `development` | Service: `npm ci`, lint, format check, unit tests, integration tests (Node 26). Viewer: fixture database, `go mod tidy -diff`, generated templates, `gofmt`, `go vet`, `go test -race`, build |
+| `test.yml` | push to `main`, `development`, `feature/**`; PR to `main`, `development` | Service: lint and format check of the JavaScript, `go mod tidy -diff`, `gofmt`, `go vet`, `go test -race`, contract tests, Docker build. Viewer: fixture database, `go mod tidy -diff`, generated templates, `gofmt`, `go vet`, `go test -race`, build, browser tests |
 | `docker-build.yml` | push to `main`, `development`, tags `v*`; PRs (build only) | Multi-arch build of both images (`phylax-syslog-service`, `phylax-syslog-viewer`), push to GHCR with SBOM and provenance |
 | `create-release.yml` | manual | Release process, see below |
 | `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions of both packages; keeps `latest`, `main`, `development` and `v*` |

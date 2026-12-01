@@ -8,6 +8,19 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **The service is now written in Go** (`service/`); the Node.js implementation is removed. Configuration, log files (names, line format, rotation, compression, retention), message database, `/health` and the viewer stay the same: the Go service was tested against recorded results of the Node.js implementation (53 parser cases) and the contract tests were run against both before the switch. The image is a static binary on distroless (no shell).
+- **Migration** when updating from `2026.12.01.7` or earlier:
+  - `NODE_ENV` is no longer read. Use `LOG_FORMAT=text` instead of `NODE_ENV=development` for readable service logs; `json` is the default.
+  - **Service log format:** JSON from Go's `log/slog`, e.g. `{"time":"2026-12-01T15:48:20.565+01:00","level":"INFO","msg":"…"}`; pino wrote numeric levels and epoch milliseconds. Adjust log collectors that parse the level or the time.
+  - **Metrics:** `nodejs_heap_used_bytes` and `nodejs_eventloop_delay_p99_seconds` are gone, `phylax_syslog_build_info` has the label `go` instead of `nodejs`. New are the standard Go and process metrics (`go_goroutines`, `go_memstats_*`, `process_cpu_seconds_total`, …). All `phylax_syslog_*` metrics are unchanged. Update dashboards and alerts that use the removed ones.
+  - **No shell in the image:** `docker exec phylax-syslog sh`, `wget` or `ls` do not work. `docker exec phylax-syslog /phylax-syslog-service healthcheck` prints the health report; the Docker health check uses the same command.
+  - `LOG_LEVEL=trace` and `fatal` still work and mean `debug` and `error`.
+- The daily rotation now happens within a minute after midnight, also for hosts that send nothing; before, a quiet host was rotated with its next message.
+
+### Removed
+- Node.js implementation (`src/`, root `Dockerfile`) and its runtime dependencies. npm is only used for development tooling (contract tests, ESLint, Prettier, release script).
+
 2026-12-01.7
 ------------
 
