@@ -14,10 +14,7 @@
  * Run with: npm test -- test/contract/process.test.js
  */
 
-import dgram from 'dgram';
 import fs from 'fs';
-import http from 'http';
-import os from 'os';
 import path from 'path';
 import { startService } from '../helpers/service.js';
 
@@ -242,7 +239,7 @@ describe('Contract Tests - Service Process', () => {
         // Remove log directory to cause failure
         try {
           fs.rmSync(service.workDir, { recursive: true, force: true });
-        } catch (e) {
+        } catch (_e) {
           // Windows may have file locks
           console.log('Could not remove directory (expected on Windows)');
         }
@@ -267,7 +264,7 @@ describe('Contract Tests - Service Process', () => {
       } finally {
         try {
           await service.cleanup();
-        } catch (e) {
+        } catch (_e) {
           // Cleanup may fail if directory is damaged
         }
       }

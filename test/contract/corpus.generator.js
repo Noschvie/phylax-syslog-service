@@ -44,9 +44,10 @@ function toHex(str) {
 }
 
 /**
- * Convert hex back to string
+ * Convert hex back to string (unused, kept for reference)
  */
-function fromHex(hex) {
+// eslint-disable-next-line no-unused-vars
+function _fromHex(hex) {
   return Buffer.from(hex, 'hex').toString('utf-8');
 }
 
@@ -56,6 +57,7 @@ function fromHex(hex) {
  */
 function escapeControlChars(str) {
   if (!str) return str;
+  // eslint-disable-next-line no-control-regex
   return str.replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, (char) => {
     const code = char.charCodeAt(0).toString(8).padStart(3, '0');
     return `#${code}`;
@@ -264,7 +266,8 @@ function generateCorpus() {
 
   // RFC 3164 - Year inference (across year boundary)
   const decemberEnd = new Date('2026-12-31T23:59:00Z');
-  const januaryStart = new Date('2027-01-01T00:00:30Z');
+  // eslint-disable-next-line no-unused-vars
+  const _januaryStart = new Date('2027-01-01T00:00:30Z');
   testCases.push(
     createTestCase('year_inference_dec_to_jan', '<14>Jan  1 00:00:05 server01 app: New year', decemberEnd),
   );
