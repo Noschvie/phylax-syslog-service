@@ -63,6 +63,30 @@ type Page struct {
 	HasNewer bool
 }
 
+// selectMessages selects all columns in the order scanMessages expects.
+const selectMessages = `SELECT id, received_at, timestamp, coalesce(sender, ''), hostname,
+	       coalesce(facility, -1), coalesce(severity, -1), coalesce(tag, ''),
+	       message, format, coalesce(structured_data, '')
+	FROM messages`
+
+// scanMessages reads and closes rows of selectMessages.
+func scanMessages(rows *sql.Rows) ([]Message, error) {
+	defer rows.Close()
+	var messages []Message
+	for rows.Next() {
+		var m Message
+		var receivedAt, timestamp int64
+		if err := rows.Scan(&m.ID, &receivedAt, &timestamp, &m.Sender, &m.Hostname, &m.Facility,
+			&m.Severity, &m.Tag, &m.Text, &m.Format, &m.StructuredData); err != nil {
+			return nil, err
+		}
+		m.ReceivedAt = time.UnixMilli(receivedAt).UTC()
+		m.Timestamp = time.UnixMilli(timestamp).UTC()
+		messages = append(messages, m)
+	}
+	return messages, rows.Err()
+}
+
 // MatchQuery turns user input into an FTS5 query: every word is quoted (no
 // FTS syntax from the browser) and searched as a prefix; all words must match.
 // "9FBF link" becomes `"9FBF"* AND "link"*`. Returns "" if no word remains.
@@ -123,10 +147,7 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 		args = append(args, cursor.Before)
 	}
 
-	query := `SELECT id, received_at, timestamp, coalesce(sender, ''), hostname,
-	                 coalesce(facility, -1), coalesce(severity, -1), coalesce(tag, ''),
-	                 message, format, coalesce(structured_data, '')
-	          FROM messages`
+	query := selectMessages
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -138,21 +159,9 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 	if err != nil {
 		return Page{}, err
 	}
-	defer rows.Close()
 
-	var messages []Message
-	for rows.Next() {
-		var m Message
-		var receivedAt, timestamp int64
-		if err := rows.Scan(&m.ID, &receivedAt, &timestamp, &m.Sender, &m.Hostname, &m.Facility,
-			&m.Severity, &m.Tag, &m.Text, &m.Format, &m.StructuredData); err != nil {
-			return Page{}, err
-		}
-		m.ReceivedAt = time.UnixMilli(receivedAt).UTC()
-		m.Timestamp = time.UnixMilli(timestamp).UTC()
-		messages = append(messages, m)
-	}
-	if err := rows.Err(); err != nil {
+	messages, err := scanMessages(rows)
+	if err != nil {
 		return Page{}, err
 	}
 
