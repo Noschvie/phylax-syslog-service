@@ -419,6 +419,7 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .col-time, .col-host, .col-tag, .col-facility { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
 .col-host a { color: var(--ink); }
 .col-host a:hover { color: var(--accent); }
+.col-device { color: var(--ink); white-space: nowrap; }
 .col-message { width: 100%; max-width: 0; font-family: var(--font-mono); }
 .message-text { display: block; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .zone { color: var(--subtle); font-weight: 400; }
@@ -447,6 +448,12 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	.filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.panel-grid { grid-template-columns: 1fr; }
+}
+
+/* The device name (DEVICES_FILE) gives way first on narrow screens; the
+   hostname stays and the detail page shows the device. */
+@media (max-width: 900px) {
+	.col-device { display: none; }
 }
 
 @media (max-width: 680px) {

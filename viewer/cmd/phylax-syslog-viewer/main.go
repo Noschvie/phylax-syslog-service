@@ -22,6 +22,7 @@ import (
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/config"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -78,12 +79,20 @@ func run() error {
 		close(brokerDone)
 	}()
 
+	// Not fatal either: a missing or invalid device file only leaves the
+	// device column empty; the file is read once, a change needs a restart.
+	deviceDirectory, err := devices.Load(cfg.DevicesFile)
+	if err != nil {
+		logger.Warn("device file not loaded, device names stay empty", "error", err.Error())
+	}
+
 	handler := web.NewHandler(web.Dependencies{
 		Store:          messages,
 		Service:        service.New(cfg.ServiceURL),
 		Location:       cfg.Location,
 		Live:           broker,
 		Auth:           auth.New(cfg.OIDC),
+		Devices:        deviceDirectory,
 		HostQuietAfter: cfg.HostQuietAfter,
 		BasePath:       cfg.BasePath,
 		Version:        version,
@@ -110,7 +119,7 @@ func run() error {
 			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
 			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String(),
 			"signIn", cfg.OIDC.Enabled(), "oidcIssuer", cfg.OIDC.IssuerURL, "oidcClient", cfg.OIDC.ClientID,
-			"requiredRole", cfg.OIDC.RequiredRole)
+			"requiredRole", cfg.OIDC.RequiredRole, "devicesFile", cfg.DevicesFile, "devices", deviceDirectory.Len())
 		errs <- server.ListenAndServe()
 	}()
 

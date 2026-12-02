@@ -31,6 +31,9 @@ type Config struct {
 	// viewer (BASE_PATH), e.g. "/syslog"; empty means the root. It always
 	// starts with a slash and never ends with one.
 	BasePath string
+	// DevicesFile is the JSON list of known devices (DEVICES_FILE) that adds
+	// a device name to the hostname of a message; empty disables it.
+	DevicesFile string
 	// OIDC is the Keycloak sign-in; disabled when no issuer is configured.
 	OIDC OIDCConfig
 }
@@ -69,9 +72,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	cfg := Config{
-		HTTPAddr:   get("HTTP_ADDR", ":8090"),
-		DBPath:     get("DB_PATH", "/var/lib/phylax/syslog.db"),
-		ServiceURL: strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
+		HTTPAddr:    get("HTTP_ADDR", ":8090"),
+		DBPath:      get("DB_PATH", "/var/lib/phylax/syslog.db"),
+		ServiceURL:  strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
+		DevicesFile: get("DEVICES_FILE", ""),
 	}
 
 	basePath, err := NormalizeBasePath(get("BASE_PATH", ""))

@@ -22,7 +22,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPAddr != ":8090" || cfg.DBPath != "/var/lib/phylax/syslog.db" || cfg.ServiceURL != "" {
+	if cfg.HTTPAddr != ":8090" || cfg.DBPath != "/var/lib/phylax/syslog.db" || cfg.ServiceURL != "" || cfg.DevicesFile != "" {
 		t.Errorf("unexpected defaults: %+v", cfg)
 	}
 	if cfg.Location.String() != "UTC" {
@@ -41,11 +41,12 @@ func TestLoadValues(t *testing.T) {
 		"TZ":                 "Europe/Vienna",
 		"LIVE_POLL_INTERVAL": "500ms",
 		"HOST_QUIET_AFTER":   "2h",
+		"DEVICES_FILE":       " /etc/phylax/tasmota-devices.json ",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.DBPath != "/data/syslog.db" {
+	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.DBPath != "/data/syslog.db" || cfg.DevicesFile != "/etc/phylax/tasmota-devices.json" {
 		t.Errorf("unexpected config: %+v", cfg)
 	}
 	if cfg.ServiceURL != "http://phylax-syslog:8091" {
