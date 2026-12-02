@@ -512,7 +512,7 @@ DROP INDEX IF EXISTS messages_hostname_received_at;
 	if version == 3 {
 		// Hourly counts per host and severity for the overview, kept by
 		// triggers, so that the overview does not read the messages of the
-		// last 24 h. Deletions only decrement; cleanup removes empty rows.
+		// last 24 h. A row whose count drops to 0 is removed by the trigger.
 		// The update trigger keeps the counts right when messages are
 		// moved (e2e seed); the service itself never updates messages.
 		return `
@@ -535,6 +535,11 @@ CREATE TRIGGER messages_stats_delete AFTER DELETE ON messages BEGIN
    WHERE bucket = old.received_at - old.received_at % 3600000
      AND hostname = old.hostname
      AND severity = coalesce(old.severity, -1);
+  DELETE FROM message_stats_hourly
+   WHERE bucket = old.received_at - old.received_at % 3600000
+     AND hostname = old.hostname
+     AND severity = coalesce(old.severity, -1)
+     AND count <= 0;
 END;
 
 CREATE TRIGGER messages_stats_update AFTER UPDATE OF received_at, hostname, severity ON messages BEGIN
@@ -542,6 +547,11 @@ CREATE TRIGGER messages_stats_update AFTER UPDATE OF received_at, hostname, seve
    WHERE bucket = old.received_at - old.received_at % 3600000
      AND hostname = old.hostname
      AND severity = coalesce(old.severity, -1);
+  DELETE FROM message_stats_hourly
+   WHERE bucket = old.received_at - old.received_at % 3600000
+     AND hostname = old.hostname
+     AND severity = coalesce(old.severity, -1)
+     AND count <= 0;
   INSERT INTO message_stats_hourly (bucket, hostname, severity, count)
   VALUES (new.received_at - new.received_at % 3600000, new.hostname, coalesce(new.severity, -1), 1)
   ON CONFLICT (bucket, hostname, severity) DO UPDATE SET count = count + 1;
@@ -591,12 +601,6 @@ func (w *Writer) cleanup(now time.Time) error {
 
 	metrics.DBRowsDeleted.Add(float64(deleted))
 	if deleted > 0 {
-		// The delete trigger only decrements the hourly counts.
-		if _, err := db.ExecContext(w.ctx, "DELETE FROM message_stats_hourly WHERE count <= 0"); err != nil {
-			w.recordError(&w.lastRetentionError, err)
-			w.logger.Error("Failed to delete empty hourly counts", "err", err)
-			return err
-		}
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed", "err", err)
 		}

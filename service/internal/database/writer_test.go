@@ -156,7 +156,7 @@ func TestWriterRetentionDeletesOldMessages(t *testing.T) {
 		t.Fatalf("remaining messages %q, want %q", remaining, "new")
 	}
 
-	// the delete trigger decrements, cleanup removes the empty hour
+	// the delete trigger removes the hour whose count dropped to 0
 	hour := now.UnixMilli() - now.UnixMilli()%3600000
 	want := map[statsKey]int64{{hour, "host-a", 6}: 1}
 	if got := hourlyStats(t, openReadOnly(t, path)); !equalStats(got, want) {
