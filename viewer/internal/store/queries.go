@@ -88,20 +88,15 @@ func scanMessages(rows *sql.Rows) ([]Message, error) {
 	return messages, rows.Err()
 }
 
-// MatchQuery turns user input into an FTS5 query: every word is quoted (no
-// FTS syntax from the browser) and searched as a prefix; all words must match.
-// "9FBF link" becomes `"9FBF"* AND "link"*`. Returns "" if no word remains.
-func MatchQuery(text string) string {
-	var terms []string
-	for _, word := range strings.Fields(text) {
-		word = strings.ReplaceAll(word, `"`, "")
-		if word == "" {
-			continue
-		}
-		terms = append(terms, `"`+word+`"*`)
-	}
-	return strings.Join(terms, " AND ")
+// SearchWords splits a search text into lower-case words. Every word must
+// occur somewhere in the message text, tag or hostname, as in the live view.
+func SearchWords(text string) []string {
+	return strings.Fields(strings.ToLower(text))
 }
+
+// searchHaystack is the text SearchWords are looked up in. SQLite's lower()
+// folds A–Z only, so non-ASCII letters match case-sensitively.
+const searchHaystack = "lower(message || char(0) || coalesce(tag, '') || char(0) || hostname)"
 
 // Messages returns one page of messages matching the filter, newest first.
 func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limit int, now time.Time) (Page, error) {
@@ -132,9 +127,9 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 		where = append(where, "tag = ?")
 		args = append(args, filter.Tag)
 	}
-	if match := MatchQuery(filter.Text); match != "" {
-		where = append(where, "id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
-		args = append(args, match)
+	for _, word := range SearchWords(filter.Text) {
+		where = append(where, "instr("+searchHaystack+", ?) > 0")
+		args = append(args, word)
 	}
 
 	order := "DESC"

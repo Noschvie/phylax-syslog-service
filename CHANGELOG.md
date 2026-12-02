@@ -18,6 +18,7 @@ Unreleased
 - **Migration:** the service applies versions 2 and 3 at start (building the indexes and filling `message_stats_hourly` takes a few seconds on large databases). Viewer and service must be updated together; a viewer of an older release refuses the new database. Details: `docs/database.md`, section `message_stats_hourly`.
 
 ### Changed
+- **Full-text index removed** (schema version 4): `messages_fts` and its triggers are dropped. The message list filters text like the live view: every word must occur anywhere in message, tag or hostname (also inside words; case-insensitive for A–Z only). The filter has no index; rare words without a time range or host filter read the whole table. The database gets smaller and inserts and retention cheaper; free pages are returned by the next retention run. Viewer and service must be updated together.
 - **Live view keeps 100 rows** instead of 500 (`data-live-max`), also as cap for the rows held back while paused. The first connection looks back over the latest 200 messages instead of 1,000 and shows the matching ones, so opening the live view no longer sends up to 1,000 rows of which the page keeps only 100.
 - The viewer refuses to start when `OIDC_CALLBACK_URL` does not end in `BASE_PATH` + `/auth/callback` (with an empty `BASE_PATH`: `/auth/callback` as before), or carries a query. The post-logout redirect is now the callback URL without `/auth/callback`; for viewers at the root this is the same as before.
 

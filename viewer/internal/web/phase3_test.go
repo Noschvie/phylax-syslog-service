@@ -212,7 +212,7 @@ func openStream(t *testing.T, url, lastEventID string) *http.Response {
 	return resp
 }
 
-// insertMessage writes a message like the service does (the FTS trigger fires).
+// insertMessage writes a message like the service does (the triggers fire).
 func insertMessage(t *testing.T, path, host string, severity int, text string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")

@@ -5,7 +5,7 @@ Read-only web GUI for the message database of the Phylax Syslog Service, in the 
 Status: phase 4 (version 1 complete). Pages:
 
 - **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size.
-- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. The time of a row opens the detail page.
+- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, text search (every word must occur in message, tag or hostname), paging. The time of a row opens the detail page.
 - **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows.
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet.
@@ -174,7 +174,7 @@ go run ./cmd/phylax-syslog-viewer   # DB_PATH=../build/fixture/syslog.db
 | --- | --- |
 | `cmd/phylax-syslog-viewer/` | Entry point, `version` and `healthcheck` subcommands, graceful shutdown |
 | `internal/config/` | Environment variables |
-| `internal/store/` | Read-only database access, schema check, queries (keyset paging, FTS5) |
+| `internal/store/` | Read-only database access, schema check, queries (keyset paging, text filter) |
 | `internal/service/` | Client for the service's `/health` |
 | `internal/live/` | Live view: one poller for all browsers, fan-out, filter |
 | `internal/auth/` | Keycloak sign-in: PKCE flow, token and role checks, sessions, logout; `authtest/` is the provider test double |

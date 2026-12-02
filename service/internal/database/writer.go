@@ -19,14 +19,13 @@ import (
 	"github.com/noschvie/phylax-syslog-service/internal/metrics"
 	"github.com/noschvie/phylax-syslog-service/internal/schedule"
 
-	// Pure-Go SQLite driver (same as the viewer): works with CGO_ENABLED=0
-	// and includes FTS5.
+	// Pure-Go SQLite driver (same as the viewer): works with CGO_ENABLED=0.
 	_ "modernc.org/sqlite"
 )
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 3
+	SchemaVersion      = 4
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -561,6 +560,17 @@ INSERT INTO message_stats_hourly (bucket, hostname, severity, count)
 SELECT received_at - received_at % 3600000, hostname, coalesce(severity, -1), count(*)
   FROM messages
  GROUP BY 1, 2, 3;
+`
+	}
+	if version == 4 {
+		// The full-text index is dropped: full-text search is not a core
+		// function, and the index cost space and insert and retention time.
+		// The viewer filters text with instr() over messages instead. Free
+		// pages are returned by the incremental vacuum of the next retention.
+		return `
+DROP TRIGGER IF EXISTS messages_fts_insert;
+DROP TRIGGER IF EXISTS messages_fts_delete;
+DROP TABLE IF EXISTS messages_fts;
 `
 	}
 	return ""

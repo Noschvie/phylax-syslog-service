@@ -21,7 +21,7 @@ type Filter struct {
 // NewFilter returns a filter. Every word of text must occur in the message,
 // tag or hostname (case-insensitive, anywhere in the text).
 func NewFilter(host string, maxSeverity int, text string) Filter {
-	return Filter{Host: host, MaxSeverity: maxSeverity, words: strings.Fields(strings.ToLower(text))}
+	return Filter{Host: host, MaxSeverity: maxSeverity, words: store.SearchWords(text)}
 }
 
 // Match reports whether m passes the filter.

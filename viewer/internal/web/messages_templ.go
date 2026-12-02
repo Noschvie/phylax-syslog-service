@@ -277,7 +277,7 @@ func MessagesPage(meta PageMeta, view MessagesView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\" placeholder=\"words or word beginnings\" autocomplete=\"off\" spellcheck=\"false\"></label><div class=\"filter-actions\"><button class=\"button\" type=\"submit\">Apply</button> <a class=\"button secondary\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\" placeholder=\"all words must occur\" autocomplete=\"off\" spellcheck=\"false\"></label><div class=\"filter-actions\"><button class=\"button\" type=\"submit\">Apply</button> <a class=\"button secondary\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

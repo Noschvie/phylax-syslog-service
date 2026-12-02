@@ -92,13 +92,13 @@ func TestWriterCreatesSchemaAndStoresMessages(t *testing.T) {
 		t.Fatalf("host-a count=%d last_severity=%d, want 2/3", count, lastSeverity)
 	}
 
-	// Full-text index is filled by the trigger
-	var hits int
-	if err := db.QueryRow("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'second'").Scan(&hits); err != nil {
+	// No full-text index since schema version 4
+	var fts int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'messages_fts%'").Scan(&fts); err != nil {
 		t.Fatal(err)
 	}
-	if hits != 1 {
-		t.Fatalf("FTS hits=%d, want 1", hits)
+	if fts != 0 {
+		t.Fatalf("%d full-text objects left, want 0", fts)
 	}
 }
 

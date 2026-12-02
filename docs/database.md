@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `3` | Schema version = number of applied migrations |
+| `user_version` | `4` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 3)
+## Schema (version 4)
 
 ### `messages`
 
@@ -57,22 +57,22 @@ Indexes:
 | `messages_hostname_received_at_severity` | `hostname, received_at, severity` | Filter by host; covers the top hosts of the overview (version 2) |
 | `messages_severity_received_at` | `severity, received_at` | Filter by severity |
 
-### `messages_fts`
+### Text search (no full-text index since version 4)
 
-FTS5 full-text index over `message`, `tag` and `hostname` with external content (`content='messages'`, `content_rowid='id'`), tokenizer `unicode61` (words, case-insensitive, accents folded). The triggers `messages_fts_insert` and `messages_fts_delete` keep it in sync; readers never write to it.
+Up to version 3 an FTS5 index `messages_fts` with the triggers `messages_fts_insert` and `messages_fts_delete` existed. Version 4 drops them: full-text search is not a core function, and the index cost space as well as insert and retention time. Free pages are returned by the incremental vacuum of the next retention run.
 
-Query as the viewer does it, every word as a prefix:
+The viewer filters text like its live view: every word (split at white space, lower case) must occur anywhere in message, tag or hostname. SQLite's `lower()` folds A–Z only, so non-ASCII letters match case-sensitively.
 
 ```sql
-SELECT m.*
-FROM messages_fts
-JOIN messages m ON m.id = messages_fts.rowid
-WHERE messages_fts MATCH '"9FBF"* AND "link"*'
-ORDER BY m.id DESC
+SELECT *
+FROM messages
+WHERE instr(lower(message || char(0) || coalesce(tag, '') || char(0) || hostname), '9fbf') > 0
+  AND instr(lower(message || char(0) || coalesce(tag, '') || char(0) || hostname), 'link') > 0
+ORDER BY id DESC
 LIMIT 100;
 ```
 
-Substrings inside a word (`FBF` in `9FBF00`) are not found.
+There is no index for this filter: the query reads messages newest first until a page is full. Frequent words return quickly; rare words without a time range or host filter read the whole table and can run into the 5 s query timeout of the viewer.
 
 ### `hosts`
 
@@ -116,7 +116,7 @@ SELECT hostname, sum(c) FROM (
 - `SYSLOG_DB_RETENTION_DAYS` (default 14, `0` = keep everything) deletes messages by `received_at`, at startup and daily at 00:45 local time, in batches of 5,000 rows so the receiver keeps running in between.
 - Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
 - `hosts` keeps all hosts and their total counts.
-- Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
+- Size: roughly 400–500 bytes per message including indexes and the full-text index of versions up to 3 (measured on a Raspberry Pi 4: 175 MB for about 500,000 messages); smaller from version 4 on, to be measured. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
 - Measurements on a Raspberry Pi 4 (overview queries, retention rate, load profile) and notes for a later PostgreSQL / TimescaleDB discussion: [analysis/database-performance-2026-12.md](analysis/database-performance-2026-12.md).
 
 ## Monitoring

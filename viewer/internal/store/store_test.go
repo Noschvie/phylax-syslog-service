@@ -190,7 +190,7 @@ func TestMessagesFilters(t *testing.T) {
 	}
 }
 
-func TestMessagesFullTextSearch(t *testing.T) {
+func TestMessagesTextSearch(t *testing.T) {
 	s := openFixture(t)
 	search := func(text string) []string {
 		t.Helper()
@@ -213,17 +213,20 @@ func TestMessagesFullTextSearch(t *testing.T) {
 	if got := search("perm"); len(got) != 1 || !strings.Contains(got[0], "Permission denied") {
 		t.Errorf("prefix: %v", got)
 	}
+	if got := search("ERMISSION"); len(got) != 1 || !strings.Contains(got[0], "Permission denied") {
+		t.Errorf("inside a word, upper case: %v", got)
+	}
 	if got := search("9FBF00 heap"); len(got) != 1 || !strings.Contains(got[0], "free heap") {
 		t.Errorf("hostname and word: %v", got)
 	}
 	if got := search("GRÜSSE"); len(got) != 0 {
-		// unicode61 folds case, but ß is not ss
+		// ß is not ss
 		t.Errorf("unexpected match: %v", got)
 	}
 	if got := search("grüße"); len(got) != 1 {
 		t.Errorf("umlaut: %v", got)
 	}
-	// FTS syntax from the user is neutralized instead of failing
+	// Former FTS syntax is plain text and does not fail
 	for _, input := range []string{`"`, `AND OR NOT`, `link"*`, `a:b`, `(x`, `-`} {
 		f := NoFilter()
 		f.Text = input
@@ -233,19 +236,18 @@ func TestMessagesFullTextSearch(t *testing.T) {
 	}
 }
 
-func TestMatchQuery(t *testing.T) {
-	for input, want := range map[string]string{
-		"":                "",
-		"   ":             "",
-		"link":            `"link"*`,
-		"9FBF link":       `"9FBF"* AND "link"*`,
-		`say "hi"`:        `"say"* AND "hi"*`,
-		`"`:               "",
-		"tasmota-9FBF00":  `"tasmota-9FBF00"*`,
-		" two\tspaces\n ": `"two"* AND "spaces"*`,
+func TestSearchWords(t *testing.T) {
+	for input, want := range map[string][]string{
+		"":                nil,
+		"   ":             nil,
+		"Link":            {"link"},
+		"9FBF link":       {"9fbf", "link"},
+		`say "hi"`:        {"say", `"hi"`},
+		"tasmota-9FBF00":  {"tasmota-9fbf00"},
+		" two\tspaces\n ": {"two", "spaces"},
 	} {
-		if got := MatchQuery(input); got != want {
-			t.Errorf("MatchQuery(%q) = %q, want %q", input, got, want)
+		if got := SearchWords(input); !slices.Equal(got, want) {
+			t.Errorf("SearchWords(%q) = %q, want %q", input, got, want)
 		}
 	}
 }
