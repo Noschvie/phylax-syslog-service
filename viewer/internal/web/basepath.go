@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/a-h/templ"
 )
@@ -53,4 +54,12 @@ func mount(basePath string, handler, healthz http.Handler) http.Handler {
 	root.Handle(basePath+"/", http.StripPrefix(basePath, handler))
 	root.Handle(basePath, http.RedirectHandler(basePath+"/", http.StatusMovedPermanently))
 	return root
+}
+
+// assetURL returns the URL of a static file with the asset version as query
+// ("/static/app.css?v=2026.12.02.1"), so browsers load the new file after an
+// update instead of the cached one. Versioned URLs are cached for a year
+// (cacheStatic).
+func assetURL(ctx context.Context, version, p string) templ.SafeURL {
+	return appURL(ctx, p+"?v="+url.QueryEscape(version))
 }

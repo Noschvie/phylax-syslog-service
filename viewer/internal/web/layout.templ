@@ -16,10 +16,10 @@ templ Layout(meta PageMeta) {
 			<title>{ meta.Title } · Phylax Syslog Viewer</title>
 			<link rel="preload" href={ appURL(ctx, "/static/geist-latin.woff2") } as="font" type="font/woff2" crossorigin/>
 			<link rel="preload" href={ appURL(ctx, "/static/geist-mono-latin.woff2") } as="font" type="font/woff2" crossorigin/>
-			<link rel="icon" href={ appURL(ctx, "/static/favicon.svg") } type="image/svg+xml"/>
-			<link rel="stylesheet" href={ appURL(ctx, "/static/app.css") }/>
-			<script src={ appURL(ctx, "/static/htmx.min.js") } defer></script>
-			<script src={ appURL(ctx, "/static/app.js") } defer></script>
+			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
+			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
 		</head>
 		<body hx-boost="true">
 			<div class="app-shell">
@@ -45,9 +45,6 @@ templ Layout(meta PageMeta) {
 					<header class="topbar">
 						<div class="breadcrumbs"><span>Phylax Syslog</span><span class="crumb-separator">/</span><strong>{ meta.Title }</strong></div>
 						<div class="topbar-actions">
-							if meta.Nav != "" {
-								@serviceBadgePlaceholder()
-							}
 							if !meta.AuthEnabled {
 								<span class="auth-badge open" title="No Keycloak is configured (OIDC_ISSUER_URL): everyone who reaches this port can read the messages. Use only in a trusted network.">No sign-in</span>
 							} else if meta.Username != "" {
@@ -64,10 +61,10 @@ templ Layout(meta PageMeta) {
 					</header>
 					<div class="page-body">
 						{ children... }
-						<footer class="page-footer">
-							Phylax Syslog Viewer <span>·</span> { meta.Version } <span>·</span> times in { meta.TimeZone } <span>·</span> TasmoFleet product family
-						</footer>
 					</div>
+					if meta.Nav != "" {
+						@statusBar(meta)
+					}
 				</main>
 			</div>
 		</body>
@@ -97,20 +94,27 @@ templ unavailableNotice(reason string) {
 	<div class="notice" role="alert"><strong>Message database not available</strong>{ reason }</div>
 }
 
-// serviceBadgePlaceholder loads the status badge of the syslog service after
-// the page, so a slow service does not delay the page itself.
-templ serviceBadgePlaceholder() {
-	<span class="service-status" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="load" hx-swap="outerHTML">
-		<a class="service-badge muted" href={ appURL(ctx, "/service") } aria-label="Syslog service status: loading"><span class="status-indicator muted" aria-hidden="true"></span><span>Service</span></a>
-	</span>
+// statusBar is fixed to the bottom of the main column, as in TasmoFleet. The
+// service and database segments are loaded after the page, so a slow service
+// does not delay the page itself.
+templ statusBar(meta PageMeta) {
+	<footer class="status-bar" aria-label="Status">
+		<div class="status-bar-segments">
+			<span class="status-live" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="load" hx-swap="outerHTML">
+				<a class="status-segment" href={ appURL(ctx, "/service") } aria-label="Syslog service status: loading"><span class="status-indicator muted" aria-hidden="true"></span><strong>Service</strong><span class="status-detail">…</span></a>
+				<span class="status-segment status-db"><span class="status-indicator muted" aria-hidden="true"></span><strong>Database</strong><span class="status-detail">…</span></span>
+			</span>
+			<span class="status-segment status-zone">times in { meta.TimeZone }</span>
+		</div>
+		<span class="status-version" title="Phylax Syslog Viewer">{ meta.Version }</span>
+	</footer>
 }
 
-// serviceBadge is the status badge of the syslog service in the top bar,
-// linking to the service page. The wrapper polls instead of the link, so the
-// link stays a normal boosted navigation; it replaces itself every 30 s while
-// the page is open.
-templ serviceBadge(state ServiceState) {
-	<span class="service-status" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="every 30s" hx-swap="outerHTML">
-		<a class={ "service-badge", state.BadgeClass() } href={ appURL(ctx, "/service") } aria-label={ "Syslog service status: " + state.Label() } title={ state.Note() }><span class={ "status-indicator", state.IndicatorClass() } aria-hidden="true"></span><span>{ state.BadgeLabel() }</span></a>
+// statusBarLive is the live part of the status bar; it replaces itself every
+// 30 s while the page is open.
+templ statusBarLive(view StatusBarView) {
+	<span class="status-live" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="every 30s" hx-swap="outerHTML">
+		<a class="status-segment" href={ appURL(ctx, "/service") } aria-label={ "Syslog service status: " + view.Service.Label() } title={ view.Service.Note() }><span class={ "status-indicator", view.Service.IndicatorClass() } aria-hidden="true"></span><strong>Service</strong><span class="status-detail">{ view.Service.Detail() }</span></a>
+		<span class="status-segment status-db" title={ view.DatabaseError }><span class={ "status-indicator", view.DatabaseIndicator() } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ view.DatabaseDetail() }</span></span>
 	</span>
 }

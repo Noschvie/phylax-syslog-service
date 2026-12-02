@@ -74,7 +74,7 @@ func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	}
 
 	_, body := get(t, h, "/syslog/")
-	assertContains(t, body, `href="/syslog/static/app.css"`, `src="/syslog/static/htmx.min.js"`,
+	assertContains(t, body, `href="/syslog/static/app.css?v=`, `src="/syslog/static/htmx.min.js?v=`,
 		`href="/syslog/"`, `href="/syslog/messages"`, `href="/syslog/live"`, `href="/syslog/hosts"`)
 	_, body = get(t, h, "/syslog/messages?range=all")
 	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`)
@@ -122,7 +122,7 @@ func TestRootWithoutBasePathIsUnchanged(t *testing.T) {
 			t.Errorf("link %q has a base path", m[1])
 		}
 	}
-	assertContains(t, body, `href="/static/app.css"`, `href="/messages"`)
+	assertContains(t, body, `href="/static/app.css?v=`, `href="/messages"`)
 }
 
 func TestBasePathSignInFlow(t *testing.T) {

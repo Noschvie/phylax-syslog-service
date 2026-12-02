@@ -363,3 +363,25 @@ func queryStrings(ctx context.Context, db *sql.DB, query string, args ...any) ([
 	}
 	return values, rows.Err()
 }
+
+// Totals is the size of the database and the number of stored messages, for
+// the status bar of every page.
+type Totals struct {
+	Messages  int64
+	SizeBytes int64
+}
+
+// Totals reads the number of messages from message_stats_hourly, so it does
+// not count the messages table.
+func (s *Store) Totals(ctx context.Context) (Totals, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return Totals{}, err
+	}
+	t := Totals{SizeBytes: s.SizeBytes()}
+	if err := db.QueryRowContext(ctx,
+		`SELECT coalesce(sum(count), 0) FROM message_stats_hourly`).Scan(&t.Messages); err != nil {
+		return Totals{}, err
+	}
+	return t, nil
+}

@@ -467,47 +467,25 @@ func (fw *FileWriter) compressionWorker() {
 	}
 }
 
-// compressFile compresses a file into a ZIP archive.
+// compressFile compresses a file into a ZIP archive. The archive is written
+// to <file>.zip.tmp and renamed to <file>.zip when it is complete, so
+// readers (backups, tests) never see a partial archive. The original is
+// deleted only after the archive is complete.
 func (fw *FileWriter) compressFile(filePath string) error {
 	if _, err := os.Stat(filePath); err != nil {
 		return fmt.Errorf("file not found: %w", err)
 	}
 
 	zipPath := filePath + ".zip"
-
-	// Create ZIP file
-	zipFile, err := os.Create(zipPath)
-	if err != nil {
-		return fmt.Errorf("failed to create ZIP: %w", err)
+	tmpPath := zipPath + ".tmp"
+	if err := writeZip(tmpPath, filePath); err != nil {
+		os.Remove(tmpPath)
+		return err
 	}
-	defer zipFile.Close()
-
-	zw := zip.NewWriter(zipFile)
-	defer zw.Close()
-	// Best compression (level 9), as in Node.js
-	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
-		return flate.NewWriter(out, flate.BestCompression)
-	})
-
-	// Open source file
-	srcFile, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to open source file: %w", err)
+	if err := os.Rename(tmpPath, zipPath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("failed to rename ZIP: %w", err)
 	}
-	defer srcFile.Close()
-
-	// Add to ZIP
-	basename := filepath.Base(filePath)
-	w, err := zw.Create(basename)
-	if err != nil {
-		return fmt.Errorf("failed to create ZIP entry: %w", err)
-	}
-
-	if _, err = io.Copy(w, srcFile); err != nil {
-		return fmt.Errorf("failed to write ZIP entry: %w", err)
-	}
-
-	zw.Close()
 
 	// Delete original file after successful compression
 	if err := os.Remove(filePath); err != nil {
@@ -515,6 +493,47 @@ func (fw *FileWriter) compressFile(filePath string) error {
 	}
 
 	fw.logger.Info("file compressed", logging.Any("original", filePath), logging.Any("zip", zipPath))
+	return nil
+}
+
+// writeZip writes a ZIP archive to zipPath with srcPath as its only entry
+// (named like the file) and syncs it to disk.
+func writeZip(zipPath, srcPath string) (err error) {
+	srcFile, err := os.Open(srcPath)
+	if err != nil {
+		return fmt.Errorf("failed to open source file: %w", err)
+	}
+	defer srcFile.Close()
+
+	zipFile, err := os.Create(zipPath)
+	if err != nil {
+		return fmt.Errorf("failed to create ZIP: %w", err)
+	}
+	defer func() {
+		if closeErr := zipFile.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("failed to close ZIP: %w", closeErr)
+		}
+	}()
+
+	zw := zip.NewWriter(zipFile)
+	// Best compression (level 9), as in Node.js
+	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(out, flate.BestCompression)
+	})
+	w, err := zw.Create(filepath.Base(srcPath))
+	if err != nil {
+		return fmt.Errorf("failed to create ZIP entry: %w", err)
+	}
+	if _, err := io.Copy(w, srcFile); err != nil {
+		return fmt.Errorf("failed to write ZIP entry: %w", err)
+	}
+	// Close writes the central directory; without it the archive is unreadable
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("failed to finish ZIP: %w", err)
+	}
+	if err := zipFile.Sync(); err != nil {
+		return fmt.Errorf("failed to sync ZIP: %w", err)
+	}
 	return nil
 }
 

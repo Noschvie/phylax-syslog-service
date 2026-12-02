@@ -25,10 +25,10 @@ const (
 	runMinute = 30
 )
 
-// rotatedFilePattern matches rotated files <host>.<YYYY-MM-DD>[.<n>].log and
-// their .zip archives. The active file <host>.log has no date and never
-// matches.
-var rotatedFilePattern = regexp.MustCompile(`\.(\d{4}-\d{2}-\d{2})(?:\.\d+)?\.log(?:\.zip)?$`)
+// rotatedFilePattern matches rotated files <host>.<YYYY-MM-DD>[.<n>].log,
+// their .zip archives and .zip.tmp archives left behind by a crash during
+// compression. The active file <host>.log has no date and never matches.
+var rotatedFilePattern = regexp.MustCompile(`\.(\d{4}-\d{2}-\d{2})(?:\.\d+)?\.log(?:\.zip(?:\.tmp)?)?$`)
 
 // ErrorRecord describes the last failed cleanup.
 type ErrorRecord struct {
