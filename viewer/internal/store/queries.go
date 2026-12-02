@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -225,27 +226,86 @@ type Overview struct {
 const ErrorSeverity = 3
 
 // Overview returns the key figures relative to now.
+//
+// The counts come from message_stats_hourly (hourly counts per host and
+// severity, kept by triggers of the service), so that the overview does not
+// read the messages of the last 24 h. Only the started hour at the start of
+// the 24 h window is counted from the messages.
 func (s *Store) Overview(ctx context.Context, now time.Time) (Overview, error) {
 	db, err := s.conn(ctx)
 	if err != nil {
 		return Overview{}, err
 	}
+	const hourMs = int64(time.Hour / time.Millisecond)
 	since := now.Add(-24 * time.Hour).UnixMilli()
+	edge := since - since%hourMs // first full hour of the window
+	if edge < since {
+		edge += hourMs
+	}
 	o := Overview{SizeBytes: s.SizeBytes()}
 
-	if err := db.QueryRowContext(ctx,
-		`SELECT count(*), coalesce(sum(severity <= ?), 0) FROM messages WHERE received_at >= ?`,
-		ErrorSeverity, since).Scan(&o.Messages24h, &o.Errors24h); err != nil {
+	// counts per host and severity in the last 24 h
+	rows, err := db.QueryContext(ctx,
+		`SELECT hostname, severity, sum(c) FROM (
+		   SELECT hostname, severity, count AS c FROM message_stats_hourly WHERE bucket >= ?
+		   UNION ALL
+		   SELECT hostname, coalesce(severity, -1), count(*) FROM messages
+		    WHERE received_at >= ? AND received_at < ? GROUP BY 1, 2
+		 ) GROUP BY hostname, severity`,
+		edge, since, edge)
+	if err != nil {
 		return Overview{}, err
 	}
+	perHost := map[string]*HostCount{}
+	for rows.Next() {
+		var hostname string
+		var severity, count int64
+		if err := rows.Scan(&hostname, &severity, &count); err != nil {
+			rows.Close()
+			return Overview{}, err
+		}
+		h := perHost[hostname]
+		if h == nil {
+			h = &HostCount{Hostname: hostname}
+			perHost[hostname] = h
+		}
+		h.Count += count
+		o.Messages24h += count
+		if isError(severity) {
+			h.Errors += count
+			o.Errors24h += count
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return Overview{}, err
+	}
+	for _, h := range perHost {
+		o.TopHosts = append(o.TopHosts, *h)
+	}
+	sort.Slice(o.TopHosts, func(i, j int) bool {
+		a, b := o.TopHosts[i], o.TopHosts[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.Hostname < b.Hostname
+	})
+	if len(o.TopHosts) > 5 {
+		o.TopHosts = o.TopHosts[:5]
+	}
+
 	if err := db.QueryRowContext(ctx,
 		`SELECT count(*), coalesce(sum(last_seen >= ?), 0) FROM hosts`, since).
 		Scan(&o.TotalHosts, &o.ActiveHosts24h); err != nil {
 		return Overview{}, err
 	}
+
+	// separate subqueries: min and max each read one index entry
 	var oldest, newest sql.NullInt64
 	if err := db.QueryRowContext(ctx,
-		`SELECT count(*), min(received_at), max(received_at) FROM messages`).
+		`SELECT (SELECT coalesce(sum(count), 0) FROM message_stats_hourly),
+		        (SELECT min(received_at) FROM messages),
+		        (SELECT max(received_at) FROM messages)`).
 		Scan(&o.TotalMessages, &oldest, &newest); err != nil {
 		return Overview{}, err
 	}
@@ -260,17 +320,18 @@ func (s *Store) Overview(ctx context.Context, now time.Time) (Overview, error) {
 	for i := range o.Hourly {
 		o.Hourly[i].Start = first.Add(time.Duration(i) * time.Hour)
 	}
-	rows, err := db.QueryContext(ctx,
-		`SELECT (received_at - ?) / 3600000 AS bucket, count(*), sum(severity <= ?)
-		 FROM messages WHERE received_at >= ? GROUP BY bucket`,
+	rows, err = db.QueryContext(ctx,
+		`SELECT (bucket - ?) / 3600000, sum(count),
+		        sum(CASE WHEN severity BETWEEN 0 AND ? THEN count ELSE 0 END)
+		 FROM message_stats_hourly WHERE bucket >= ? GROUP BY bucket`,
 		first.UnixMilli(), ErrorSeverity, first.UnixMilli())
 	if err != nil {
 		return Overview{}, err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var bucket, count, errorCount int64
 		if err := rows.Scan(&bucket, &count, &errorCount); err != nil {
-			rows.Close()
 			return Overview{}, err
 		}
 		if bucket >= 0 && bucket < int64(len(o.Hourly)) {
@@ -278,27 +339,12 @@ func (s *Store) Overview(ctx context.Context, now time.Time) (Overview, error) {
 			o.Hourly[bucket].Errors = errorCount
 		}
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return Overview{}, err
-	}
-
-	rows, err = db.QueryContext(ctx,
-		`SELECT hostname, count(*) AS c, sum(severity <= ?) FROM messages
-		 WHERE received_at >= ? GROUP BY hostname ORDER BY c DESC, hostname LIMIT 5`,
-		ErrorSeverity, since)
-	if err != nil {
-		return Overview{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var h HostCount
-		if err := rows.Scan(&h.Hostname, &h.Count, &h.Errors); err != nil {
-			return Overview{}, err
-		}
-		o.TopHosts = append(o.TopHosts, h)
-	}
 	return o, rows.Err()
+}
+
+// isError reports whether severity counts as error; -1 stands for none.
+func isError(severity int64) bool {
+	return severity >= 0 && severity <= ErrorSeverity
 }
 
 func queryStrings(ctx context.Context, db *sql.DB, query string, args ...any) ([]string, error) {
