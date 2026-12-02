@@ -26,7 +26,7 @@ import (
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 2
+	SchemaVersion      = 3
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -509,6 +509,50 @@ DROP INDEX IF EXISTS messages_received_at;
 DROP INDEX IF EXISTS messages_hostname_received_at;
 `
 	}
+	if version == 3 {
+		// Hourly counts per host and severity for the overview, kept by
+		// triggers, so that the overview does not read the messages of the
+		// last 24 h. Deletions only decrement; cleanup removes empty rows.
+		// The update trigger keeps the counts right when messages are
+		// moved (e2e seed); the service itself never updates messages.
+		return `
+CREATE TABLE message_stats_hourly (
+  bucket   INTEGER NOT NULL,
+  hostname TEXT    NOT NULL,
+  severity INTEGER NOT NULL,
+  count    INTEGER NOT NULL,
+  PRIMARY KEY (bucket, hostname, severity)
+) WITHOUT ROWID;
+
+CREATE TRIGGER messages_stats_insert AFTER INSERT ON messages BEGIN
+  INSERT INTO message_stats_hourly (bucket, hostname, severity, count)
+  VALUES (new.received_at - new.received_at % 3600000, new.hostname, coalesce(new.severity, -1), 1)
+  ON CONFLICT (bucket, hostname, severity) DO UPDATE SET count = count + 1;
+END;
+
+CREATE TRIGGER messages_stats_delete AFTER DELETE ON messages BEGIN
+  UPDATE message_stats_hourly SET count = count - 1
+   WHERE bucket = old.received_at - old.received_at % 3600000
+     AND hostname = old.hostname
+     AND severity = coalesce(old.severity, -1);
+END;
+
+CREATE TRIGGER messages_stats_update AFTER UPDATE OF received_at, hostname, severity ON messages BEGIN
+  UPDATE message_stats_hourly SET count = count - 1
+   WHERE bucket = old.received_at - old.received_at % 3600000
+     AND hostname = old.hostname
+     AND severity = coalesce(old.severity, -1);
+  INSERT INTO message_stats_hourly (bucket, hostname, severity, count)
+  VALUES (new.received_at - new.received_at % 3600000, new.hostname, coalesce(new.severity, -1), 1)
+  ON CONFLICT (bucket, hostname, severity) DO UPDATE SET count = count + 1;
+END;
+
+INSERT INTO message_stats_hourly (bucket, hostname, severity, count)
+SELECT received_at - received_at % 3600000, hostname, coalesce(severity, -1), count(*)
+  FROM messages
+ GROUP BY 1, 2, 3;
+`
+	}
 	return ""
 }
 
@@ -547,6 +591,12 @@ func (w *Writer) cleanup(now time.Time) error {
 
 	metrics.DBRowsDeleted.Add(float64(deleted))
 	if deleted > 0 {
+		// The delete trigger only decrements the hourly counts.
+		if _, err := db.ExecContext(w.ctx, "DELETE FROM message_stats_hourly WHERE count <= 0"); err != nil {
+			w.recordError(&w.lastRetentionError, err)
+			w.logger.Error("Failed to delete empty hourly counts", "err", err)
+			return err
+		}
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed", "err", err)
 		}
