@@ -57,7 +57,7 @@
 		const indicator = status.querySelector(".status-indicator");
 		const count = panel.querySelector("[data-live-count]");
 		const pauseButton = panel.querySelector("[data-live-pause]");
-		const maxRows = Number(panel.dataset.liveMax) || 500;
+		const maxRows = Number(panel.dataset.liveMax) || 100;
 		const state = { panel, source: new EventSource(panel.dataset.liveStream), paused: false, pending: [] };
 		current = state;
 
