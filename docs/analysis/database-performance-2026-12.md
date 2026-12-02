@@ -155,9 +155,19 @@ Not a decision, only what this analysis showed to be relevant:
 | Contract = schema version in `user_version`, checked by the viewer | Contract would need its own version table and migration tool |
 | Pure-Go driver, no CGO, distroless images | `pgx` (pure Go) fits the same image model |
 
-Questions for the discussion:
+Questions for the discussion, with the answers given on 2 December 2026:
 
-- Which volume and retention are the target (messages per day, days kept)?
-- Is the Raspberry Pi 4 still the target platform? A PostgreSQL server adds memory and maintenance on small hardware.
-- Is full-text search a core function? It decides between FTS5, `tsvector` and trigram indexes.
-- Should the log files stay the long-term archive (today: 30 days) with the database only as a short-term index?
+| Question | Answer |
+| --- | --- |
+| Which volume and retention are the target? | 500,000 messages per day, 15 days kept |
+| Is the Raspberry Pi 4 still the target platform? | Not for the PostgreSQL server variant |
+| Is full-text search a core function? | No |
+| Should the log files stay the long-term archive, with the database only as a short-term index? | Possibly drop the log files and add an export-to-file function instead |
+
+Consequences to work out in the discussion:
+
+- **Size:** 500,000 × 15 ≈ 7.5 million messages in the database at any time; about 2.5–3 GB in SQLite today, of which the FTS index is a considerable part.
+- **Full-text search:** without it as a core function the FTS5 index and its triggers can go (in SQLite as well): smaller database, cheaper inserts and retention. A simple filter (`LIKE` / `ILIKE` on the message, `pg_trgm` in PostgreSQL if needed) covers occasional searches.
+- **Platform:** the PostgreSQL variant runs on a VM on the mini PC, not on the Raspberry Pi 4. The Pi 4 remains possible for the SQLite variant.
+- **TimescaleDB fit:** hypertable on `received_at` with daily chunks; retention = `drop_chunks` after 15 days (no per-row deletes, no vacuum); hourly continuous aggregate per host and severity replaces `message_stats_hourly`; compression of chunks older than a day or two reduces size considerably.
+- **Database as the only store:** without log files the database holds the only copy. Needed then: backups, a plan for database outages (writer buffer size, behaviour when the buffer is full), and the export function (time range, host, severity; format to be defined, e.g. RFC 5424 lines or JSON Lines). The log files today are also a fallback when the database is not available; dropping them removes that.
