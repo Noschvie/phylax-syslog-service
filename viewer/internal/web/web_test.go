@@ -365,3 +365,37 @@ func TestStaticFilesAndNotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetURLsCarryTheVersion(t *testing.T) {
+	release := NewHandler(Dependencies{Store: fixtureStore(t), Service: service.New(""), Version: "2026.12.02.1",
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return fixtureNow }})
+	_, body := get(t, release, "/hosts")
+	assertContains(t, body,
+		`href="/static/app.css?v=2026.12.02.1"`,
+		`src="/static/app.js?v=2026.12.02.1"`,
+		`src="/static/htmx.min.js?v=2026.12.02.1"`,
+		`href="/static/favicon.svg?v=2026.12.02.1"`,
+		// the font URLs must match the ones in app.css, which carry no version
+		`href="/static/geist-latin.woff2" as="font"`,
+	)
+
+	// Development builds use the start time, so a restart loads new files.
+	for _, version := range []string{"", "dev", "development"} {
+		if got := assetVersion(version, fixtureNow); got == version || got == "" {
+			t.Errorf("assetVersion(%q) = %q", version, got)
+		}
+	}
+	if a, b := assetVersion("dev", fixtureNow), assetVersion("dev", fixtureNow.Add(time.Second)); a == b {
+		t.Errorf("development asset version does not change with the start time: %q", a)
+	}
+
+	// Versioned URLs are cached for a year, others for an hour.
+	resp, _ := get(t, release, "/static/app.css?v=2026.12.02.1")
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("versioned: Cache-Control = %q", got)
+	}
+	resp, _ = get(t, release, "/static/geist-latin.woff2")
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=3600" {
+		t.Errorf("unversioned: Cache-Control = %q", got)
+	}
+}

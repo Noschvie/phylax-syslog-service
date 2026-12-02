@@ -16,10 +16,10 @@ templ Layout(meta PageMeta) {
 			<title>{ meta.Title } · Phylax Syslog Viewer</title>
 			<link rel="preload" href={ appURL(ctx, "/static/geist-latin.woff2") } as="font" type="font/woff2" crossorigin/>
 			<link rel="preload" href={ appURL(ctx, "/static/geist-mono-latin.woff2") } as="font" type="font/woff2" crossorigin/>
-			<link rel="icon" href={ appURL(ctx, "/static/favicon.svg") } type="image/svg+xml"/>
-			<link rel="stylesheet" href={ appURL(ctx, "/static/app.css") }/>
-			<script src={ appURL(ctx, "/static/htmx.min.js") } defer></script>
-			<script src={ appURL(ctx, "/static/app.js") } defer></script>
+			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
+			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
 		</head>
 		<body hx-boost="true">
 			<div class="app-shell">

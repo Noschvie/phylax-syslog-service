@@ -17,11 +17,13 @@ import (
 
 // PageMeta are the values of the app shell.
 type PageMeta struct {
-	Title    string
-	Nav      string // overview, messages, live, hosts
-	Version  string
-	TimeZone string // "Europe/Vienna (CET)"
-	ZoneAbbr string // "CET"
+	Title   string
+	Nav     string // overview, messages, live, hosts, service; empty on the sign-in pages
+	Version string
+	// AssetVersion is appended to the URLs of the stylesheet and scripts.
+	AssetVersion string
+	TimeZone     string // "Europe/Vienna (CET)"
+	ZoneAbbr     string // "CET"
 	// AuthEnabled is false when no Keycloak is configured (notice in the top bar).
 	AuthEnabled bool
 	// Username and CSRFToken of the signed-in user, for the logout form.
