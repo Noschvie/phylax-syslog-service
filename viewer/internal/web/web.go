@@ -19,6 +19,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -42,6 +43,9 @@ type Dependencies struct {
 	// Auth signs users in with Keycloak; nil or disabled means no sign-in
 	// (a notice in the top bar says so).
 	Auth *auth.Service
+	// Devices adds device names (DEVICES_FILE) to the hostnames of messages;
+	// nil disables the column content.
+	Devices *devices.Directory
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration
 	// BasePath is the normalised BASE_PATH ("/syslog", or "" at the root).
@@ -106,7 +110,7 @@ func NewHandler(deps Dependencies) http.Handler {
 		formAction += " " + h.Auth.ProviderOrigin()
 	}
 	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
-	return securityHeaders(withBasePath(h.BasePath, root), formAction)
+	return securityHeaders(withDevices(h.Devices, withBasePath(h.BasePath, root)), formAction)
 }
 
 func (h *handler) meta(r *http.Request, title, nav string) PageMeta {

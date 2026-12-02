@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "generated": "2026-12-02",
+  "devices": [
+    {
+      "hostname": "tasmota-9FBF00-7936",
+      "device_name": "Top 24 Raumklima, SCD41",
+      "ip_address": "192.168.1.94",
+      "firmware": "16.0.0",
+      "mac_suffix": "9F:BF:00"
+    },
+    {
+      "hostname": "tasmota-29CA50-2640-eth",
+      "device_name": "Tasmota S3 ETH am Zaun",
+      "ip_address": "192.168.7.233",
+      "firmware": "16.0.0",
+      "mac_suffix": "29:CA:50"
+    }
+  ]
+}

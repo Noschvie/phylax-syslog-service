@@ -34,6 +34,10 @@ templ DetailPage(meta PageMeta, view DetailView) {
 						<dd><a href={ appURL(ctx, allOfHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
 						<dt>Sender</dt>
 						<dd>{ orDash(view.Message.Sender) }</dd>
+						if deviceName(ctx, view.Message) != "" {
+							<dt>Device</dt>
+							<dd>{ deviceName(ctx, view.Message) } <span class="field-note">{ deviceNote(ctx, view.Message) }</span></dd>
+						}
 						<dt>Facility</dt>
 						<dd>{ facilityName(view.Message.Facility) } <span class="field-note">{ numberOrDash(view.Message.Facility) }</span></dd>
 						<dt>Severity</dt>
