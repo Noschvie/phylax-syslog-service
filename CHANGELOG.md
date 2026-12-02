@@ -9,7 +9,7 @@ Unreleased
 ----------
 
 ### Added
-- **Device names in the viewer:** new variable `DEVICES_FILE` points to a JSON list of known devices (hostname, device name, IP address, firmware), e.g. the Tasmota devices of a fleet. The message list, the live view and the context table show the device name in a new **Device** column after the host; the detail page adds a *Device* field. Messages are matched by hostname, then by sender address. The file is read at start-up; a missing or invalid file only logs a warning. Format and setup: `viewer/README.md`, section "Device names".
+- **Device names in the viewer:** new variable `DEVICES_FILE` points to a JSON list of known devices (hostname, device name, IP address, firmware), e.g. the Tasmota devices of a fleet. The message list, the live view, the hosts page and the context table show the device name in a new **Device** column after the host; the detail page adds a *Device* field. Messages are matched by hostname, then by sender address. The file is read at start-up; a missing or invalid file only logs a warning. Format and setup: `viewer/README.md`, section "Device names".
 - **Viewer below a path:** new variable `BASE_PATH` (e.g. `/syslog`) publishes the viewer below a path of an existing host, e.g. `https://server.example.com/syslog/` behind Nginx Proxy Manager. Links, assets, forms, the live stream and redirects use the prefix; the session cookie path is `BASE_PATH` and the state cookie path `BASE_PATH/auth`. `/healthz` answers at the root and below the base path, so the Docker health check is unchanged. Setup: `docs/deployment.md`, section "Below a path of an existing host" (requirements P-1 to P-7 of `docs/requirements/responsive-web-gui-v0.4.md`).
 
 ### Fixed
