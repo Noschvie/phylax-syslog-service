@@ -41,7 +41,7 @@ templ Layout(meta PageMeta) {
 						<div class="version-label">{ meta.Version }</div>
 					</div>
 				</aside>
-				<main class="main-content">
+				<main class={ "main-content", templ.KV("fit-viewport", meta.FitViewport) }>
 					<header class="topbar">
 						<div class="breadcrumbs"><span>Phylax Syslog</span><span class="crumb-separator">/</span><strong>{ meta.Title }</strong></div>
 						<div class="topbar-actions">

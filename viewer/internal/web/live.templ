@@ -6,7 +6,7 @@ package web
 import "fmt"
 
 templ LivePage(meta PageMeta, view LiveView) {
-	@Layout(meta) {
+	@Layout(meta.Fitted()) {
 		@pageHeading("SYSLOG", "Live", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)

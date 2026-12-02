@@ -416,3 +416,18 @@ func TestAssetURLsCarryTheVersion(t *testing.T) {
 		t.Errorf("unversioned: Cache-Control = %q", got)
 	}
 }
+
+func TestListPagesFitTheViewport(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	for _, target := range []string{"/messages", "/hosts", "/live"} {
+		_, body := get(t, h, target)
+		assertContains(t, body, `<main class="main-content fit-viewport">`, `class="table-scroll"`)
+	}
+	// Pages that are read as a whole keep scrolling the page.
+	for _, target := range []string{"/", "/messages/1", "/service"} {
+		_, body := get(t, h, target)
+		if strings.Contains(body, "fit-viewport") {
+			t.Errorf("%s: page is limited to the viewport", target)
+		}
+	}
+}

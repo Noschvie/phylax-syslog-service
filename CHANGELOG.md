@@ -21,6 +21,7 @@ Unreleased
 - **Migration:** the service applies versions 2 and 3 at start (building the indexes and filling `message_stats_hourly` takes a few seconds on large databases). Viewer and service must be updated together; a viewer of an older release refuses the new database. Details: `docs/database.md`, section `message_stats_hourly`.
 
 ### Changed
+- **List pages keep the window height** (#96), as in TasmoFleet: on *Messages*, *Live* and *Hosts* the heading, filters, pager and status bar stay in place and only the table scrolls, with a sticky header row. The table grows and shrinks with the window and on iPad rotation. Going back from a message to the list restores its scroll position. In the live view, new messages no longer push the rows out of view while the table is scrolled down; at the top it follows the newest message. Below 680 px the page scrolls as before.
 - **Live view keeps 100 rows** instead of 500 (`data-live-max`), also as cap for the rows held back while paused. The first connection looks back over the latest 200 messages instead of 1,000 and shows the matching ones, so opening the live view no longer sends up to 1,000 rows of which the page keeps only 100.
 - The viewer refuses to start when `OIDC_CALLBACK_URL` does not end in `BASE_PATH` + `/auth/callback` (with an empty `BASE_PATH`: `/auth/callback` as before), or carries a query. The post-logout redirect is now the callback URL without `/auth/callback`; for viewers at the root this is the same as before.
 

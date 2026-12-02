@@ -6,7 +6,7 @@ package web
 import "fmt"
 
 templ HostsPage(meta PageMeta, view HostsView) {
-	@Layout(meta) {
+	@Layout(meta.Fitted()) {
 		@pageHeading("SYSLOG", "Hosts", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)

@@ -29,6 +29,16 @@ type PageMeta struct {
 	// Username and CSRFToken of the signed-in user, for the logout form.
 	Username  string
 	CSRFToken string
+	// FitViewport limits the page to the window height; only the list
+	// scrolls (list pages: messages, live, hosts).
+	FitViewport bool
+}
+
+// Fitted returns the meta of a list page: the page keeps the window height
+// and its table scrolls inside the panel.
+func (m PageMeta) Fitted() PageMeta {
+	m.FitViewport = true
+	return m
 }
 
 // SignInView is the sign-in page.
