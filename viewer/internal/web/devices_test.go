@@ -108,6 +108,13 @@ func TestPagesShowDeviceNames(t *testing.T) {
 		`<td class="col-device">Old Display</td>`, // unparsed message, found by address
 	)
 
+	_, body = get(t, h, "/hosts")
+	assertContains(t, body,
+		`<th class="col-device">DEVICE</th>`,
+		`<td class="col-device">Garden Control</td>`,
+		`<td class="col-device">Old Display</td>`,
+	)
+
 	_, body = get(t, h, "/messages?host=tasmota-A1B2C3")
 	id := regexp.MustCompile(`href="/messages/(\d+)"`).FindStringSubmatch(body)
 	if id == nil {

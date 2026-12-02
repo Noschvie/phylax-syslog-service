@@ -20,6 +20,9 @@ templ HostsPage(meta PageMeta, view HostsView) {
 					<thead>
 						<tr>
 							<th>HOST</th>
+							if devicesEnabled(ctx) {
+								<th class="col-device">DEVICE</th>
+							}
 							<th>STATUS</th>
 							<th>LAST SEEN <span class="zone">{ meta.ZoneAbbr }</span></th>
 							<th class="col-sender">SENDER</th>
@@ -32,6 +35,9 @@ templ HostsPage(meta PageMeta, view HostsView) {
 						for _, host := range view.Hosts {
 							<tr class={ templ.KV("quiet", host.Quiet) }>
 								<td class="col-host"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
+								if devicesEnabled(ctx) {
+									<td class="col-device">{ hostDeviceName(ctx, host.Hostname, host.Sender) }</td>
+								}
 								<td>
 									if host.Quiet {
 										<span class="host-state quiet">Quiet</span>

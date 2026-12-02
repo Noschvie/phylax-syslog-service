@@ -50,7 +50,7 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 
 ## Device names (DEVICES_FILE)
 
-Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the detail page adds a *Device* field with address and firmware. Below 900 px the column is hidden (the detail page still shows the device).
+Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the detail page adds a *Device* field with address and firmware. Below 900 px the column is hidden (the detail page still shows the device).
 
 ```json
 {

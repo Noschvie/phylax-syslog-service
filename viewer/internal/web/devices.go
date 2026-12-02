@@ -47,6 +47,12 @@ func deviceName(ctx context.Context, message store.Message) string {
 	return device.DeviceName
 }
 
+// hostDeviceName is the device name of a host of the hosts page, "" if the
+// device is unknown.
+func hostDeviceName(ctx context.Context, hostname, sender string) string {
+	return deviceName(ctx, store.Message{Hostname: hostname, Sender: sender})
+}
+
 // deviceNote describes the known device of a message for the detail page:
 // address and firmware from the device file, e.g. "192.168.1.94 · firmware 16.0.0".
 func deviceNote(ctx context.Context, message store.Message) string {
