@@ -11,7 +11,7 @@ Status: phase 4 (version 1 complete). Pages:
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet.
 - **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while it is open.
 
-On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; below 680 px the page scrolls as a whole.
+On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 680 px the page scrolls as a whole.
 
 Every page has a status bar at the bottom, as in TasmoFleet: state and version of the syslog service (links to the service page), size and number of messages of the database, the time zone and the viewer version. Service and database load after the page and refresh every 30 seconds.
 

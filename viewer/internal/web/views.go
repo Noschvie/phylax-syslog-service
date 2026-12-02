@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -472,6 +473,21 @@ func facilityName(facility int) string {
 func singleLine(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	return strings.NewReplacer("\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(text)
+}
+
+// rowTextMax limits the message text in table rows: the message column of
+// the list pages scrolls horizontally, and a single very long message would
+// make the table many screens wide. The detail page shows the whole text.
+const rowTextMax = 2000
+
+// rowText is the message text of a table row: on one line, at most
+// rowTextMax characters, cut with "…".
+func rowText(text string) string {
+	line := singleLine(text)
+	if utf8.RuneCountInString(line) <= rowTextMax {
+		return line
+	}
+	return string([]rune(line)[:rowTextMax]) + "…"
 }
 
 // formatCount formats an integer with thousands separators: 12,480.

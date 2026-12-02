@@ -583,3 +583,9 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 	.fit-viewport .table-panel > .table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
 	.fit-viewport .message-table thead th { position: sticky; z-index: 1; top: 0; }
 }
+
+/* Messages and live: the message column shows the whole message on one line;
+   the table scrolls horizontally inside its panel instead of cutting the
+   text off. Other tables (detail context) keep the ellipsis. */
+.fit-viewport .col-message { width: auto; max-width: none; }
+.fit-viewport .message-text { overflow: visible; text-overflow: clip; }
