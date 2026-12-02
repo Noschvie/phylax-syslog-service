@@ -11,7 +11,8 @@ FROM golang:1.26.0-bookworm AS go
 FROM node:26-bookworm-slim AS node
 FROM mcr.microsoft.com/playwright:v1.56.1-noble
 COPY --from=go /usr/local/go /usr/local/go
-# Node 26 for the fixture database (node:sqlite) of the repository root.
+# Node 26 for npm in the repository root (npm ci); the fixture database is
+# written with Go (npm run fixture:db runs service/cmd/create-fixture-db).
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 ENV PATH="/usr/local/go/bin:${PATH}" \
     NODE_PATH=/opt/e2e/node_modules \

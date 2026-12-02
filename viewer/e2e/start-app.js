@@ -27,6 +27,8 @@ const common = {
   OIDC_CLIENT_ID: 'phylax-syslog-viewer',
   OIDC_CLIENT_SECRET: 'e2e-secret',
   OIDC_COOKIE_SECURE: 'false',
+  // health report of the Keycloak test double (mock-oidc.js)
+  SYSLOG_SERVICE_URL: 'http://127.0.0.1:4174/test/service',
   BASE_PATH: '',
   TZ: 'UTC',
   NO_PROXY: '127.0.0.1,localhost',

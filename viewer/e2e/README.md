@@ -4,10 +4,10 @@ Playwright tests as in the PMSS API Tester: the viewer runs against a **Keycloak
 
 | File | Content |
 | --- | --- |
-| `flows.spec.js` | Sign-in and return to the requested page, navigation (htmx), filters, detail, hosts, live view (new messages, pause, filter), user without the client role, sign-out including the Keycloak session, theme; every flow fails on console errors or CSP violations |
+| `flows.spec.js` | Sign-in and return to the requested page, navigation (htmx), filters, detail, hosts, status bar and service page, live view (new messages, pause, filter), user without the client role, sign-out including the Keycloak session, theme; every flow fails on console errors or CSP violations |
 | `base-path.spec.js` | The viewer with `BASE_PATH=/syslog` behind `base-path-proxy.js`: sign-in and return, cookie path, navigation, filters, detail, assets and fonts, live view with filter, sign-out; fails on any request outside `/syslog/` and on console errors |
-| `visual.spec.js` | Screenshots of overview, messages, detail and hosts in light and dark, and of the sign-in page |
-| `mock-oidc.js` | Keycloak test double on `127.0.0.1:4174`: users `alice` (role `syslog-viewer`) and `bob` (no role), password `test-password`; `/test/messages` adds a message for the live view |
+| `visual.spec.js` | Screenshots of overview, messages, detail, live, service and hosts in light and dark, and of the sign-in page; they wait until the status bar has loaded |
+| `mock-oidc.js` | Keycloak test double on `127.0.0.1:4174`: users `alice` (role `syslog-viewer`) and `bob` (no role), password `test-password`; `/test/messages` adds a message for the live view; `/test/service/health` stands in for the health report of the syslog service (`SYSLOG_SERVICE_URL`, degraded with four checks) |
 | `start-app.js` | Prepares the database, builds the viewer once and starts it twice with sign-in: at the root on `127.0.0.1:4173` and with `BASE_PATH=/syslog` on `127.0.0.1:4175` |
 | `base-path-proxy.js` | Reverse proxy on `127.0.0.1:4176` like a Nginx Proxy Manager location `/syslog/`: forwards `/syslog/…` unchanged to `4175`, answers everything else itself (404), streams the live view, and sends misleading `X-Forwarded-*` headers the viewer must ignore |
 | `seed/` | Go tool: `prepare` copies the fixture and moves its times, `insert` adds a message |

@@ -4,7 +4,9 @@
 // Local test double only: it is not a Keycloak implementation. It signs ID
 // and access tokens (RS256) with Keycloak's claims, shows a minimal login
 // form and records logouts. /test/messages adds a message to the viewer's
-// test database (live view).
+// test database (live view). /test/service/health stands in for the health
+// report of the syslog service (SYSLOG_SERVICE_URL, service page and status
+// bar), with fixed values for the screenshots.
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
@@ -75,6 +77,18 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, origin);
     const p = url.pathname;
     if (p === '/test/health') return json(res, 200, { ok: true });
+    if (p === '/test/service/health') {
+      return json(res, 200, {
+        status: 'degraded',
+        version: 'e2e',
+        checks: {
+          udp: { status: 'ok', message: 'listening on 0.0.0.0:514' },
+          storage: { status: 'ok', message: 'writable' },
+          database: { status: 'ok', message: 'open' },
+          retention: { status: 'degraded', message: 'last run failed' },
+        },
+      });
+    }
     if (p === '/test/logouts' && req.method === 'GET') return json(res, 200, logouts);
     if (p === '/test/logouts' && req.method === 'DELETE') {
       logouts = [];
