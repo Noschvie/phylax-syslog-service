@@ -152,17 +152,42 @@ func (s ServiceState) SymbolClass() string {
 	}
 }
 
-// BadgeLabel is the text of the status badge in the top bar.
-func (s ServiceState) BadgeLabel() string {
-	return "Service: " + s.Label()
+// Detail is the text after the label in the status bar: the state, and the
+// version while the service answers.
+func (s ServiceState) Detail() string {
+	if s.Reachable && s.Version != "" {
+		return s.Label() + " · " + s.Version
+	}
+	return s.Label()
 }
 
-// BadgeClass is the colour class of the status badge in the top bar.
-func (s ServiceState) BadgeClass() string {
-	if class := s.IndicatorClass(); class != "" {
-		return class
+// StatusBarView is the live part of the status bar at the bottom of every
+// page: the syslog service and the message database.
+type StatusBarView struct {
+	Service ServiceState
+	// Database is empty when the database cannot be read.
+	Database      store.Totals
+	DatabaseError string
+}
+
+// DatabaseDetail is the text after the label of the database segment.
+func (v StatusBarView) DatabaseDetail() string {
+	if v.DatabaseError != "" {
+		return "not available"
 	}
-	return "ok"
+	unit := " messages"
+	if v.Database.Messages == 1 {
+		unit = " message"
+	}
+	return formatBytes(v.Database.SizeBytes) + " · " + formatCount(v.Database.Messages) + unit
+}
+
+// DatabaseIndicator is the class of the status dot of the database segment.
+func (v StatusBarView) DatabaseIndicator() string {
+	if v.DatabaseError != "" {
+		return "fail"
+	}
+	return ""
 }
 
 // ServiceView is the service page: status and health checks of the syslog service.

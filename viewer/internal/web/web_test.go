@@ -184,28 +184,37 @@ func TestServicePageStates(t *testing.T) {
 	}
 }
 
-func TestServiceStatusBadge(t *testing.T) {
+func TestStatusBar(t *testing.T) {
 	s := fixtureStore(t)
 
-	// Every page loads the badge after the page itself.
+	// Every page has the status bar; its live part loads after the page.
 	_, body := get(t, newTestHandler(t, s, service.New("")), "/hosts")
-	assertContains(t, body, `hx-get="/service/status" hx-trigger="load" hx-swap="outerHTML"`)
+	assertContains(t, body,
+		`<footer class="status-bar" aria-label="Status">`,
+		`hx-get="/service/status" hx-trigger="load" hx-swap="outerHTML"`,
+		"times in Europe/Vienna (CET)",
+		`<span class="status-version" title="Phylax Syslog Viewer">test</span>`,
+	)
+	// The top bar has no service badge any more.
+	if strings.Contains(body, "service-badge") {
+		t.Error("top bar still shows the service badge")
+	}
 
 	cases := []struct {
 		name string
 		svc  *service.Client
 		want []string
 	}{
-		{"healthy", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}),
-			[]string{`class="service-badge ok"`, "Service: Healthy", `aria-label="Syslog service status: Healthy"`}},
+		{"healthy", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "2026.12.02.1"}),
+			[]string{`class="status-indicator "`, "Healthy · 2026.12.02.1", `aria-label="Syslog service status: Healthy"`}},
 		{"degraded", fakeService(t, http.StatusOK, service.Health{Status: "degraded", Version: "x"}),
-			[]string{`class="service-badge degraded"`, "Service: Degraded"}},
+			[]string{`class="status-indicator degraded"`, "Degraded · x"}},
 		{"failing", fakeService(t, http.StatusServiceUnavailable, service.Health{Status: "fail", Version: "x"}),
-			[]string{`class="service-badge fail"`, "Service: Failing"}},
+			[]string{`class="status-indicator fail"`, "Failing · x"}},
 		{"unreachable", service.New("http://127.0.0.1:1"),
-			[]string{`class="service-badge unknown"`, "Service: Unreachable"}},
+			[]string{`class="status-indicator unknown"`, `<span class="status-detail">Unreachable</span>`}},
 		{"not configured", service.New(""),
-			[]string{`class="service-badge muted"`, "Service: Not configured"}},
+			[]string{`class="status-indicator muted"`, `<span class="status-detail">Not configured</span>`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,13 +223,21 @@ func TestServiceStatusBadge(t *testing.T) {
 				t.Fatalf("status = %d", resp.StatusCode)
 			}
 			assertContains(t, body, tc.want...)
+			// service links to its page; database with size and count
+			assertContains(t, body, `href="/service"`, "<strong>Database</strong>", " · 14 messages")
 			// a fragment that keeps polling, not a page
-			assertContains(t, body, `href="/service"`, `hx-get="/service/status" hx-trigger="every 30s" hx-swap="outerHTML"`)
+			assertContains(t, body, `hx-get="/service/status" hx-trigger="every 30s" hx-swap="outerHTML"`)
 			if strings.Contains(body, "<html") {
-				t.Error("badge is rendered as a full page")
+				t.Error("status bar is rendered as a full page")
 			}
 		})
 	}
+
+	// A missing database shows a red dot, the service segment stays.
+	missing := store.New(filepath.Join(t.TempDir(), "missing.db"))
+	t.Cleanup(func() { missing.Close() })
+	_, body = get(t, newTestHandler(t, missing, service.New("")), "/service/status")
+	assertContains(t, body, `class="status-indicator fail"`, "not available", "Not configured")
 }
 
 func TestOverviewServiceStates(t *testing.T) {

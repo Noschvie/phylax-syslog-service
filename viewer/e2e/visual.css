@@ -7,6 +7,7 @@ time,
 .chart-axis,
 .chart-max,
 .status-card .card-note,
-.page-footer {
+.status-bar .status-detail,
+.status-version {
   visibility: hidden !important;
 }

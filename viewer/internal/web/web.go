@@ -175,12 +175,23 @@ func (h *handler) service(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, ServicePage(h.meta(r, "Service", "service"), ServiceView{Service: h.serviceState(ctx)}))
 }
 
-// serviceStatus is the status badge of the top bar, an htmx fragment that
-// refreshes itself.
+// serviceStatus is the live part of the status bar (service and database),
+// an htmx fragment that refreshes itself.
 func (h *handler) serviceStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
-	h.render(w, r, serviceBadge(h.serviceState(ctx)))
+	view := StatusBarView{Service: h.serviceState(ctx)}
+	totals, err := h.Store.Totals(ctx)
+	switch {
+	case store.IsUnavailable(err):
+		view.DatabaseError = err.Error()
+	case err != nil:
+		h.Logger.Error("status bar query failed", "error", err)
+		view.DatabaseError = err.Error()
+	default:
+		view.Database = totals
+	}
+	h.render(w, r, statusBarLive(view))
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {

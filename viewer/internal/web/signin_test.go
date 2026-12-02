@@ -118,8 +118,8 @@ func TestPagesRequireSignIn(t *testing.T) {
 			t.Errorf("%s: status %d", path, resp.StatusCode)
 		}
 		assertContains(t, body, "Sign in with Keycloak", `hx-boost="false"`)
-		if strings.Contains(body, "Kernel panic") || strings.Contains(body, "No sign-in") || strings.Contains(body, "/service/status") {
-			t.Errorf("%s: messages, open notice or service badge shown without sign-in", path)
+		if strings.Contains(body, "Kernel panic") || strings.Contains(body, "No sign-in") || strings.Contains(body, "status-bar") {
+			t.Errorf("%s: messages, open notice or status bar shown without sign-in", path)
 		}
 	}
 	_, body := fetch(t, client, http.MethodGet, viewer.URL+"/messages?host=nas", nil, nil)
@@ -145,8 +145,8 @@ func TestPagesRequireSignIn(t *testing.T) {
 	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Refresh") != "true" || resp.Header.Get("HX-Redirect") != "" {
 		t.Errorf("badge: status %d, HX-Refresh %q, HX-Redirect %q", resp.StatusCode, resp.Header.Get("HX-Refresh"), resp.Header.Get("HX-Redirect"))
 	}
-	if strings.Contains(body, "Service:") {
-		t.Error("badge shows the service status without sign-in")
+	if strings.Contains(body, "status-segment") {
+		t.Error("status bar shows the service status without sign-in")
 	}
 }
 

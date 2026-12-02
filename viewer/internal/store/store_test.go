@@ -337,3 +337,13 @@ func TestOverview(t *testing.T) {
 		t.Errorf("size: %d", o.SizeBytes)
 	}
 }
+
+func TestTotals(t *testing.T) {
+	totals, err := openFixture(t).Totals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if totals.Messages != 14 || totals.SizeBytes <= 0 {
+		t.Errorf("totals = %+v", totals)
+	}
+}
