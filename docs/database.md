@@ -117,6 +117,7 @@ SELECT hostname, sum(c) FROM (
 - Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
 - `hosts` keeps all hosts and their total counts.
 - Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
+- Measurements on a Raspberry Pi 4 (overview queries, retention rate, load profile) and notes for a later PostgreSQL / TimescaleDB discussion: [analysis/database-performance-2026-12.md](analysis/database-performance-2026-12.md).
 
 ## Monitoring
 
