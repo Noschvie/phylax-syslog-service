@@ -17,6 +17,7 @@ Unreleased
 - **Migration:** the service applies versions 2 and 3 at start (building the indexes and filling `message_stats_hourly` takes a few seconds on large databases). Viewer and service must be updated together; a viewer of an older release refuses the new database. Details: `docs/database.md`, section `message_stats_hourly`.
 
 ### Changed
+- **Live view keeps 100 rows** instead of 500 (`data-live-max`), also as cap for the rows held back while paused. The first connection still looks back over the latest 1,000 messages and shows the matching ones, of which the page keeps the newest 100.
 - The viewer refuses to start when `OIDC_CALLBACK_URL` does not end in `BASE_PATH` + `/auth/callback` (with an empty `BASE_PATH`: `/auth/callback` as before), or carries a query. The post-logout redirect is now the callback URL without `/auth/callback`; for viewers at the root this is the same as before.
 
 2026-12-01.8
