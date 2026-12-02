@@ -360,7 +360,7 @@ func (h *handler) liveStream(w http.ResponseWriter, r *http.Request) {
 
 const (
 	// liveBackfill is how far back the first connection of a live view looks.
-	liveBackfill = 1000
+	liveBackfill = 200
 	// liveRetry is the reconnect delay the browser is told (milliseconds).
 	liveRetry = 3000
 	// liveHeartbeat keeps proxies from closing an idle stream.

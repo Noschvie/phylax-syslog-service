@@ -116,7 +116,7 @@ func TestLivePage(t *testing.T) {
 	_, body := get(t, h, "/live?host=router&sev=3&q=panic&sev=x")
 	assertContains(t, body,
 		`data-live-stream="/live/stream?host=router&amp;q=panic&amp;sev=3"`,
-		`data-live-max="500"`,
+		`data-live-max="100"`,
 		`<option value="router" selected>`,
 		"New messages as they arrive from router",
 	)

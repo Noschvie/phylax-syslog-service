@@ -620,7 +620,7 @@ func formatQuietAfter(d time.Duration) string {
 // --- Live view --------------------------------------------------------------
 
 // liveMaxRows is the number of rows the live page keeps (viewer design 5.4).
-const liveMaxRows = 500
+const liveMaxRows = 100
 
 // LiveForm holds the live filter as entered.
 type LiveForm struct {
