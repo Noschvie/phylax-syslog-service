@@ -49,6 +49,27 @@ test('navigation, filters and message detail', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('status bar and service page', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+  // The live part of the status bar loads after the page (test double: degraded).
+  const bar = page.locator('footer.status-bar');
+  const service = bar.getByRole('link', { name: 'Syslog service status: Degraded' });
+  await expect(service).toContainText('Degraded · e2e');
+  await expect(bar).toContainText(/\d+ messages/);
+  await expect(bar).toContainText('times in UTC');
+
+  await service.click();
+  await expect(page).toHaveURL(/\/service$/);
+  await expect(page.getByRole('heading', { name: 'Service', exact: true })).toBeVisible();
+  await expect(page.locator('.check-list li')).toHaveCount(4);
+  await expect(page.locator('.check-list')).toContainText('last run failed');
+  expect(problems).toEqual([]);
+});
+
 test('live view shows new messages and pauses', async ({ page, request }) => {
   const problems = watchConsole(page);
   await page.goto('/live');
@@ -56,6 +77,7 @@ test('live view shows new messages and pauses', async ({ page, request }) => {
   await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
   await expect(page.locator('[data-live-rows] tr')).toHaveCount(14);
 
+  await expect(page.locator('[data-live-empty]')).toBeHidden();
   await addMessage(request, 'e2e-host', 3, 'E2E live message');
   await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E live message');
 

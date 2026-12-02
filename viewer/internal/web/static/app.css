@@ -443,6 +443,8 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-small); }
 .pager-links { display: flex; gap: 8px; }
+/* .pager sets display, which would override the hidden attribute (live: "Waiting for messages…") */
+.pager[hidden] { display: none; }
 
 @media (max-width: 1100px) {
 	.filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
