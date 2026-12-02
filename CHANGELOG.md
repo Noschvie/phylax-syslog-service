@@ -11,6 +11,10 @@ Unreleased
 ### Added
 - **Viewer below a path:** new variable `BASE_PATH` (e.g. `/syslog`) publishes the viewer below a path of an existing host, e.g. `https://server.example.com/syslog/` behind Nginx Proxy Manager. Links, assets, forms, the live stream and redirects use the prefix; the session cookie path is `BASE_PATH` and the state cookie path `BASE_PATH/auth`. `/healthz` answers at the root and below the base path, so the Docker health check is unchanged. Setup: `docs/deployment.md`, section "Below a path of an existing host" (requirements P-1 to P-7 of `docs/requirements/responsive-web-gui-v0.4.md`).
 
+### Fixed
+- **Overview timed out on large databases** ("context deadline exceeded" after 5 s): the 24 h figures, hourly chart and top hosts read every message row of the last 24 h because no index covered `severity`. Schema version 2 replaces `messages_received_at` and `messages_hostname_received_at` with the covering indexes `messages_received_at_severity_hostname` and `messages_hostname_received_at_severity`. With about 500,000 messages per day the 24 h count and top hosts queries drop from about 1.1 s to 0.4 s in the `sqlite3` CLI.
+- **Migration:** the service applies version 2 at start (building the indexes takes a few seconds on large databases). Viewer and service must be updated together; a viewer of an older release refuses a version 2 database.
+
 ### Changed
 - The viewer refuses to start when `OIDC_CALLBACK_URL` does not end in `BASE_PATH` + `/auth/callback` (with an empty `BASE_PATH`: `/auth/callback` as before), or carries a query. The post-logout redirect is now the callback URL without `/auth/callback`; for viewers at the root this is the same as before.
 
