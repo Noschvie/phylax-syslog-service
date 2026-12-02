@@ -166,3 +166,66 @@ func TestWriterAddIsNoOpWhenNotStarted(t *testing.T) {
 		t.Fatalf("Flush on unstarted writer = %d, %v", n, err)
 	}
 }
+
+func TestWriterMigratesVersion1ToCoveringIndexes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "syslog.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Writer{}
+	if _, err := db.Exec(w.getMigration(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA user_version = 1; PRAGMA application_id = 1346915416"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	cfg := &config.Config{
+		SyslogDBEnabled:       true,
+		SyslogDBPath:          path,
+		SyslogDBFlushInterval: 3600000,
+	}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	writer := New(cfg, log)
+	if err := writer.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := writer.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	ro := openReadOnly(t, path)
+	var version int
+	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != SchemaVersion {
+		t.Fatalf("user_version=%d, want %d", version, SchemaVersion)
+	}
+	indexes := map[string]bool{}
+	rows, err := ro.Query("SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'messages'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		indexes[name] = true
+	}
+	for name, want := range map[string]bool{
+		"messages_received_at_severity_hostname": true,
+		"messages_hostname_received_at_severity": true,
+		"messages_severity_received_at":          true,
+		"messages_received_at":                   false,
+		"messages_hostname_received_at":          false,
+	} {
+		if indexes[name] != want {
+			t.Errorf("index %s present=%v, want %v", name, indexes[name], want)
+		}
+	}
+}

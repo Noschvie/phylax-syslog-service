@@ -26,7 +26,7 @@ import (
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 1
+	SchemaVersion      = 2
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -493,6 +493,20 @@ CREATE TABLE hosts (
   message_count INTEGER NOT NULL,
   last_severity INTEGER
 ) WITHOUT ROWID;
+`
+	}
+	if version == 2 {
+		// Covering indexes for the overview: count, error count, hourly
+		// buckets and top hosts of the last 24 h read only index pages.
+		// The new indexes start with the columns of the replaced ones.
+		// IF [NOT] EXISTS: the indexes may have been created by hand.
+		return `
+CREATE INDEX IF NOT EXISTS messages_received_at_severity_hostname
+  ON messages (received_at, severity, hostname);
+CREATE INDEX IF NOT EXISTS messages_hostname_received_at_severity
+  ON messages (hostname, received_at, severity);
+DROP INDEX IF EXISTS messages_received_at;
+DROP INDEX IF EXISTS messages_hostname_received_at;
 `
 	}
 	return ""

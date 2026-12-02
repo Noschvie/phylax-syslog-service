@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `1` | Schema version = number of applied migrations |
+| `user_version` | `2` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 1)
+## Schema (version 2)
 
 ### `messages`
 
@@ -53,8 +53,8 @@ Indexes:
 
 | Index | Columns | For |
 | --- | --- | --- |
-| `messages_received_at` | `received_at` | Time ranges, retention |
-| `messages_hostname_received_at` | `hostname, received_at` | Filter by host |
+| `messages_received_at_severity_hostname` | `received_at, severity, hostname` | Time ranges, retention; covers the overview figures (version 2) |
+| `messages_hostname_received_at_severity` | `hostname, received_at, severity` | Filter by host; covers the top hosts of the overview (version 2) |
 | `messages_severity_received_at` | `severity, received_at` | Filter by severity |
 
 ### `messages_fts`
