@@ -14,6 +14,7 @@
 - Fix in two steps: covering indexes (schema version 2), then hourly statistics kept by triggers (schema version 3). The overview no longer depends on the message rate.
 - The live view now keeps 100 rows and looks back over 200 messages on the first connection.
 - The nightly retention was verified on the test system: deletion, triggers and logging work; about 9,000 rows per second on the Pi 4.
+- The FTS5 full-text index stays: about 25 % of the database, but a search over 15 days would take about 22 s without it (section 4.4).
 - No further change is needed at the current volume. Open points are listed in section 8.
 
 ## 2. Load Profile
@@ -92,6 +93,35 @@ Test on `hadersdorf` with `SYSLOG_DB_RETENTION_DAYS=1` (service restart, retenti
 
 Projection for the nightly run at about 560,000 messages per day: about one minute.
 
+### 4.4 Space per Table and Full-Text Search
+
+On `hadersdorf`, 3 December 2026, schema version 3, about 570,000 messages (one day). Space from `dbstat`:
+
+| Object | MB | Share |
+| --- | ---: | ---: |
+| `messages` (table) | 113.0 | 54 % |
+| `messages_fts_data` | 46.4 | 22 % |
+| `messages_received_at_severity_hostname` | 15.8 | 8 % |
+| `messages_hostname_received_at_severity` | 15.7 | 8 % |
+| `messages_severity_received_at` | 10.8 | 5 % |
+| `messages_fts_docsize` | 6.7 | 3 % |
+| `message_stats_hourly`, `hosts`, others | < 0.1 | 0 % |
+| **Total** | **208.4** | |
+
+The full-text index (`messages_fts_*`) takes 53 MB, about 25 % of the database.
+
+Search for a rare word (`panic`, no hit), `sqlite3` CLI:
+
+| Query | Time |
+| --- | ---: |
+| FTS5: `messages_fts MATCH '"panic"*'` | 0.002 s |
+| Without index: `instr(lower(message …), 'panic') > 0` over all messages | 1.485 s |
+| Without index, projected to 15 days (≈ 7.5 million messages) | ≈ 22 s, more in the viewer (pure-Go driver) |
+
+**Decision (3 December 2026): the FTS5 index stays.** For a quarter of the space the search is about a thousand times faster; without the index a search over 15 days on the Raspberry Pi 4 would exceed the 5 s query timeout of the viewer. A prepared change that dropped the index (schema version 4, branch `feature/remove-fts`) was not merged.
+
+Option for later, if space becomes tight: rebuild the index with `detail=none` (no word positions) and `columnsize=0` (no `messages_fts_docsize`). The viewer's search (single words as prefixes, combined with AND) keeps working; phrase and NEAR queries, which the viewer does not offer, would no longer be possible. Expected saving: a part of the 53 MB per day, to be measured.
+
 ## 5. Changes Made
 
 | Change | Where | PR branch |
@@ -167,7 +197,7 @@ Questions for the discussion, with the answers given on 2 December 2026:
 Consequences to work out in the discussion:
 
 - **Size:** 500,000 × 15 ≈ 7.5 million messages in the database at any time; about 2.5–3 GB in SQLite today, of which the FTS index is a considerable part.
-- **Full-text search:** without it as a core function the FTS5 index and its triggers can go (in SQLite as well): smaller database, cheaper inserts and retention. A simple filter (`LIKE` / `ILIKE` on the message, `pg_trgm` in PostgreSQL if needed) covers occasional searches.
+- **Full-text search:** not a core function, but an index is still needed at this volume: without one a search over 15 days takes about 22 s on the Raspberry Pi 4 (section 4.4). In SQLite the FTS5 index stays (about 25 % of the database). In PostgreSQL a `tsvector` column with GIN index, or `pg_trgm` for substring search, would take its place.
 - **Platform:** the PostgreSQL variant runs on a VM on the mini PC, not on the Raspberry Pi 4. The Pi 4 remains possible for the SQLite variant.
 - **TimescaleDB fit:** hypertable on `received_at` with daily chunks; retention = `drop_chunks` after 15 days (no per-row deletes, no vacuum); hourly continuous aggregate per host and severity replaces `message_stats_hourly`; compression of chunks older than a day or two reduces size considerably.
 - **Database as the only store:** without log files the database holds the only copy. Needed then: backups, a plan for database outages (writer buffer size, behaviour when the buffer is full), and the export function (time range, host, severity; format to be defined, e.g. RFC 5424 lines or JSON Lines). The log files today are also a fallback when the database is not available; dropping them removes that.
