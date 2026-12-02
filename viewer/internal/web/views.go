@@ -150,6 +150,24 @@ func (s ServiceState) SymbolClass() string {
 	}
 }
 
+// BadgeLabel is the text of the status badge in the top bar.
+func (s ServiceState) BadgeLabel() string {
+	return "Service: " + s.Label()
+}
+
+// BadgeClass is the colour class of the status badge in the top bar.
+func (s ServiceState) BadgeClass() string {
+	if class := s.IndicatorClass(); class != "" {
+		return class
+	}
+	return "ok"
+}
+
+// ServiceView is the service page: status and health checks of the syslog service.
+type ServiceView struct {
+	Service ServiceState
+}
+
 func indicatorClass(status string) string {
 	switch status {
 	case "ok":

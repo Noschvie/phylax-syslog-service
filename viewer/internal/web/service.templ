@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+templ ServicePage(meta PageMeta, view ServiceView) {
+	@Layout(meta) {
+		@pageHeading("SYSLOG", "Service", "Status and health checks of the syslog service.")
+		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="every 30s" hx-select="#service-content" hx-swap="outerHTML">
+			<section class="status-grid" aria-label="Service status">
+				<article class="status-card">
+					<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
+					<div class="card-value"><span class="inline-status"><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</span></div>
+					<div class="card-note">{ view.Service.Note() }</div>
+				</article>
+			</section>
+			<section class="info-panel panel">
+				<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
+				switch {
+					case !view.Service.Configured:
+						<p class="empty-hint">Set SYSLOG_SERVICE_URL to show the health checks of the service.</p>
+					case !view.Service.Reachable:
+						<p class="empty-hint">The service did not answer: { view.Service.Error }</p>
+					case len(view.Service.Checks) == 0:
+						<p class="empty-hint">The service reports no health checks.</p>
+					default:
+						<ul class="check-list">
+							for _, check := range view.Service.Checks {
+								<li>
+									<span class={ "status-indicator", indicatorClass(check.Status) }></span>
+									<span class="check-name">{ check.Name }</span>
+									<span class="check-message">{ check.Message }</span>
+								</li>
+							}
+						</ul>
+				}
+			</section>
+		</div>
+	}
+}

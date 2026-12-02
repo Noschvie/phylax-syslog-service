@@ -14,7 +14,7 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 		<section class="status-grid four" aria-label="Key figures">
 			<article class="status-card">
 				<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
-				<div class="card-value"><span class="inline-status"><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</span></div>
+				<div class="card-value"><a class="inline-status" href={ appURL(ctx, "/service") }><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</a></div>
 				<div class="card-note">{ view.Service.Note() }</div>
 			</article>
 			<article class="status-card">
@@ -77,20 +77,6 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 				}
 			</section>
 		</div>
-		if len(view.Service.Checks) > 0 {
-			<section class="info-panel panel">
-				<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
-				<ul class="check-list">
-					for _, check := range view.Service.Checks {
-						<li>
-							<span class={ "status-indicator", indicatorClass(check.Status) }></span>
-							<span class="check-name">{ check.Name }</span>
-							<span class="check-message">{ check.Message }</span>
-						</li>
-					}
-				</ul>
-			</section>
-		}
 	}
 }
 

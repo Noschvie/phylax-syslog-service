@@ -34,6 +34,7 @@ templ Layout(meta PageMeta) {
 						@navItem(meta.Nav == "messages", "/messages", "≡", "Messages")
 						@navItem(meta.Nav == "live", "/live", "◉", "Live")
 						@navItem(meta.Nav == "hosts", "/hosts", "⌂", "Hosts")
+						@navItem(meta.Nav == "service", "/service", "◈", "Service")
 					</nav>
 					<div class="sidebar-bottom">
 						<div class="sidebar-rule"></div>
@@ -44,6 +45,9 @@ templ Layout(meta PageMeta) {
 					<header class="topbar">
 						<div class="breadcrumbs"><span>Phylax Syslog</span><span class="crumb-separator">/</span><strong>{ meta.Title }</strong></div>
 						<div class="topbar-actions">
+							if meta.Nav != "" {
+								@serviceBadgePlaceholder()
+							}
 							if !meta.AuthEnabled {
 								<span class="auth-badge open" title="No Keycloak is configured (OIDC_ISSUER_URL): everyone who reaches this port can read the messages. Use only in a trusted network.">No sign-in</span>
 							} else if meta.Username != "" {
@@ -91,4 +95,22 @@ templ pageHeading(eyebrow, title, subtitle string) {
 
 templ unavailableNotice(reason string) {
 	<div class="notice" role="alert"><strong>Message database not available</strong>{ reason }</div>
+}
+
+// serviceBadgePlaceholder loads the status badge of the syslog service after
+// the page, so a slow service does not delay the page itself.
+templ serviceBadgePlaceholder() {
+	<span class="service-status" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="load" hx-swap="outerHTML">
+		<a class="service-badge muted" href={ appURL(ctx, "/service") } aria-label="Syslog service status: loading"><span class="status-indicator muted" aria-hidden="true"></span><span>Service</span></a>
+	</span>
+}
+
+// serviceBadge is the status badge of the syslog service in the top bar,
+// linking to the service page. The wrapper polls instead of the link, so the
+// link stays a normal boosted navigation; it replaces itself every 30 s while
+// the page is open.
+templ serviceBadge(state ServiceState) {
+	<span class="service-status" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="every 30s" hx-swap="outerHTML">
+		<a class={ "service-badge", state.BadgeClass() } href={ appURL(ctx, "/service") } aria-label={ "Syslog service status: " + state.Label() } title={ state.Note() }><span class={ "status-indicator", state.IndicatorClass() } aria-hidden="true"></span><span>{ state.BadgeLabel() }</span></a>
+	</span>
 }

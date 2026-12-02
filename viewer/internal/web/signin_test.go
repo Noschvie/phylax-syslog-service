@@ -112,14 +112,14 @@ func signInAt(t *testing.T, client *http.Client, baseURL string, provider *autht
 func TestPagesRequireSignIn(t *testing.T) {
 	viewer, _ := authServer(t)
 	client := browser(t)
-	for _, path := range []string{"/", "/messages?host=nas", "/messages/1", "/hosts", "/live"} {
+	for _, path := range []string{"/", "/messages?host=nas", "/messages/1", "/hosts", "/live", "/service"} {
 		resp, body := fetch(t, client, http.MethodGet, viewer.URL+path, nil, nil)
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s: status %d", path, resp.StatusCode)
 		}
 		assertContains(t, body, "Sign in with Keycloak", `hx-boost="false"`)
-		if strings.Contains(body, "Kernel panic") || strings.Contains(body, "No sign-in") {
-			t.Errorf("%s: messages or open notice shown without sign-in", path)
+		if strings.Contains(body, "Kernel panic") || strings.Contains(body, "No sign-in") || strings.Contains(body, "/service/status") {
+			t.Errorf("%s: messages, open notice or service badge shown without sign-in", path)
 		}
 	}
 	_, body := fetch(t, client, http.MethodGet, viewer.URL+"/messages?host=nas", nil, nil)
@@ -138,6 +138,15 @@ func TestPagesRequireSignIn(t *testing.T) {
 	}
 	if resp, _ := fetch(t, client, http.MethodGet, viewer.URL+"/live/stream", nil, nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("stream: status %d", resp.StatusCode)
+	}
+	// The status badge polls in the background: reload the current page
+	// instead of redirecting to the fragment.
+	resp, body = fetch(t, client, http.MethodGet, viewer.URL+"/service/status", nil, map[string]string{"HX-Request": "true"})
+	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Refresh") != "true" || resp.Header.Get("HX-Redirect") != "" {
+		t.Errorf("badge: status %d, HX-Refresh %q, HX-Redirect %q", resp.StatusCode, resp.Header.Get("HX-Refresh"), resp.Header.Get("HX-Redirect"))
+	}
+	if strings.Contains(body, "Service:") {
+		t.Error("badge shows the service status without sign-in")
 	}
 }
 

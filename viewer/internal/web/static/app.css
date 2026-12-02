@@ -534,3 +534,23 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
 .auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .auth-panel code { color: var(--ink); font-family: var(--font-mono); }
+
+/* Service status badge in the top bar */
+.service-status { display: inline-flex; }
+.service-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 9px;
+	border: 1px solid var(--good);
+	border-radius: 999px;
+	background: var(--good-soft);
+	color: var(--good);
+	font-size: var(--fs-badge);
+	font-weight: 600;
+	white-space: nowrap;
+}
+.service-badge.degraded { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.service-badge.fail, .service-badge.unknown { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+.service-badge.muted { border-color: var(--line-strong); background: var(--surface); color: var(--muted); }
+.service-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

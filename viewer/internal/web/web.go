@@ -90,6 +90,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /hosts", h.hosts)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
+	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /service/status", h.serviceStatus)
 	pages.HandleFunc("GET /{$}", h.overview)
 	pages.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not found", http.StatusNotFound)
@@ -148,14 +150,34 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Chart = newChart(view.Overview.Hourly, h.Location)
 
-	var health service.Health
-	var healthErr error
-	if h.Service.Configured() {
-		health, healthErr = h.Service.Health(ctx)
-	}
-	view.Service = newServiceState(h.Service.Configured(), health, healthErr)
+	view.Service = h.serviceState(ctx)
 
 	h.render(w, r, OverviewPage(h.meta(r, "Overview", "overview"), view))
+}
+
+// serviceState asks the syslog service for its health report.
+func (h *handler) serviceState(ctx context.Context) ServiceState {
+	var health service.Health
+	var err error
+	if h.Service.Configured() {
+		health, err = h.Service.Health(ctx)
+	}
+	return newServiceState(h.Service.Configured(), health, err)
+}
+
+// service is the page with the status and the health checks of the syslog service.
+func (h *handler) service(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	h.render(w, r, ServicePage(h.meta(r, "Service", "service"), ServiceView{Service: h.serviceState(ctx)}))
+}
+
+// serviceStatus is the status badge of the top bar, an htmx fragment that
+// refreshes itself.
+func (h *handler) serviceStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	h.render(w, r, serviceBadge(h.serviceState(ctx)))
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
