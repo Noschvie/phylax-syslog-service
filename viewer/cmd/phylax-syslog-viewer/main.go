@@ -85,6 +85,7 @@ func run() error {
 		Live:           broker,
 		Auth:           auth.New(cfg.OIDC),
 		HostQuietAfter: cfg.HostQuietAfter,
+		BasePath:       cfg.BasePath,
 		Version:        version,
 		Logger:         logger,
 	})
@@ -105,7 +106,7 @@ func run() error {
 	errs := make(chan error, 1)
 	go func() {
 		logger.Info("Phylax Syslog Viewer started",
-			"version", version, "addr", cfg.HTTPAddr, "database", cfg.DBPath,
+			"version", version, "addr", cfg.HTTPAddr, "basePath", cfg.BasePath, "database", cfg.DBPath,
 			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
 			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String(),
 			"signIn", cfg.OIDC.Enabled(), "oidcIssuer", cfg.OIDC.IssuerURL, "oidcClient", cfg.OIDC.ClientID,

@@ -44,8 +44,10 @@ type Dependencies struct {
 	Auth *auth.Service
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration
-	Version        string
-	Logger         *slog.Logger
+	// BasePath is the normalised BASE_PATH ("/syslog", or "" at the root).
+	BasePath string
+	Version  string
+	Logger   *slog.Logger
 	// Now returns the current time; tests set a fixed clock.
 	Now func() time.Time
 }
@@ -103,7 +105,8 @@ func NewHandler(deps Dependencies) http.Handler {
 		// to redirects after a form submission.
 		formAction += " " + h.Auth.ProviderOrigin()
 	}
-	return securityHeaders(mux, formAction)
+	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
+	return securityHeaders(withBasePath(h.BasePath, root), formAction)
 }
 
 func (h *handler) meta(r *http.Request, title, nav string) PageMeta {

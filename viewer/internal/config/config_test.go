@@ -118,3 +118,67 @@ func TestLoadOIDC(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeBasePath(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                 "",
+		"/":                "",
+		"  ":               "",
+		"syslog":           "/syslog",
+		"/syslog":          "/syslog",
+		"/syslog/":         "/syslog",
+		" /tools/syslog/ ": "/tools/syslog",
+		"/a-b_c.d~e":       "/a-b_c.d~e",
+	} {
+		got, err := NormalizeBasePath(input)
+		if err != nil || got != want {
+			t.Errorf("NormalizeBasePath(%q) = %q, %v; want %q", input, got, err, want)
+		}
+	}
+	for _, input := range []string{"/a//b", "/../x", "/./x", "/sys log", "/syslog?x", "/syslog#x", "/sys%20log", "/süd", `/a\b`} {
+		if got, err := NormalizeBasePath(input); err == nil {
+			t.Errorf("NormalizeBasePath(%q) = %q, want error", input, got)
+		}
+	}
+}
+
+func TestLoadBasePath(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"BASE_PATH": "/syslog/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BasePath != "/syslog" || cfg.OIDC.BasePath != "/syslog" || cfg.OIDC.CallbackURL != "http://localhost:8090/syslog/auth/callback" {
+		t.Errorf("base path = %q, OIDC = %+v", cfg.BasePath, cfg.OIDC)
+	}
+	if _, err := Load(env(map[string]string{"BASE_PATH": "/a/../b"})); err == nil || !strings.Contains(err.Error(), "BASE_PATH") {
+		t.Errorf("invalid BASE_PATH: err = %v", err)
+	}
+
+	oidc := map[string]string{"OIDC_ISSUER_URL": "https://kc/realms/x", "OIDC_CLIENT_SECRET": "s"}
+	with := func(extra map[string]string) map[string]string {
+		values := map[string]string{}
+		for k, v := range oidc {
+			values[k] = v
+		}
+		for k, v := range extra {
+			values[k] = v
+		}
+		return values
+	}
+	if _, err := Load(env(with(map[string]string{
+		"BASE_PATH": "/syslog", "OIDC_CALLBACK_URL": "https://server.example.com/syslog/auth/callback",
+	}))); err != nil {
+		t.Errorf("matching callback: %v", err)
+	}
+	// Start-up check (P-4): the callback must end in BASE_PATH + /auth/callback.
+	for name, callback := range map[string]string{
+		"without base path": "https://server.example.com/auth/callback",
+		"other base path":   "https://server.example.com/logs/auth/callback",
+		"with query":        "https://server.example.com/syslog/auth/callback?x=1",
+	} {
+		_, err := Load(env(with(map[string]string{"BASE_PATH": "/syslog", "OIDC_CALLBACK_URL": callback})))
+		if err == nil || !strings.Contains(err.Error(), "/syslog/auth/callback") || !strings.Contains(err.Error(), "BASE_PATH=/syslog") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}

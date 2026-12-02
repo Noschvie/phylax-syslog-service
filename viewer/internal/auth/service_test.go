@@ -249,3 +249,32 @@ func TestInternalURLRewritesProviderRequests(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCookiePathsAndPostLogoutURL(t *testing.T) {
+	root := New(config.OIDCConfig{CallbackURL: "https://syslog.example.org/auth/callback"})
+	below := New(config.OIDCConfig{CallbackURL: "https://server.example.com/syslog/auth/callback", BasePath: "/syslog"})
+	for _, tc := range []struct {
+		name                 string
+		s                    *Service
+		session, state, post string
+	}{
+		{"root", root, "/", "/auth", "https://syslog.example.org/"},
+		{"base path", below, "/syslog", "/syslog/auth", "https://server.example.com/syslog/"},
+	} {
+		if got := tc.s.Cookie("id", time.Now().Add(time.Hour)).Path; got != tc.session {
+			t.Errorf("%s: session cookie path %q, want %q", tc.name, got, tc.session)
+		}
+		if got := tc.s.ClearCookie().Path; got != tc.session {
+			t.Errorf("%s: cleared session cookie path %q, want %q", tc.name, got, tc.session)
+		}
+		if got := tc.s.StateCookie("state").Path; got != tc.state {
+			t.Errorf("%s: state cookie path %q, want %q", tc.name, got, tc.state)
+		}
+		if got := tc.s.ClearStateCookie().Path; got != tc.state {
+			t.Errorf("%s: cleared state cookie path %q, want %q", tc.name, got, tc.state)
+		}
+		if got := tc.s.PostLogoutURL(); got != tc.post {
+			t.Errorf("%s: post-logout URL %q, want %q", tc.name, got, tc.post)
+		}
+	}
+}

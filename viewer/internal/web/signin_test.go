@@ -23,6 +23,12 @@ import (
 // authServer runs the viewer with sign-in against the test provider.
 func authServer(t *testing.T) (*httptest.Server, *authtest.Provider) {
 	t.Helper()
+	return authServerAt(t, "")
+}
+
+// authServerAt runs the viewer below basePath ("" for the root).
+func authServerAt(t *testing.T, basePath string) (*httptest.Server, *authtest.Provider) {
+	t.Helper()
 	provider := authtest.New(t)
 	viewer := httptest.NewUnstartedServer(nil)
 	viewer.Start()
@@ -31,14 +37,16 @@ func authServer(t *testing.T) (*httptest.Server, *authtest.Provider) {
 		IssuerURL:    provider.Issuer,
 		ClientID:     provider.ClientID,
 		ClientSecret: provider.ClientSecret,
-		CallbackURL:  viewer.URL + "/auth/callback",
+		CallbackURL:  viewer.URL + basePath + "/auth/callback",
 		RequiredRole: "syslog-viewer",
 		CookieSecure: false,
+		BasePath:     basePath,
 	})
 	viewer.Config.Handler = NewHandler(Dependencies{
 		Store:    fixtureStore(t),
 		Service:  service.New(""),
 		Auth:     svc,
+		BasePath: basePath,
 		Location: time.UTC,
 		Version:  "test",
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -83,7 +91,13 @@ func fetch(t *testing.T, client *http.Client, method, target string, form url.Va
 // callback, and returns where the viewer sent it afterwards.
 func signInAs(t *testing.T, client *http.Client, viewer *httptest.Server, provider *authtest.Provider, user authtest.User, next string) *http.Response {
 	t.Helper()
-	resp, _ := fetch(t, client, http.MethodGet, viewer.URL+"/auth/login?next="+url.QueryEscape(next), nil, nil)
+	return signInAt(t, client, viewer.URL, provider, user, next)
+}
+
+// signInAt is signInAs for a viewer at baseURL (server URL and base path).
+func signInAt(t *testing.T, client *http.Client, baseURL string, provider *authtest.Provider, user authtest.User, next string) *http.Response {
+	t.Helper()
+	resp, _ := fetch(t, client, http.MethodGet, baseURL+"/auth/login?next="+url.QueryEscape(next), nil, nil)
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("login: status %d", resp.StatusCode)
 	}

@@ -316,15 +316,28 @@ func (s *Service) EndSessionURL(ctx context.Context, idToken, redirectURI string
 	return endpoint.String()
 }
 
-// PostLogoutURL is the viewer's start page, derived from the callback URL.
+// PostLogoutURL is the viewer's start page, derived from the callback URL:
+// the callback without "/auth/callback", e.g. https://host/syslog/.
 func (s *Service) PostLogoutURL() string {
 	u, err := url.Parse(s.cfg.CallbackURL)
 	if err != nil {
-		return "/"
+		return s.cfg.BasePath + "/"
 	}
-	u.Path, u.RawPath, u.RawQuery = "/", "", ""
+	u.Path = strings.TrimSuffix(u.Path, "/auth/callback") + "/"
+	u.RawPath, u.RawQuery, u.Fragment = "", "", ""
 	return u.String()
 }
+
+// sessionCookiePath is the base path, or "/" at the root.
+func (s *Service) sessionCookiePath() string {
+	if s.cfg.BasePath == "" {
+		return "/"
+	}
+	return s.cfg.BasePath
+}
+
+// stateCookiePath limits the state cookie to the sign-in routes.
+func (s *Service) stateCookiePath() string { return s.cfg.BasePath + "/auth" }
 
 // ProviderOrigin is the origin of the issuer (scheme://host), for the
 // Content Security Policy: form submissions redirect there on logout.
@@ -341,7 +354,7 @@ func (s *Service) Cookie(sessionID string, expiresAt time.Time) *http.Cookie {
 	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    sessionID,
-		Path:     "/",
+		Path:     s.sessionCookiePath(),
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
@@ -352,7 +365,7 @@ func (s *Service) Cookie(sessionID string, expiresAt time.Time) *http.Cookie {
 
 // ClearCookie removes the session cookie.
 func (s *Service) ClearCookie() *http.Cookie {
-	return &http.Cookie{Name: sessionCookieName, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
+	return &http.Cookie{Name: sessionCookieName, Path: s.sessionCookiePath(), HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
 }
 
 // StateCookie binds a sign-in flow to the browser that started it.
@@ -360,7 +373,7 @@ func (s *Service) StateCookie(state string) *http.Cookie {
 	return &http.Cookie{
 		Name:     stateCookieName,
 		Value:    state,
-		Path:     "/auth",
+		Path:     s.stateCookiePath(),
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
@@ -370,7 +383,7 @@ func (s *Service) StateCookie(state string) *http.Cookie {
 
 // ClearStateCookie removes the state cookie.
 func (s *Service) ClearStateCookie() *http.Cookie {
-	return &http.Cookie{Name: stateCookieName, Path: "/auth", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
+	return &http.Cookie{Name: stateCookieName, Path: s.stateCookiePath(), HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
 }
 
 // StateCookieMatches checks the state of the callback against the cookie.
@@ -380,7 +393,8 @@ func (s *Service) StateCookieMatches(r *http.Request, state string) bool {
 }
 
 // SafeNext keeps only local paths ("/messages?host=x"), so the sign-in
-// cannot be abused as open redirect.
+// cannot be abused as open redirect. Paths are relative to the base path;
+// the caller adds it when redirecting.
 func SafeNext(next string) string {
 	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
 		strings.HasPrefix(next, "/auth/") || strings.ContainsAny(next, "\r\n") {

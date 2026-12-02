@@ -13,7 +13,7 @@ templ SignInPage(meta PageMeta, view SignInView) {
 			<div class="eyebrow">SINGLE SIGN-ON</div>
 			<h2>Sign in with your account</h2>
 			<p>Sign-in uses Keycloak with the authorization code flow and PKCE. Tokens stay on the server; the browser only keeps a session cookie.</p>
-			<a class="button" href={ templ.SafeURL(view.LoginURL()) } hx-boost="false">Sign in with Keycloak</a>
+			<a class="button" href={ appURL(ctx, view.LoginURL()) } hx-boost="false">Sign in with Keycloak</a>
 		</section>
 	}
 }
@@ -25,7 +25,7 @@ templ ForbiddenPage(meta PageMeta, view ForbiddenView) {
 			<div class="eyebrow">MISSING ROLE</div>
 			<h2>{ view.Username } has no access</h2>
 			<p>Access needs the client role <code>{ view.Role }</code> of the client <code>{ view.ClientID }</code>. An administrator can assign it in Keycloak (Users → { view.Username } → Role mapping, or to a group). Then sign out and in again.</p>
-			<form method="post" action="/auth/logout" hx-boost="false">
+			<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
 				<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
 				<button class="button secondary" type="submit">Sign out</button>
 			</form>

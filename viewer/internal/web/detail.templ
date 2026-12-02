@@ -31,7 +31,7 @@ templ DetailPage(meta PageMeta, view DetailView) {
 						<dt>Message time</dt>
 						<dd><time datetime={ view.Message.Timestamp.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.Timestamp) }</time> { meta.ZoneAbbr } <span class="field-note">{ view.Delay() }</span></dd>
 						<dt>Host</dt>
-						<dd><a href={ templ.SafeURL(allOfHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
+						<dd><a href={ appURL(ctx, allOfHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
 						<dt>Sender</dt>
 						<dd>{ orDash(view.Message.Sender) }</dd>
 						<dt>Facility</dt>
@@ -51,9 +51,9 @@ templ DetailPage(meta PageMeta, view DetailView) {
 				<section class="info-panel panel" aria-label="Navigation">
 					<div class="panel-heading"><div><div class="eyebrow">MORE</div><h2>Same host</h2></div></div>
 					<ul class="host-list">
-						<li><a href={ templ.SafeURL(allOfHostLink(view.Message.Hostname)) }>All messages of { view.Message.Hostname }</a></li>
-						<li><a href={ templ.SafeURL("/live?" + liveHostQuery(view.Message.Hostname)) }>Live view of { view.Message.Hostname }</a></li>
-						<li><a href="/hosts">All hosts</a></li>
+						<li><a href={ appURL(ctx, allOfHostLink(view.Message.Hostname)) }>All messages of { view.Message.Hostname }</a></li>
+						<li><a href={ appURL(ctx, "/live?" + liveHostQuery(view.Message.Hostname)) }>Live view of { view.Message.Hostname }</a></li>
+						<li><a href={ appURL(ctx, "/hosts") }>All hosts</a></li>
 					</ul>
 				</section>
 			</div>
@@ -83,6 +83,6 @@ templ DetailPage(meta PageMeta, view DetailView) {
 templ NotFoundPage(meta PageMeta, text string) {
 	@Layout(meta) {
 		@pageHeading("SYSLOG", "Not found", text)
-		<p><a class="button secondary" href="/messages">Back to the messages</a></p>
+		<p><a class="button secondary" href={ appURL(ctx, "/messages") }>Back to the messages</a></p>
 	}
 }

@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/a-h/templ"
+)
+
+// The viewer can be published by a reverse proxy below a path prefix
+// (BASE_PATH, e.g. "/syslog"). Routes and the views work with paths relative
+// to that prefix ("/messages?host=x"); appURL adds it wherever a URL leaves
+// the server: in templates, redirects and HX-Redirect. The prefix comes from
+// the configuration only, never from X-Forwarded-* headers.
+
+type basePathKey struct{}
+
+// withBasePath puts the base path into the request context for the templates.
+func withBasePath(basePath string, next http.Handler) http.Handler {
+	if basePath == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), basePathKey{}, basePath)))
+	})
+}
+
+// basePathFrom returns the base path of the request, "" at the root.
+func basePathFrom(ctx context.Context) string {
+	basePath, _ := ctx.Value(basePathKey{}).(string)
+	return basePath
+}
+
+// appURL returns the URL of the viewer path p (which starts with "/") below
+// the base path: "/messages" becomes "/syslog/messages". It is the only way
+// templates build links, form actions, asset and stream URLs.
+func appURL(ctx context.Context, p string) templ.SafeURL {
+	return templ.SafeURL(basePathFrom(ctx) + p)
+}
+
+// mount serves handler below basePath. Requests outside the base path get
+// 404, except /healthz, which the Docker health check calls at the root.
+// The base path without trailing slash redirects to the start page.
+func mount(basePath string, handler, healthz http.Handler) http.Handler {
+	if basePath == "" {
+		return handler
+	}
+	root := http.NewServeMux()
+	root.Handle("GET /healthz", healthz)
+	root.Handle(basePath+"/", http.StripPrefix(basePath, handler))
+	root.Handle(basePath, http.RedirectHandler(basePath+"/", http.StatusMovedPermanently))
+	return root
+}

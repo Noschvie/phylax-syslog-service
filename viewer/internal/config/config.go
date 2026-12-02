@@ -27,6 +27,10 @@ type Config struct {
 	LivePollInterval time.Duration
 	// HostQuietAfter marks hosts without messages for this long as quiet, default 24h.
 	HostQuietAfter time.Duration
+	// BasePath is the path prefix under which a reverse proxy publishes the
+	// viewer (BASE_PATH), e.g. "/syslog"; empty means the root. It always
+	// starts with a slash and never ends with one.
+	BasePath string
 	// OIDC is the Keycloak sign-in; disabled when no issuer is configured.
 	OIDC OIDCConfig
 }
@@ -48,6 +52,8 @@ type OIDCConfig struct {
 	CookieSecure bool
 	// RequiredRole is the client role of ClientID that grants access.
 	RequiredRole string
+	// BasePath is Config.BasePath; it sets the cookie paths.
+	BasePath string
 }
 
 // Enabled reports whether sign-in is configured.
@@ -67,6 +73,12 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		DBPath:     get("DB_PATH", "/var/lib/phylax/syslog.db"),
 		ServiceURL: strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
 	}
+
+	basePath, err := NormalizeBasePath(get("BASE_PATH", ""))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.BasePath = basePath
 
 	if cfg.ServiceURL != "" {
 		parsed, err := url.Parse(cfg.ServiceURL)
@@ -94,7 +106,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		*d.target = parsed
 	}
 
-	oidc, err := loadOIDC(get)
+	oidc, err := loadOIDC(get, cfg.BasePath)
 	if err != nil {
 		return Config{}, err
 	}
@@ -113,13 +125,14 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
-func loadOIDC(get func(name, fallback string) string) (OIDCConfig, error) {
+func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConfig, error) {
 	cfg := OIDCConfig{
+		BasePath:     basePath,
 		IssuerURL:    strings.TrimRight(get("OIDC_ISSUER_URL", ""), "/"),
 		InternalURL:  strings.TrimRight(get("OIDC_INTERNAL_URL", ""), "/"),
 		ClientID:     get("OIDC_CLIENT_ID", "phylax-syslog-viewer"),
 		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
-		CallbackURL:  get("OIDC_CALLBACK_URL", "http://localhost:8090/auth/callback"),
+		CallbackURL:  get("OIDC_CALLBACK_URL", "http://localhost:8090"+basePath+"/auth/callback"),
 		RequiredRole: get("OIDC_REQUIRED_ROLE", "syslog-viewer"),
 		CookieSecure: true,
 	}
@@ -152,10 +165,36 @@ func loadOIDC(get func(name, fallback string) string) (OIDCConfig, error) {
 			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL, got %q", name, value)
 		}
 	}
-	if !strings.HasSuffix(cfg.CallbackURL, "/auth/callback") {
-		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with /auth/callback, got %q", cfg.CallbackURL)
+	// The callback must reach the viewer below its base path; a mismatch
+	// would only show up as a failed sign-in, so the viewer refuses to start.
+	callbackPath := basePath + "/auth/callback"
+	callback, _ := url.Parse(cfg.CallbackURL)
+	if callback.RawQuery != "" || callback.Fragment != "" || !strings.HasSuffix(callback.Path, callbackPath) {
+		if basePath == "" {
+			return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with %s, got %q", callbackPath, cfg.CallbackURL)
+		}
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with %s (BASE_PATH=%s), got %q",
+			callbackPath, basePath, cfg.CallbackURL)
 	}
 	return cfg, nil
+}
+
+// NormalizeBasePath checks BASE_PATH and returns it with a leading slash and
+// without a trailing slash; "" and "/" mean the root and return "". Only
+// plain path segments are allowed (letters, digits, "-", "_", ".", "~"), so
+// the value can be used in URLs, cookie paths and route patterns as is.
+func NormalizeBasePath(value string) (string, error) {
+	trimmed := strings.Trim(strings.TrimSpace(value), "/")
+	if trimmed == "" {
+		return "", nil
+	}
+	for segment := range strings.SplitSeq(trimmed, "/") {
+		if segment == "" || segment == "." || segment == ".." || strings.TrimLeft(segment,
+			"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~") != "" {
+			return "", fmt.Errorf("BASE_PATH must be a path like /syslog (letters, digits, - _ . ~ and single slashes), got %q", value)
+		}
+	}
+	return "/" + trimmed, nil
 }
 
 // FromEnvironment loads the configuration from the process environment.

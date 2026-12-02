@@ -41,7 +41,7 @@ func (h *handler) requireSession(next http.Handler) http.Handler {
 			}
 			switch {
 			case r.Header.Get("HX-Request") == "true":
-				w.Header().Set("HX-Redirect", r.URL.RequestURI())
+				w.Header().Set("HX-Redirect", string(appURL(r.Context(), r.URL.RequestURI())))
 				w.WriteHeader(http.StatusUnauthorized)
 			case r.URL.Path == "/live/stream":
 				http.Error(w, "sign-in required", http.StatusUnauthorized)
@@ -68,7 +68,7 @@ func (h *handler) requireSession(next http.Handler) http.Handler {
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !h.authEnabled() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, string(appURL(r.Context(), "/")), http.StatusSeeOther)
 		return
 	}
 	location, state, err := h.Auth.BeginLogin(r.Context(), r.URL.Query().Get("next"))
@@ -88,7 +88,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	// The URL carries the authorization code: do not pass it on as referrer.
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if !h.authEnabled() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, string(appURL(r.Context(), "/")), http.StatusSeeOther)
 		return
 	}
 	http.SetCookie(w, h.Auth.ClearStateCookie())
@@ -113,13 +113,13 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Logger.Info("signed in", "user", session.Username, "authorized", session.Authorized)
 	http.SetCookie(w, h.Auth.Cookie(sessionID, session.ExpiresAt))
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	http.Redirect(w, r, string(appURL(r.Context(), next)), http.StatusSeeOther)
 }
 
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !h.authEnabled() {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, string(appURL(r.Context(), "/")), http.StatusSeeOther)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
