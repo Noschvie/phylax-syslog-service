@@ -59,7 +59,12 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					<ul class="host-list">
 						for _, host := range view.Overview.TopHosts {
 							<li>
-								<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+								<span class="host-label">
+									<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+									if hostDeviceName(ctx, host.Hostname, "") != "" {
+										<span class="host-device">{ hostDeviceName(ctx, host.Hostname, "") }</span>
+									}
+								</span>
 								<span class="host-count">
 									{ formatCount(host.Count) }
 									if host.Errors > 0 {

@@ -347,6 +347,8 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .host-list li:last-child { border-bottom: 0; }
 .host-list a { overflow: hidden; color: var(--ink); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .host-list a:hover { color: var(--accent); }
+.host-label { display: flex; flex-direction: column; min-width: 0; }
+.host-device { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .host-count { flex: 0 0 auto; color: var(--muted); font-family: var(--font-mono); }
 .host-errors { color: var(--bad); }
 .empty-hint { margin: 10px 0 0; color: var(--subtle); font-size: var(--fs-meta); }
