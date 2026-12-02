@@ -6,7 +6,7 @@ package web
 import "fmt"
 
 templ MessagesPage(meta PageMeta, view MessagesView) {
-	@Layout(meta) {
+	@Layout(meta.Fitted()) {
 		@pageHeading("SYSLOG", "Messages", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)

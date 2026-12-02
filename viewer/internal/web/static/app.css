@@ -567,3 +567,17 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 	.status-bar { left: 0; padding: 0 14px; }
 	.status-db, .status-zone { display: none; }
 }
+
+/* List pages (messages, live, hosts): the page keeps the window height, as in
+   TasmoFleet. Heading, filters and pager stay in place; only the table
+   scrolls, with a sticky header. Below 680 px the page scrolls as before. */
+@media (min-width: 681px) {
+	.main-content.fit-viewport { display: flex; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; }
+	.fit-viewport .topbar { flex: 0 0 auto; }
+	.fit-viewport .page-body { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow-y: auto; }
+	.fit-viewport .page-body > * { flex: 0 0 auto; }
+	.fit-viewport .page-body > .table-panel { display: flex; min-height: 240px; flex: 1 1 0; flex-direction: column; margin-bottom: 0; }
+	.fit-viewport .table-panel > * { flex: 0 0 auto; }
+	.fit-viewport .table-panel > .table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
+	.fit-viewport .message-table thead th { position: sticky; z-index: 1; top: 0; }
+}
