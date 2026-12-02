@@ -120,13 +120,106 @@ func TestOverviewShowsCountsAndServiceHealth(t *testing.T) {
 	}
 	assertContains(t, body,
 		"<title>Overview",
-		"Healthy", "Version 2026.12.01.3", "listening",
-		"<svg", // hourly chart
+		"Healthy", "Version 2026.12.01.3",
+		`href="/service"`, // the service card links to the service page
+		"<svg",            // hourly chart
 		"router", "tasmota-9FBF00",
 		"Europe/Vienna (CET)",
 	)
 	if strings.Contains(body, "Database not available") {
 		t.Error("overview reports the fixture as unavailable")
+	}
+	// The health checks moved to the service page (#95).
+	if strings.Contains(body, "Health checks") || strings.Contains(body, "listening") {
+		t.Error("overview still shows the health checks")
+	}
+}
+
+func TestServicePageShowsHealthChecks(t *testing.T) {
+	svc := fakeService(t, http.StatusOK, service.Health{
+		Status:  "degraded",
+		Version: "2026.12.01.3",
+		Checks: map[string]service.Check{
+			"udp":       {Status: "ok", Message: "listening"},
+			"retention": {Status: "degraded", Message: "last run failed"},
+		},
+	})
+	resp, body := get(t, newTestHandler(t, fixtureStore(t), svc), "/service")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	assertContains(t, body,
+		"<title>Service",
+		`class="nav-item active" href="/service" aria-current="page"`,
+		"Health checks", "Degraded", "Version 2026.12.01.3",
+		"listening", "last run failed",
+		// refreshes itself while the page is open
+		`hx-get="/service" hx-trigger="every 30s" hx-select="#service-content"`,
+	)
+	// checks are sorted by name
+	if strings.Index(body, "retention") > strings.Index(body, "udp") {
+		t.Error("checks are not sorted by name")
+	}
+}
+
+func TestServicePageStates(t *testing.T) {
+	s := fixtureStore(t)
+	cases := []struct {
+		name string
+		svc  *service.Client
+		want []string
+	}{
+		{"not configured", service.New(""), []string{"Not configured", "Set SYSLOG_SERVICE_URL to show the health checks"}},
+		{"no checks", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}), []string{"Healthy", "The service reports no health checks."}},
+		{"unreachable", service.New("http://127.0.0.1:1"), []string{"Unreachable", "The service did not answer:"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := get(t, newTestHandler(t, s, tc.svc), "/service")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			assertContains(t, body, tc.want...)
+		})
+	}
+}
+
+func TestServiceStatusBadge(t *testing.T) {
+	s := fixtureStore(t)
+
+	// Every page loads the badge after the page itself.
+	_, body := get(t, newTestHandler(t, s, service.New("")), "/hosts")
+	assertContains(t, body, `hx-get="/service/status" hx-trigger="load" hx-swap="outerHTML"`)
+
+	cases := []struct {
+		name string
+		svc  *service.Client
+		want []string
+	}{
+		{"healthy", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}),
+			[]string{`class="service-badge ok"`, "Service: Healthy", `aria-label="Syslog service status: Healthy"`}},
+		{"degraded", fakeService(t, http.StatusOK, service.Health{Status: "degraded", Version: "x"}),
+			[]string{`class="service-badge degraded"`, "Service: Degraded"}},
+		{"failing", fakeService(t, http.StatusServiceUnavailable, service.Health{Status: "fail", Version: "x"}),
+			[]string{`class="service-badge fail"`, "Service: Failing"}},
+		{"unreachable", service.New("http://127.0.0.1:1"),
+			[]string{`class="service-badge unknown"`, "Service: Unreachable"}},
+		{"not configured", service.New(""),
+			[]string{`class="service-badge muted"`, "Service: Not configured"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := get(t, newTestHandler(t, s, tc.svc), "/service/status")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			assertContains(t, body, tc.want...)
+			// a fragment that keeps polling, not a page
+			assertContains(t, body, `href="/service"`, `hx-get="/service/status" hx-trigger="every 30s" hx-swap="outerHTML"`)
+			if strings.Contains(body, "<html") {
+				t.Error("badge is rendered as a full page")
+			}
+		})
 	}
 }
 
@@ -240,7 +333,7 @@ func TestHealthz(t *testing.T) {
 
 func TestSecurityHeadersOnAllResponses(t *testing.T) {
 	h := newTestHandler(t, fixtureStore(t), service.New(""))
-	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live", "/healthz", "/static/app.css", "/nope"} {
+	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live", "/service", "/service/status", "/healthz", "/static/app.css", "/nope"} {
 		resp, _ := get(t, h, target)
 		csp := resp.Header.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {

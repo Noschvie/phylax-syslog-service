@@ -53,11 +53,11 @@ func TestAppURL(t *testing.T) {
 }
 
 // internalURL finds URLs in attributes that point into the viewer.
-var internalURL = regexp.MustCompile(`(?:href|src|action|data-live-stream)="(/[^"]*)"`)
+var internalURL = regexp.MustCompile(`(?:href|src|action|hx-get|data-live-stream)="(/[^"]*)"`)
 
 func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	h := newBasePathHandler(t, "/syslog")
-	for _, path := range []string{"/syslog/", "/syslog/messages?range=all", "/syslog/messages/1", "/syslog/hosts", "/syslog/live?host=nas"} {
+	for _, path := range []string{"/syslog/", "/syslog/messages?range=all", "/syslog/messages/1", "/syslog/hosts", "/syslog/live?host=nas", "/syslog/service", "/syslog/service/status"} {
 		resp, body := get(t, h, path)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status %d", path, resp.StatusCode)
@@ -80,6 +80,10 @@ func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`)
 	_, body = get(t, h, "/syslog/live?host=nas")
 	assertContains(t, body, `action="/syslog/live"`, `data-live-stream="/syslog/live/stream?host=nas"`)
+	_, body = get(t, h, "/syslog/service")
+	assertContains(t, body, `href="/syslog/service"`, `hx-get="/syslog/service/status"`, `hx-get="/syslog/service"`)
+	_, body = get(t, h, "/syslog/service/status")
+	assertContains(t, body, `href="/syslog/service"`, `hx-get="/syslog/service/status"`)
 }
 
 func TestBasePathRouting(t *testing.T) {

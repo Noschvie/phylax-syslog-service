@@ -40,6 +40,11 @@ func (h *handler) requireSession(next http.Handler) http.Handler {
 				http.SetCookie(w, h.Auth.ClearCookie()) // expired, or the viewer restarted
 			}
 			switch {
+			case r.Header.Get("HX-Request") == "true" && r.URL.Path == "/service/status":
+				// The badge polls in the background: reload the page the user
+				// is on, which then shows the sign-in page for that page.
+				w.Header().Set("HX-Refresh", "true")
+				w.WriteHeader(http.StatusUnauthorized)
 			case r.Header.Get("HX-Request") == "true":
 				w.Header().Set("HX-Redirect", string(appURL(r.Context(), r.URL.RequestURI())))
 				w.WriteHeader(http.StatusUnauthorized)
