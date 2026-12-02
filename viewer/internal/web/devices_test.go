@@ -108,6 +108,11 @@ func TestPagesShowDeviceNames(t *testing.T) {
 		`<td class="col-device">Old Display</td>`, // unparsed message, found by address
 	)
 
+	_, body = get(t, h, "/")
+	// Top five of the fixture: tasmota-A1B2C3 is sixth, the fallback host
+	// 192.168.1.30 is found by its address.
+	assertContains(t, body, `<span class="host-device">Old Display</span>`)
+
 	_, body = get(t, h, "/hosts")
 	assertContains(t, body,
 		`<th class="col-device">DEVICE</th>`,
