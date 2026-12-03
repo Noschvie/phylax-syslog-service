@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-03
+----------
+
 ### Added
 - **Service page in the viewer** (#95): the health checks of the syslog service moved from the overview to a new tab **Service** (`/service`) with status, version and checks; it refreshes every 30 s while it is open. The status bar at the bottom shows the service state on every page (see below). The overview keeps the *Syslog service* card, which now links to the service page; it no longer scrolls far down because of the checks.
 - **Status bar in the viewer** (#99), as in TasmoFleet: fixed to the bottom of every page with the segments *Service* (state and version, links to the service page), *Database* (size and number of messages, red when not available) and the time zone, and the viewer version on the right. Service and database load after the page and refresh every 30 s. It replaces the page footer; below 680 px only the service and the version are shown.
