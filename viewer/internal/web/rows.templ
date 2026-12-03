@@ -39,6 +39,6 @@ templ messageRow(message store.Message, location *time.Location, hostHref string
 		<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
 		<td class="col-facility">{ facilityName(message.Facility) }</td>
 		<td class="col-tag">{ message.Tag }</td>
-		<td class="col-message"><span class="message-text" title={ message.Text }>{ singleLine(message.Text) }</span></td>
+		<td class="col-message"><span class="message-text" title={ message.Text }>{ rowText(message.Text) }</span></td>
 	</tr>
 }

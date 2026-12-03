@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
@@ -429,5 +430,19 @@ func TestListPagesFitTheViewport(t *testing.T) {
 		if strings.Contains(body, "fit-viewport") {
 			t.Errorf("%s: page is limited to the viewport", target)
 		}
+	}
+}
+
+func TestRowTextIsOneLineAndLimited(t *testing.T) {
+	if got := rowText("a\r\nb\tc"); got != "a ⏎ b c" {
+		t.Errorf("rowText = %q", got)
+	}
+	long := strings.Repeat("ä", rowTextMax+10)
+	got := rowText(long)
+	if utf8.RuneCountInString(got) != rowTextMax+1 || !strings.HasSuffix(got, "…") {
+		t.Errorf("long text: %d runes, suffix %q", utf8.RuneCountInString(got), got[len(got)-3:])
+	}
+	if short := strings.Repeat("x", rowTextMax); rowText(short) != short {
+		t.Error("text at the limit is cut")
 	}
 }
