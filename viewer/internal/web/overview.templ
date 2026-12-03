@@ -7,75 +7,77 @@ import "fmt"
 
 templ OverviewPage(meta PageMeta, view OverviewView) {
 	@Layout(meta) {
-		@pageHeading("SYSLOG", "Overview", "Service status and messages of the last 24 hours.")
-		if view.Unavailable != "" {
-			@unavailableNotice(view.Unavailable)
-		}
-		<section class="status-grid four" aria-label="Key figures">
-			<article class="status-card">
-				<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
-				<div class="card-value"><a class="inline-status" href={ appURL(ctx, "/service") }><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</a></div>
-				<div class="card-note">{ view.Service.Note() }</div>
-			</article>
-			<article class="status-card">
-				<div class="card-topline"><span>Messages · 24 h</span><span class="card-symbol blue" aria-hidden="true">≡</span></div>
-				<div class="card-value"><a href={ appURL(ctx, "/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
-				<div class="card-note">
-					if view.Overview.Errors24h > 0 {
-						<a href={ appURL(ctx, fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
-					} else {
-						No errors
-					}
-				</div>
-			</article>
-			<article class="status-card">
-				<div class="card-topline"><span>Hosts</span><span class="card-symbol blue" aria-hidden="true">⌂</span></div>
-				<div class="card-value">{ formatCount(view.Overview.ActiveHosts24h) } <span class="zone">/ { formatCount(view.Overview.TotalHosts) }</span></div>
-				<div class="card-note">active in the last 24 h / known</div>
-			</article>
-			<article class="status-card">
-				<div class="card-topline"><span>Database</span><span class="card-symbol blue" aria-hidden="true">◫</span></div>
-				<div class="card-value">{ formatBytes(view.Overview.SizeBytes) }</div>
-				<div class="card-note">
-					if view.Overview.TotalMessages > 0 {
-						{ formatCount(view.Overview.TotalMessages) } messages since { view.FormatDate(view.Overview.Oldest) }
-					} else {
-						No messages yet
-					}
-				</div>
-			</article>
-		</section>
-		<div class="panel-grid">
-			<section class="info-panel panel">
-				<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Messages per hour</h2></div><span class="chart-max">max { formatCount(view.Chart.Max) } / h</span></div>
-				@hourlyChart(view.Chart)
-				<div class="chart-legend"><span><span class="legend-swatch"></span>Messages</span><span><span class="legend-swatch errors"></span>Errors or worse</span></div>
-			</section>
-			<section class="info-panel panel">
-				<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Most active hosts</h2></div></div>
-				if len(view.Overview.TopHosts) == 0 {
-					<p class="empty-hint">No messages in the last 24 hours.</p>
-				} else {
-					<ul class="host-list">
-						for _, host := range view.Overview.TopHosts {
-							<li>
-								<span class="host-label">
-									<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
-									if hostDeviceName(ctx, host.Hostname, "") != "" {
-										<span class="host-device">{ hostDeviceName(ctx, host.Hostname, "") }</span>
-									}
-								</span>
-								<span class="host-count">
-									{ formatCount(host.Count) }
-									if host.Errors > 0 {
-										<span class="host-errors">· { formatCount(host.Errors) } err</span>
-									}
-								</span>
-							</li>
+		<div id="overview-content" hx-get={ string(appURL(ctx, "/")) } hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" data-refresh="60">
+			@pageHeading("SYSLOG", "Overview", view.Subtitle())
+			if view.Unavailable != "" {
+				@unavailableNotice(view.Unavailable)
+			}
+			<section class="status-grid four" aria-label="Key figures">
+				<article class="status-card">
+					<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
+					<div class="card-value"><a class="inline-status" href={ appURL(ctx, "/service") }><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</a></div>
+					<div class="card-note">{ view.Service.Note() }</div>
+				</article>
+				<article class="status-card">
+					<div class="card-topline"><span>Messages · 24 h</span><span class="card-symbol blue" aria-hidden="true">≡</span></div>
+					<div class="card-value"><a href={ appURL(ctx, "/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
+					<div class="card-note">
+						if view.Overview.Errors24h > 0 {
+							<a href={ appURL(ctx, fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
+						} else {
+							No errors
 						}
-					</ul>
-				}
+					</div>
+				</article>
+				<article class="status-card">
+					<div class="card-topline"><span>Hosts</span><span class="card-symbol blue" aria-hidden="true">⌂</span></div>
+					<div class="card-value">{ formatCount(view.Overview.ActiveHosts24h) } <span class="zone">/ { formatCount(view.Overview.TotalHosts) }</span></div>
+					<div class="card-note">active in the last 24 h / known</div>
+				</article>
+				<article class="status-card">
+					<div class="card-topline"><span>Database</span><span class="card-symbol blue" aria-hidden="true">◫</span></div>
+					<div class="card-value">{ formatBytes(view.Overview.SizeBytes) }</div>
+					<div class="card-note">
+						if view.Overview.TotalMessages > 0 {
+							{ formatCount(view.Overview.TotalMessages) } messages since { view.FormatDate(view.Overview.Oldest) }
+						} else {
+							No messages yet
+						}
+					</div>
+				</article>
 			</section>
+			<div class="panel-grid">
+				<section class="info-panel panel">
+					<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Messages per hour</h2></div><span class="chart-max">max { formatCount(view.Chart.Max) } / h</span></div>
+					@hourlyChart(view.Chart)
+					<div class="chart-legend"><span><span class="legend-swatch"></span>Messages</span><span><span class="legend-swatch errors"></span>Errors or worse</span></div>
+				</section>
+				<section class="info-panel panel">
+					<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Most active hosts</h2></div></div>
+					if len(view.Overview.TopHosts) == 0 {
+						<p class="empty-hint">No messages in the last 24 hours.</p>
+					} else {
+						<ul class="host-list">
+							for _, host := range view.Overview.TopHosts {
+								<li>
+									<span class="host-label">
+										<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+										if hostDeviceName(ctx, host.Hostname, "") != "" {
+											<span class="host-device">{ hostDeviceName(ctx, host.Hostname, "") }</span>
+										}
+									</span>
+									<span class="host-count">
+										{ formatCount(host.Count) }
+										if host.Errors > 0 {
+											<span class="host-errors">· { formatCount(host.Errors) } err</span>
+										}
+									</span>
+								</li>
+							}
+						</ul>
+					}
+				</section>
+			</div>
 		</div>
 	}
 }

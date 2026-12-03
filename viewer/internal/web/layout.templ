@@ -111,9 +111,9 @@ templ statusBar(meta PageMeta) {
 }
 
 // statusBarLive is the live part of the status bar; it replaces itself every
-// 30 s while the page is open.
+// 30 s while the page is visible (data-refresh, app.js).
 templ statusBarLive(view StatusBarView) {
-	<span class="status-live" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="every 30s" hx-swap="outerHTML">
+	<span class="status-live" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="refresh" hx-swap="outerHTML" data-refresh="30">
 		<a class="status-segment" href={ appURL(ctx, "/service") } aria-label={ "Syslog service status: " + view.Service.Label() } title={ view.Service.Note() }><span class={ "status-indicator", view.Service.IndicatorClass() } aria-hidden="true"></span><strong>Service</strong><span class="status-detail">{ view.Service.Detail() }</span></a>
 		<span class="status-segment status-db" title={ view.DatabaseError }><span class={ "status-indicator", view.DatabaseIndicator() } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ view.DatabaseDetail() }</span></span>
 	</span>

@@ -169,3 +169,39 @@
 	document.addEventListener("htmx:historyRestore", restore);
 	window.addEventListener("pageshow", restore);
 })();
+
+// Periodic refresh of page parts (overview, service page, status bar): an
+// element with data-refresh="<seconds>" gets the htmx event "refresh" when
+// that time has passed, but only while the tab is visible. Returning to a
+// hidden tab refreshes at once if the time has passed. The swapped element
+// starts a new period. (htmx trigger filters would need eval, which the CSP
+// forbids.)
+(() => {
+	const last = new WeakMap();
+
+	const tick = () => {
+		if (document.visibilityState !== "visible" || !window.htmx) return;
+		const now = Date.now();
+		for (const el of document.querySelectorAll("[data-refresh]")) {
+			const seconds = Number(el.dataset.refresh);
+			if (!(seconds > 0)) continue;
+			if (!last.has(el)) last.set(el, now);
+			if (now - last.get(el) >= seconds * 1000) {
+				last.set(el, now);
+				window.htmx.trigger(el, "refresh");
+			}
+		}
+	};
+
+	// The period starts when the element arrives (page load or swap).
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (!(root instanceof Element)) return;
+		const now = Date.now();
+		if (root.matches("[data-refresh]")) last.set(root, now);
+		for (const el of root.querySelectorAll("[data-refresh]")) last.set(el, now);
+	});
+
+	setInterval(tick, 5000);
+	document.addEventListener("visibilitychange", tick);
+})();
