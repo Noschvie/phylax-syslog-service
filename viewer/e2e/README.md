@@ -31,15 +31,73 @@ CI runs the flows in the job `viewer-e2e` (`.github/workflows/test.yml`) in the 
 
 ## Visual regression tests
 
-Fonts and anti-aliasing differ between systems, so the screenshots are only compared in the pinned container (Playwright 1.56.1, Go 1.26, Node.js 26). Times that change with every run are hidden by `visual.css`; the layout stays the same. The baselines live in `visual.spec.js-snapshots/` and are committed.
+`visual.spec.js` takes screenshots of every page and compares them with committed baselines, so an unintended change of the look shows up as a failing test.
+
+Fonts and anti-aliasing differ between systems, so the screenshots are only taken and compared in the **pinned container** (`Dockerfile`: Playwright 1.56.1, Go 1.26, Node.js 26, viewport 1440 × 900, time zone UTC). Outside the container the project `visual` is skipped (`E2E_VISUAL_CONTAINER`), and CI does not run it; CI runs only the flows.
+
+The screenshots are stable by construction: the test database is the contract fixture, the service health report comes from the test double (degraded, four checks), animations are off, every screenshot waits until the status bar has loaded, and values that change with every run (times, chart, status bar details, versions) are hidden by `visual.css`.
+
+### Baselines
+
+The baselines live in `visual.spec.js-snapshots/` and are committed. File names are `<name>-visual-linux.png`:
+
+| Page | Files |
+| --- | --- |
+| Overview | `overview-light`, `overview-dark` |
+| Messages | `messages-light`, `messages-dark` |
+| Message detail (full page) | `detail-light`, `detail-dark` |
+| Live | `live-light`, `live-dark` |
+| Service | `service-light`, `service-dark` |
+| Hosts | `hosts-light`, `hosts-dark` |
+| Sign-in | `sign-in` |
+
+As long as no baselines are committed, a run without `--update-snapshots` fails with *A snapshot doesn't exist*.
+
+### Create or update the baselines
+
+Requirements: Docker and a clean checkout of the branch whose look the baselines should show (usually `development` after a merged GUI change).
 
 ```bash
-# repository root
+# 1. Repository root, up to date, on a new branch for the baselines
+git switch development && git pull
+git switch -c test/viewer-visual-baselines
+
+# 2. Build the pinned container (again after changes to Dockerfile or package-lock.json)
 docker build -t phylax-viewer-e2e -f viewer/e2e/Dockerfile viewer/e2e
-docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e                       # compare
-docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e --update-snapshots    # new baselines
+
+# 3. Write the baselines: missing images are written, differing ones rewritten,
+#    unchanged ones kept (only some pages: append e.g. -g "messages")
+docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e --update-snapshots
+
+# 4. The container runs as root and writes node_modules/, build/ and the images
+sudo chown -R "$(id -u):$(id -g)" .
+
+# 5. Check that the images are stable: the comparison must pass
+docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e
 ```
 
-The container runs as root and writes `node_modules/` and `build/` into the checkout; afterwards `sudo chown -R "$(id -u):$(id -g)" .` if needed.
+6. **Review every new or changed image** before committing, e.g. with `git status` and an image viewer, or `git difftool` for changed files. Check light and dark: nothing cut off, the status bar at the bottom, the list pages filling the window with only the table scrolling, no error notices, no placeholder (`…`) in the status bar.
 
-Update the baselines only after a deliberate change of the look, and review the new images before committing them.
+7. Commit only the images and open a pull request to `development`:
+
+```bash
+git add viewer/e2e/visual.spec.js-snapshots
+git commit -m "test(viewer): update visual regression baselines"
+git push -u origin test/viewer-visual-baselines
+```
+
+Update the baselines only after a **deliberate** change of the look, in the same pull request as the change or right after it, for example:
+
+- changes to templates (`*.templ`) or `app.css` that alter layout, spacing, colours or texts,
+- a new page or a new screenshot in `visual.spec.js`,
+- a new Playwright version or other fonts in the container: then rebuild the image and write **all** baselines again.
+
+Changes of values that `visual.css` hides (times, counts in the status bar, versions) need no new baselines.
+
+### Compare
+
+```bash
+docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e
+```
+
+On a difference the test fails and writes, per screenshot, the expected image, the actual image and a diff image (`*-expected.png`, `*-actual.png`, `*-diff.png`) and a trace to `viewer/e2e/test-results/`. If the change is intended, write new baselines as above; otherwise fix the layout. `test-results/` is not committed.
