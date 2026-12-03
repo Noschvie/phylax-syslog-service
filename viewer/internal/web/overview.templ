@@ -81,7 +81,7 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 }
 
 templ hourlyChart(chart Chart) {
-	<svg class="chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } role="img" aria-label="Messages per hour in the last 24 hours">
+	<svg class="chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } preserveAspectRatio="none" role="img" aria-label="Messages per hour in the last 24 hours">
 		for _, bar := range chart.Bars {
 			<g>
 				<title>{ bar.Title }</title>
@@ -95,7 +95,7 @@ templ hourlyChart(chart Chart) {
 				}
 			</g>
 		}
-		<line class="axis" x1="0" x2={ fmt.Sprint(chartWidth) } y1={ fmtFloat(chartBaseline) } y2={ fmtFloat(chartBaseline) }></line>
+		<line class="axis" vector-effect="non-scaling-stroke" x1="0" x2={ fmt.Sprint(chartWidth) } y1={ fmtFloat(chartBaseline) } y2={ fmtFloat(chartBaseline) }></line>
 	</svg>
 	<div class="chart-axis" aria-hidden="true">
 		for _, bar := range chart.Bars {
