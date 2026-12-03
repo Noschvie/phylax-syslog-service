@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **Overview fits the iPad:** below 1100 px the four cards broke into two rows and the chart moved above the most active hosts at full width, where it also grew taller with the panel width; at 1024 × 768 (iPad landscape) the page was 982 px high. Cards and panels now stay side by side down to 900 px, the chart height follows the window height (96–180 px) instead of the width, and the status bar hides the time zone below 1000 px. The overview now fits iPad portrait and landscape, also with the Safari toolbar.
+
 2026-12-03
 ----------
 

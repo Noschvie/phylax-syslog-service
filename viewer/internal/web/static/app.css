@@ -329,7 +329,9 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .notice code { font-family: var(--font-mono); }
 
 /* Messages per hour */
-.chart { display: block; width: 100%; height: auto; margin-top: 12px; }
+/* The chart stretches to the panel width; its height follows the window
+   height, not the width, so a wide panel does not make the page tall. */
+.chart { display: block; width: 100%; height: clamp(96px, 17vh, 180px); margin-top: 12px; }
 .chart .bar { fill: var(--accent); opacity: .85; }
 .chart .bar-errors { fill: var(--bad); }
 .chart .bar-empty { fill: var(--line); }
@@ -448,8 +450,12 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 
 @media (max-width: 1100px) {
 	.filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Overview: four cards and chart beside hosts down to iPad landscape
+   (1024 px); below that two by two and stacked. */
+@media (max-width: 900px) {
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.panel-grid { grid-template-columns: 1fr; }
+	.panel-grid { grid-template-columns: 1fr; row-gap: 0; }
 }
 
 /* The device name (DEVICES_FILE) gives way first on narrow screens; the
@@ -562,6 +568,9 @@ a.status-segment:hover strong { color: var(--accent); }
 a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .status-version { padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
 .main-content:has(> .status-bar) .page-body { padding-bottom: 64px; }
+@media (max-width: 1000px) {
+	.status-zone { display: none; }
+}
 @media (max-width: 900px) {
 	.status-bar { left: 205px; }
 }
