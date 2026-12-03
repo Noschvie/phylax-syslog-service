@@ -197,7 +197,7 @@ A new connection starts with the matching messages among the latest 1,000. Every
 
 Behind a reverse proxy (Nginx Proxy Manager), buffering must be off for `/live/stream`; the viewer sends `X-Accel-Buffering: no`, which nginx honours. A comment line every 15 s keeps idle connections open.
 
-CI (`test.yml`): job `viewer` runs `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e` runs the Playwright flows ([e2e/README.md](e2e/README.md)).
+CI (`test.yml`): job `viewer` runs `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e` runs the Playwright flows ([e2e/README.md](e2e/README.md)). The visual regression tests run only in a pinned container and are not part of CI; how to create and update their baselines is described in [e2e/README.md – Visual regression tests](e2e/README.md#visual-regression-tests).
 
 The sign-in is tested against `internal/auth/authtest`, a small OpenID Connect provider that signs real RS256 tokens with Keycloak's claims (role present or missing, token for another client, wrong nonce, foreign state, CSRF on logout).
 
