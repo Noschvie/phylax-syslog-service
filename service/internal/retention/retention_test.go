@@ -47,6 +47,7 @@ func TestCleanupDeletesOnlyExpiredRotatedFiles(t *testing.T) {
 		"host.2026-10-31.1.log",
 		"host.2026-10-31.2.log.zip",
 		"other.2026-01-15.log.zip",
+		"host.2026-10-30.log.zip.tmp", // left behind by a crash during compression
 	}
 	kept := []string{
 		"host.log",                  // active file

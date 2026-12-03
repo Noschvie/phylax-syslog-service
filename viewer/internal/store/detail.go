@@ -41,7 +41,7 @@ type Context struct {
 }
 
 // MessageContext returns up to n messages of the host of m before and after m,
-// in order of reception (index messages_hostname_received_at).
+// in order of reception (index messages_hostname_received_at_severity).
 func (s *Store) MessageContext(ctx context.Context, m Message, n int) (Context, error) {
 	db, err := s.conn(ctx)
 	if err != nil {

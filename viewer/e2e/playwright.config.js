@@ -36,6 +36,8 @@ module.exports = defineConfig({
   projects: [
     { name: 'chromium', testMatch: '**/flows.spec.js' },
     { name: 'visual', testMatch: '**/visual.spec.js' },
+    // The viewer with BASE_PATH=/syslog behind base-path-proxy.js.
+    { name: 'base-path', testMatch: '**/base-path.spec.js' },
   ],
   webServer: [
     {
@@ -47,6 +49,13 @@ module.exports = defineConfig({
     {
       command: 'node start-app.js',
       url: 'http://127.0.0.1:4173/healthz',
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      // Ready once the second viewer answers through the proxy.
+      command: 'node base-path-proxy.js',
+      url: 'http://127.0.0.1:4176/syslog/healthz',
       reuseExistingServer: false,
       timeout: 180_000,
     },

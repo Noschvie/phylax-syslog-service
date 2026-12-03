@@ -248,8 +248,6 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .info-panel > p { max-width: 700px; margin: 9px 0 0; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .panel-footer { display: flex; align-items: center; gap: 7px; margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-small); }
 .panel-footer .status-indicator { width: 6px; height: 6px; }
-.page-footer { margin-top: 21px; color: var(--subtle); font-size: var(--fs-small); text-align: center; }
-.page-footer span { margin: 0 5px; color: var(--line-strong); }
 .target-link { color: var(--accent); }
 .card-note a { color: var(--accent); }
 
@@ -347,6 +345,8 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .host-list li:last-child { border-bottom: 0; }
 .host-list a { overflow: hidden; color: var(--ink); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .host-list a:hover { color: var(--accent); }
+.host-label { display: flex; flex-direction: column; min-width: 0; }
+.host-device { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .host-count { flex: 0 0 auto; color: var(--muted); font-family: var(--font-mono); }
 .host-errors { color: var(--bad); }
 .empty-hint { margin: 10px 0 0; color: var(--subtle); font-size: var(--fs-meta); }
@@ -419,6 +419,7 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .col-time, .col-host, .col-tag, .col-facility { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
 .col-host a { color: var(--ink); }
 .col-host a:hover { color: var(--accent); }
+.col-device { color: var(--ink); white-space: nowrap; }
 .col-message { width: 100%; max-width: 0; font-family: var(--font-mono); }
 .message-text { display: block; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .zone { color: var(--subtle); font-weight: 400; }
@@ -442,11 +443,19 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-small); }
 .pager-links { display: flex; gap: 8px; }
+/* .pager sets display, which would override the hidden attribute (live: "Waiting for messages…") */
+.pager[hidden] { display: none; }
 
 @media (max-width: 1100px) {
 	.filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.panel-grid { grid-template-columns: 1fr; }
+}
+
+/* The device name (DEVICES_FILE) gives way first on narrow screens; the
+   hostname stays and the detail page shows the device. */
+@media (max-width: 900px) {
+	.col-device { display: none; }
 }
 
 @media (max-width: 680px) {
@@ -525,3 +534,58 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
 .auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .auth-panel code { color: var(--ink); font-family: var(--font-mono); }
+
+/* Status bar at the bottom of the main column, as in TasmoFleet */
+.status-bar {
+	position: fixed;
+	z-index: 20;
+	right: 0;
+	bottom: 0;
+	left: 236px;
+	display: flex;
+	height: 40px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 22px;
+	border-top: 1px solid var(--line);
+	background: var(--surface);
+	color: var(--muted);
+	font-size: var(--fs-small);
+}
+.status-bar-segments { display: flex; height: 100%; min-width: 0; align-items: center; overflow: hidden; }
+.status-live { display: contents; }
+.status-segment { display: inline-flex; height: 100%; align-items: center; gap: 7px; padding: 0 16px; border-right: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.status-bar-segments > .status-live > .status-segment:first-child { padding-left: 0; }
+.status-segment strong { color: var(--ink); font-weight: 600; }
+.status-zone { border-right: 0; }
+a.status-segment:hover strong { color: var(--accent); }
+a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.status-version { padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
+.main-content:has(> .status-bar) .page-body { padding-bottom: 64px; }
+@media (max-width: 900px) {
+	.status-bar { left: 205px; }
+}
+@media (max-width: 680px) {
+	.status-bar { left: 0; padding: 0 14px; }
+	.status-db, .status-zone { display: none; }
+}
+
+/* List pages (messages, live, hosts): the page keeps the window height, as in
+   TasmoFleet. Heading, filters and pager stay in place; only the table
+   scrolls, with a sticky header. Below 680 px the page scrolls as before. */
+@media (min-width: 681px) {
+	.main-content.fit-viewport { display: flex; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; }
+	.fit-viewport .topbar { flex: 0 0 auto; }
+	.fit-viewport .page-body { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow-y: auto; }
+	.fit-viewport .page-body > * { flex: 0 0 auto; }
+	.fit-viewport .page-body > .table-panel { display: flex; min-height: 240px; flex: 1 1 0; flex-direction: column; margin-bottom: 0; }
+	.fit-viewport .table-panel > * { flex: 0 0 auto; }
+	.fit-viewport .table-panel > .table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
+	.fit-viewport .message-table thead th { position: sticky; z-index: 1; top: 0; }
+}
+
+/* Messages and live: the message column shows the whole message on one line;
+   the table scrolls horizontally inside its panel instead of cutting the
+   text off. Other tables (detail context) keep the ellipsis. */
+.fit-viewport .col-message { width: auto; max-width: none; }
+.fit-viewport .message-text { overflow: visible; text-overflow: clip; }

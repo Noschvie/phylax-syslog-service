@@ -155,6 +155,121 @@ func TestWriterRetentionDeletesOldMessages(t *testing.T) {
 	if remaining != "new" {
 		t.Fatalf("remaining messages %q, want %q", remaining, "new")
 	}
+
+	// the delete trigger removes the hour whose count dropped to 0
+	hour := now.UnixMilli() - now.UnixMilli()%3600000
+	want := map[statsKey]int64{{hour, "host-a", 6}: 1}
+	if got := hourlyStats(t, openReadOnly(t, path)); !equalStats(got, want) {
+		t.Fatalf("hourly stats %v, want %v", got, want)
+	}
+}
+
+type statsKey struct {
+	bucket   int64
+	hostname string
+	severity int64
+}
+
+func hourlyStats(t *testing.T, db *sql.DB) map[statsKey]int64 {
+	t.Helper()
+	rows, err := db.Query("SELECT bucket, hostname, severity, count FROM message_stats_hourly")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	stats := map[statsKey]int64{}
+	for rows.Next() {
+		var k statsKey
+		var count int64
+		if err := rows.Scan(&k.bucket, &k.hostname, &k.severity, &count); err != nil {
+			t.Fatal(err)
+		}
+		stats[k] = count
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return stats
+}
+
+func equalStats(a, b map[statsKey]int64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func TestWriterMigratesVersion2ToHourlyStats(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "syslog.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Writer{}
+	for v := 1; v <= 2; v++ {
+		if _, err := db.Exec(w.getMigration(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 10:00:00 and 10:59:59 share a bucket, 11:00:00 starts the next one
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).UnixMilli()
+	for _, m := range []struct {
+		at       int64
+		hostname string
+		severity any
+	}{
+		{base, "host-a", 6},
+		{base + 3599999, "host-a", 6},
+		{base + 3600000, "host-a", 3},
+		{base, "host-b", nil},
+	} {
+		if _, err := db.Exec(`INSERT INTO messages (received_at, timestamp, hostname, severity, message, format)
+			VALUES (?, ?, ?, ?, 'x', 'fallback')`, m.at, m.at, m.hostname, m.severity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("PRAGMA user_version = 2; PRAGMA application_id = 1346915416"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	cfg := &config.Config{
+		SyslogDBEnabled:       true,
+		SyslogDBPath:          path,
+		SyslogDBFlushInterval: 3600000,
+	}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	writer := New(cfg, log)
+	if err := writer.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	// the insert trigger counts new messages
+	writer.Add(message.Parse("<134>Dec  1 10:30:00 host-a app: live", time.UnixMilli(base+1800000), ""))
+	if err := writer.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	ro := openReadOnly(t, path)
+	var version int
+	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != SchemaVersion {
+		t.Fatalf("user_version=%d, want %d", version, SchemaVersion)
+	}
+	want := map[statsKey]int64{
+		{base, "host-a", 6}:           3,
+		{base + 3600000, "host-a", 3}: 1,
+		{base, "host-b", -1}:          1,
+	}
+	if got := hourlyStats(t, ro); !equalStats(got, want) {
+		t.Fatalf("hourly stats %v, want %v", got, want)
+	}
 }
 
 func TestWriterAddIsNoOpWhenNotStarted(t *testing.T) {
@@ -164,5 +279,68 @@ func TestWriterAddIsNoOpWhenNotStarted(t *testing.T) {
 	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: x", time.Now(), ""))
 	if n, err := w.Flush(); n != 0 || err != nil {
 		t.Fatalf("Flush on unstarted writer = %d, %v", n, err)
+	}
+}
+
+func TestWriterMigratesVersion1ToCoveringIndexes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "syslog.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Writer{}
+	if _, err := db.Exec(w.getMigration(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA user_version = 1; PRAGMA application_id = 1346915416"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	cfg := &config.Config{
+		SyslogDBEnabled:       true,
+		SyslogDBPath:          path,
+		SyslogDBFlushInterval: 3600000,
+	}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	writer := New(cfg, log)
+	if err := writer.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := writer.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	ro := openReadOnly(t, path)
+	var version int
+	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != SchemaVersion {
+		t.Fatalf("user_version=%d, want %d", version, SchemaVersion)
+	}
+	indexes := map[string]bool{}
+	rows, err := ro.Query("SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'messages'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		indexes[name] = true
+	}
+	for name, want := range map[string]bool{
+		"messages_received_at_severity_hostname": true,
+		"messages_hostname_received_at_severity": true,
+		"messages_severity_received_at":          true,
+		"messages_received_at":                   false,
+		"messages_hostname_received_at":          false,
+	} {
+		if indexes[name] != want {
+			t.Errorf("index %s present=%v, want %v", name, indexes[name], want)
+		}
 	}
 }

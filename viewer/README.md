@@ -4,11 +4,16 @@ Read-only web GUI for the message database of the Phylax Syslog Service, in the 
 
 Status: phase 4 (version 1 complete). Pages:
 
-- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size, health checks of the service.
-- **Messages:** filter by time range, host, severity, facility and tag, full-text search, paging. The time of a row opens the detail page.
-- **Message detail:** all stored fields, reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after.
-- **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 500 rows.
+- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size.
+- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. The time of a row opens the detail page.
+- **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after.
+- **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows.
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet.
+- **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while it is open.
+
+On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 680 px the page scrolls as a whole.
+
+Every page has a status bar at the bottom, as in TasmoFleet: state and version of the syslog service (links to the service page), size and number of messages of the database, the time zone and the viewer version. Service and database load after the page and refresh every 30 seconds.
 
 Sign-in with Keycloak (single sign-on as in the PMSS API Tester): only users with the client role `syslog-viewer` see messages. Without Keycloak configuration the viewer runs open and says so in the top bar; see [Sign-in](#sign-in-keycloak).
 
@@ -34,11 +39,13 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `TZ` | `UTC` | Time zone of all times shown (Compose passes the `TZ` of `.env`) |
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
+| `BASE_PATH` | (empty) | Path prefix when a reverse proxy publishes the viewer below a path, e.g. `/syslog` for `https://server.example.com/syslog/`. Empty: the viewer is at the root. Leading and trailing slashes are optional. See [Below a path (BASE_PATH)](#below-a-path-base_path) |
+| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host. Empty: no column. See [Device names](#device-names-devices_file) |
 | `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
 | `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
 | `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
 | `OIDC_CLIENT_SECRET` | (empty) | Client secret; required with `OIDC_ISSUER_URL` |
-| `OIDC_CALLBACK_URL` | `http://localhost:8090/auth/callback` | Public URL of the viewer + `/auth/callback` |
+| `OIDC_CALLBACK_URL` | `http://localhost:8090` + `BASE_PATH` + `/auth/callback` | Public URL of the viewer (including `BASE_PATH`) + `/auth/callback`. The viewer refuses to start when it does not end in `BASE_PATH/auth/callback` |
 | `OIDC_COOKIE_SECURE` | `true` | Session cookie only over HTTPS; `false` only for plain-HTTP tests |
 | `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role of `OIDC_CLIENT_ID` that grants access |
 
@@ -46,7 +53,47 @@ The container must run with the same UID/GID as the service (Compose: `USER_ID`/
 
 When the database does not exist yet or has an unknown schema, the pages show a notice and `/healthz` answers 503 (the container becomes unhealthy, but keeps running and recovers as soon as the database appears).
 
+## Device names (DEVICES_FILE)
+
+Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 900 px the column is hidden (the detail page still shows the device).
+
+```json
+{
+  "version": 1,
+  "devices": [
+    {
+      "hostname": "tasmota-9FBF00-7936",
+      "device_name": "Top 24 Raumklima, SCD41",
+      "ip_address": "192.168.1.94",
+      "firmware": "16.0.0",
+      "mac_suffix": "9F:BF:00"
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `hostname` | yes | Hostname as the device sends it; compared case-insensitively, must be unique |
+| `device_name` | no | Name shown in the column (Tasmota: *Device name*) |
+| `ip_address` | no | Finds messages whose hostname could not be parsed (the service then stores the sender address as host) and messages whose sender has this address; must be unique |
+| `firmware`, `mac_suffix` | no | Shown on the detail page (firmware) or kept for reference |
+
+Other fields are ignored, so the file can carry more data. `version` must be `1`. Example: [devices.example.json](devices.example.json).
+
+Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without device names.
+
+With Compose, put the file next to the database and point to it in `.env`; it must be readable for `USER_ID`:
+
+```bash
+cp tasmota-devices.json volumes/data/
+# .env
+DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
+```
+
 ## Endpoints
+
+All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overview is `/syslog/` and the message list `/syslog/messages`. Requests outside the base path get 404; `/syslog` redirects to `/syslog/`.
 
 | Path | Description |
 | --- | --- |
@@ -56,7 +103,7 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 | `/hosts` | Host list |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
-| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed) |
+| `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |
 | `/auth/login`, `/auth/callback`, `/auth/logout` | Sign-in with Keycloak; logout is a POST with CSRF token |
 | `/static/…` | CSS, fonts, htmx |
 
@@ -98,6 +145,18 @@ OIDC_CALLBACK_URL=https://syslog.example.org/auth/callback
 Behind Nginx Proxy Manager: one proxy host for the viewer with HTTPS (the session cookie is `Secure`), *Websockets support* not needed, but buffering must stay off for `/live/stream` (the viewer sends `X-Accel-Buffering: no`). Keycloak must name its public URL as issuer (`KC_HOSTNAME`), otherwise the viewer rejects the metadata with an issuer mismatch.
 
 Without `OIDC_ISSUER_URL` the viewer starts without sign-in, logs a warning and shows **No sign-in** in the top bar: use that only for tests or in a trusted network.
+
+### Below a path (BASE_PATH)
+
+The viewer can share a host name with other applications, e.g. `https://server.example.com/syslog/`. Set `BASE_PATH=/syslog`; all links, assets, forms, the live stream and redirects then use `/syslog/…`, the session cookie has the path `/syslog` and the state cookie `/syslog/auth`. The proxy must pass the path **unchanged** (no rewrite, no stripping of `/syslog`). The viewer builds its URLs from `BASE_PATH` and `OIDC_CALLBACK_URL` only and ignores `X-Forwarded-*` headers.
+
+Keycloak client URLs for this example:
+
+- Valid redirect URIs: `https://server.example.com/syslog/auth/callback` (exactly `OIDC_CALLBACK_URL`)
+- Valid post logout redirect URIs: `https://server.example.com/syslog/`
+- Web origins: `https://server.example.com`
+
+Nginx Proxy Manager setup: [docs/deployment.md](../docs/deployment.md#below-a-path-of-an-existing-host).
 
 ## Development
 

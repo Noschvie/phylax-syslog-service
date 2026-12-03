@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
@@ -120,14 +121,124 @@ func TestOverviewShowsCountsAndServiceHealth(t *testing.T) {
 	}
 	assertContains(t, body,
 		"<title>Overview",
-		"Healthy", "Version 2026.12.01.3", "listening",
-		"<svg", // hourly chart
+		"Healthy", "Version 2026.12.01.3",
+		`href="/service"`, // the service card links to the service page
+		"<svg",            // hourly chart
 		"router", "tasmota-9FBF00",
 		"Europe/Vienna (CET)",
 	)
 	if strings.Contains(body, "Database not available") {
 		t.Error("overview reports the fixture as unavailable")
 	}
+	// The health checks moved to the service page (#95).
+	if strings.Contains(body, "Health checks") || strings.Contains(body, "listening") {
+		t.Error("overview still shows the health checks")
+	}
+}
+
+func TestServicePageShowsHealthChecks(t *testing.T) {
+	svc := fakeService(t, http.StatusOK, service.Health{
+		Status:  "degraded",
+		Version: "2026.12.01.3",
+		Checks: map[string]service.Check{
+			"udp":       {Status: "ok", Message: "listening"},
+			"retention": {Status: "degraded", Message: "last run failed"},
+		},
+	})
+	resp, body := get(t, newTestHandler(t, fixtureStore(t), svc), "/service")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	assertContains(t, body,
+		"<title>Service",
+		`class="nav-item active" href="/service" aria-current="page"`,
+		"Health checks", "Degraded", "Version 2026.12.01.3",
+		"listening", "last run failed",
+		// refreshes itself while the page is open
+		`hx-get="/service" hx-trigger="every 30s" hx-select="#service-content"`,
+	)
+	// checks are sorted by name
+	if strings.Index(body, "retention") > strings.Index(body, "udp") {
+		t.Error("checks are not sorted by name")
+	}
+}
+
+func TestServicePageStates(t *testing.T) {
+	s := fixtureStore(t)
+	cases := []struct {
+		name string
+		svc  *service.Client
+		want []string
+	}{
+		{"not configured", service.New(""), []string{"Not configured", "Set SYSLOG_SERVICE_URL to show the health checks"}},
+		{"no checks", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}), []string{"Healthy", "The service reports no health checks."}},
+		{"unreachable", service.New("http://127.0.0.1:1"), []string{"Unreachable", "The service did not answer:"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := get(t, newTestHandler(t, s, tc.svc), "/service")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			assertContains(t, body, tc.want...)
+		})
+	}
+}
+
+func TestStatusBar(t *testing.T) {
+	s := fixtureStore(t)
+
+	// Every page has the status bar; its live part loads after the page.
+	_, body := get(t, newTestHandler(t, s, service.New("")), "/hosts")
+	assertContains(t, body,
+		`<footer class="status-bar" aria-label="Status">`,
+		`hx-get="/service/status" hx-trigger="load" hx-swap="outerHTML"`,
+		"times in Europe/Vienna (CET)",
+		`<span class="status-version" title="Phylax Syslog Viewer">test</span>`,
+	)
+	// The top bar has no service badge any more.
+	if strings.Contains(body, "service-badge") {
+		t.Error("top bar still shows the service badge")
+	}
+
+	cases := []struct {
+		name string
+		svc  *service.Client
+		want []string
+	}{
+		{"healthy", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "2026.12.02.1"}),
+			[]string{`class="status-indicator "`, "Healthy · 2026.12.02.1", `aria-label="Syslog service status: Healthy"`}},
+		{"degraded", fakeService(t, http.StatusOK, service.Health{Status: "degraded", Version: "x"}),
+			[]string{`class="status-indicator degraded"`, "Degraded · x"}},
+		{"failing", fakeService(t, http.StatusServiceUnavailable, service.Health{Status: "fail", Version: "x"}),
+			[]string{`class="status-indicator fail"`, "Failing · x"}},
+		{"unreachable", service.New("http://127.0.0.1:1"),
+			[]string{`class="status-indicator unknown"`, `<span class="status-detail">Unreachable</span>`}},
+		{"not configured", service.New(""),
+			[]string{`class="status-indicator muted"`, `<span class="status-detail">Not configured</span>`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := get(t, newTestHandler(t, s, tc.svc), "/service/status")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			assertContains(t, body, tc.want...)
+			// service links to its page; database with size and count
+			assertContains(t, body, `href="/service"`, "<strong>Database</strong>", " · 14 messages")
+			// a fragment that keeps polling, not a page
+			assertContains(t, body, `hx-get="/service/status" hx-trigger="every 30s" hx-swap="outerHTML"`)
+			if strings.Contains(body, "<html") {
+				t.Error("status bar is rendered as a full page")
+			}
+		})
+	}
+
+	// A missing database shows a red dot, the service segment stays.
+	missing := store.New(filepath.Join(t.TempDir(), "missing.db"))
+	t.Cleanup(func() { missing.Close() })
+	_, body = get(t, newTestHandler(t, missing, service.New("")), "/service/status")
+	assertContains(t, body, `class="status-indicator fail"`, "not available", "Not configured")
 }
 
 func TestOverviewServiceStates(t *testing.T) {
@@ -240,7 +351,7 @@ func TestHealthz(t *testing.T) {
 
 func TestSecurityHeadersOnAllResponses(t *testing.T) {
 	h := newTestHandler(t, fixtureStore(t), service.New(""))
-	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live", "/healthz", "/static/app.css", "/nope"} {
+	for _, target := range []string{"/", "/messages", "/messages/1", "/hosts", "/live", "/service", "/service/status", "/healthz", "/static/app.css", "/nope"} {
 		resp, _ := get(t, h, target)
 		csp := resp.Header.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
@@ -270,5 +381,68 @@ func TestStaticFilesAndNotFound(t *testing.T) {
 		if resp, _ := get(t, h, target); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: status = %d", target, resp.StatusCode)
 		}
+	}
+}
+
+func TestAssetURLsCarryTheVersion(t *testing.T) {
+	release := NewHandler(Dependencies{Store: fixtureStore(t), Service: service.New(""), Version: "2026.12.02.1",
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return fixtureNow }})
+	_, body := get(t, release, "/hosts")
+	assertContains(t, body,
+		`href="/static/app.css?v=2026.12.02.1"`,
+		`src="/static/app.js?v=2026.12.02.1"`,
+		`src="/static/htmx.min.js?v=2026.12.02.1"`,
+		`href="/static/favicon.svg?v=2026.12.02.1"`,
+		// the font URLs must match the ones in app.css, which carry no version
+		`href="/static/geist-latin.woff2" as="font"`,
+	)
+
+	// Development builds use the start time, so a restart loads new files.
+	for _, version := range []string{"", "dev", "development"} {
+		if got := assetVersion(version, fixtureNow); got == version || got == "" {
+			t.Errorf("assetVersion(%q) = %q", version, got)
+		}
+	}
+	if a, b := assetVersion("dev", fixtureNow), assetVersion("dev", fixtureNow.Add(time.Second)); a == b {
+		t.Errorf("development asset version does not change with the start time: %q", a)
+	}
+
+	// Versioned URLs are cached for a year, others for an hour.
+	resp, _ := get(t, release, "/static/app.css?v=2026.12.02.1")
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("versioned: Cache-Control = %q", got)
+	}
+	resp, _ = get(t, release, "/static/geist-latin.woff2")
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=3600" {
+		t.Errorf("unversioned: Cache-Control = %q", got)
+	}
+}
+
+func TestListPagesFitTheViewport(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	for _, target := range []string{"/messages", "/hosts", "/live"} {
+		_, body := get(t, h, target)
+		assertContains(t, body, `<main class="main-content fit-viewport">`, `class="table-scroll"`)
+	}
+	// Pages that are read as a whole keep scrolling the page.
+	for _, target := range []string{"/", "/messages/1", "/service"} {
+		_, body := get(t, h, target)
+		if strings.Contains(body, "fit-viewport") {
+			t.Errorf("%s: page is limited to the viewport", target)
+		}
+	}
+}
+
+func TestRowTextIsOneLineAndLimited(t *testing.T) {
+	if got := rowText("a\r\nb\tc"); got != "a ⏎ b c" {
+		t.Errorf("rowText = %q", got)
+	}
+	long := strings.Repeat("ä", rowTextMax+10)
+	got := rowText(long)
+	if utf8.RuneCountInString(got) != rowTextMax+1 || !strings.HasSuffix(got, "…") {
+		t.Errorf("long text: %d runes, suffix %q", utf8.RuneCountInString(got), got[len(got)-3:])
+	}
+	if short := strings.Repeat("x", rowTextMax); rowText(short) != short {
+		t.Error("text at the limit is cut")
 	}
 }

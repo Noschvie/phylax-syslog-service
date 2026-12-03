@@ -19,6 +19,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -42,16 +43,23 @@ type Dependencies struct {
 	// Auth signs users in with Keycloak; nil or disabled means no sign-in
 	// (a notice in the top bar says so).
 	Auth *auth.Service
+	// Devices adds device names (DEVICES_FILE) to the hostnames of messages;
+	// nil disables the column content.
+	Devices *devices.Directory
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration
-	Version        string
-	Logger         *slog.Logger
+	// BasePath is the normalised BASE_PATH ("/syslog", or "" at the root).
+	BasePath string
+	Version  string
+	Logger   *slog.Logger
 	// Now returns the current time; tests set a fixed clock.
 	Now func() time.Time
 }
 
 type handler struct {
 	Dependencies
+	// assetVersion is appended to the URLs of static files (assetURL).
+	assetVersion string
 }
 
 // NewHandler returns the HTTP handler with all routes and security headers.
@@ -68,7 +76,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.HostQuietAfter <= 0 {
 		deps.HostQuietAfter = 24 * time.Hour
 	}
-	h := &handler{deps}
+	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 
 	static, err := fs.Sub(staticFiles, "static")
 	if err != nil {
@@ -84,6 +92,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /hosts", h.hosts)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
+	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /service/status", h.serviceStatus)
 	pages.HandleFunc("GET /{$}", h.overview)
 	pages.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not found", http.StatusNotFound)
@@ -103,19 +113,21 @@ func NewHandler(deps Dependencies) http.Handler {
 		// to redirects after a form submission.
 		formAction += " " + h.Auth.ProviderOrigin()
 	}
-	return securityHeaders(mux, formAction)
+	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
+	return securityHeaders(withDevices(h.Devices, withBasePath(h.BasePath, root)), formAction)
 }
 
 func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 	now := h.Now().In(h.Location)
 	zone := now.Format("MST")
 	meta := PageMeta{
-		Title:       title,
-		Nav:         nav,
-		Version:     h.Version,
-		TimeZone:    h.Location.String() + " (" + zone + ")",
-		ZoneAbbr:    zone,
-		AuthEnabled: h.authEnabled(),
+		Title:        title,
+		Nav:          nav,
+		Version:      h.Version,
+		AssetVersion: h.assetVersion,
+		TimeZone:     h.Location.String() + " (" + zone + ")",
+		ZoneAbbr:     zone,
+		AuthEnabled:  h.authEnabled(),
 	}
 	if session := sessionFrom(r); session != nil {
 		meta.Username = session.Username
@@ -141,14 +153,45 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Chart = newChart(view.Overview.Hourly, h.Location)
 
-	var health service.Health
-	var healthErr error
-	if h.Service.Configured() {
-		health, healthErr = h.Service.Health(ctx)
-	}
-	view.Service = newServiceState(h.Service.Configured(), health, healthErr)
+	view.Service = h.serviceState(ctx)
 
 	h.render(w, r, OverviewPage(h.meta(r, "Overview", "overview"), view))
+}
+
+// serviceState asks the syslog service for its health report.
+func (h *handler) serviceState(ctx context.Context) ServiceState {
+	var health service.Health
+	var err error
+	if h.Service.Configured() {
+		health, err = h.Service.Health(ctx)
+	}
+	return newServiceState(h.Service.Configured(), health, err)
+}
+
+// service is the page with the status and the health checks of the syslog service.
+func (h *handler) service(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	h.render(w, r, ServicePage(h.meta(r, "Service", "service"), ServiceView{Service: h.serviceState(ctx)}))
+}
+
+// serviceStatus is the live part of the status bar (service and database),
+// an htmx fragment that refreshes itself.
+func (h *handler) serviceStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	view := StatusBarView{Service: h.serviceState(ctx)}
+	totals, err := h.Store.Totals(ctx)
+	switch {
+	case store.IsUnavailable(err):
+		view.DatabaseError = err.Error()
+	case err != nil:
+		h.Logger.Error("status bar query failed", "error", err)
+		view.DatabaseError = err.Error()
+	default:
+		view.Database = totals
+	}
+	h.render(w, r, statusBarLive(view))
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +374,7 @@ func (h *handler) liveStream(w http.ResponseWriter, r *http.Request) {
 
 const (
 	// liveBackfill is how far back the first connection of a live view looks.
-	liveBackfill = 1000
+	liveBackfill = 200
 	// liveRetry is the reconnect delay the browser is told (milliseconds).
 	liveRetry = 3000
 	// liveHeartbeat keeps proxies from closing an idle stream.
@@ -414,9 +457,27 @@ func securityHeaders(next http.Handler, formAction string) http.Handler {
 	})
 }
 
+// cacheStatic lets browsers cache static files. URLs with the asset version
+// (assetURL) change with every release, so they are cached for a year; other
+// URLs, e.g. the fonts referenced by app.css, for an hour.
 func cacheStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// assetVersion is the release version for release builds (they start with
+// the date, e.g. "2026.12.02.1"). Development builds ("dev", "development",
+// a branch name) change without a new version, so they use the start time
+// instead: every restart loads the static files again.
+func assetVersion(version string, start time.Time) string {
+	if version != "" && version[0] >= '0' && version[0] <= '9' {
+		return version
+	}
+	return strconv.FormatInt(start.Unix(), 36)
 }

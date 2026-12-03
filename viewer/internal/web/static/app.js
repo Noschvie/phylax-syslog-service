@@ -51,13 +51,14 @@
 		close();
 
 		const rows = panel.querySelector("[data-live-rows]");
+		const scroller = panel.querySelector(".table-scroll");
 		const empty = panel.querySelector("[data-live-empty]");
 		const status = panel.querySelector("[data-live-status]");
 		const statusText = panel.querySelector("[data-live-status-text]");
 		const indicator = status.querySelector(".status-indicator");
 		const count = panel.querySelector("[data-live-count]");
 		const pauseButton = panel.querySelector("[data-live-pause]");
-		const maxRows = Number(panel.dataset.liveMax) || 500;
+		const maxRows = Number(panel.dataset.liveMax) || 100;
 		const state = { panel, source: new EventSource(panel.dataset.liveStream), paused: false, pending: [] };
 		current = state;
 
@@ -72,10 +73,17 @@
 				? state.pending.length + " new while paused"
 				: shown === 1 ? "1 message" : shown + " messages";
 		};
+		// The newest row is at the top. While the user has scrolled down in
+		// the table, new rows must not push the rows they read out of view:
+		// the scroll position grows by the height of the inserted row. At the
+		// top, the view follows the newest row. Browser scroll anchoring is
+		// off for the table (app.css), so this works the same in Safari.
 		const insert = (row) => {
 			if (rows.querySelector('tr[data-id="' + row.dataset.id + '"]')) return;
+			const away = scroller && scroller.scrollTop > 4;
 			row.classList.add("live-new");
 			rows.prepend(row);
+			if (away) scroller.scrollTop += row.getBoundingClientRect().height;
 			while (rows.rows.length > maxRows) rows.lastElementChild.remove();
 		};
 
@@ -114,4 +122,50 @@
 	document.addEventListener("htmx:beforeSwap", close);
 	document.addEventListener("htmx:afterSettle", open);
 	window.addEventListener("pagehide", close);
+})();
+
+// List pages: the table scrolls inside its panel. Opening a row (detail page)
+// and going back keeps the scroll position of the table. The position is kept
+// for this tab only and used once.
+(() => {
+	const key = "phylax-syslog-list-scroll";
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const box = target.closest(".fit-viewport .table-scroll");
+		if (!box || !target.closest("a[href]")) return;
+		try {
+			sessionStorage.setItem(key, JSON.stringify({ url: location.href, top: box.scrollTop }));
+		} catch {
+			// storage unavailable: the list opens at the top
+		}
+	}, true);
+
+	const restore = () => {
+		let saved = null;
+		try {
+			saved = JSON.parse(sessionStorage.getItem(key) || "null");
+		} catch {
+			return;
+		}
+		if (!saved || saved.url !== location.href) return;
+		const box = document.querySelector(".fit-viewport .table-scroll");
+		if (!box) return;
+		box.scrollTop = saved.top;
+		try {
+			sessionStorage.removeItem(key);
+		} catch {
+			// nothing to clean up
+		}
+	};
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", restore);
+	} else {
+		restore();
+	}
+	document.addEventListener("htmx:afterSettle", restore);
+	document.addEventListener("htmx:historyRestore", restore);
+	window.addEventListener("pageshow", restore);
 })();

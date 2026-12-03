@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `1` | Schema version = number of applied migrations |
+| `user_version` | `3` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 1)
+## Schema (version 3)
 
 ### `messages`
 
@@ -53,8 +53,8 @@ Indexes:
 
 | Index | Columns | For |
 | --- | --- | --- |
-| `messages_received_at` | `received_at` | Time ranges, retention |
-| `messages_hostname_received_at` | `hostname, received_at` | Filter by host |
+| `messages_received_at_severity_hostname` | `received_at, severity, hostname` | Time ranges, retention; covers the overview figures (version 2) |
+| `messages_hostname_received_at_severity` | `hostname, received_at, severity` | Filter by host; covers the top hosts of the overview (version 2) |
 | `messages_severity_received_at` | `severity, received_at` | Filter by severity |
 
 ### `messages_fts`
@@ -87,12 +87,37 @@ One row per hostname, updated by the writer with every batch.
 | `message_count` | `INTEGER NOT NULL` | Messages since first seen; **not** reduced by the retention |
 | `last_severity` | `INTEGER` | Severity of the last message |
 
+### `message_stats_hourly`
+
+Message counts per hour, host and severity (version 3), so that the overview of the viewer does not read the messages of the last 24 h. Triggers on `messages` keep it in sync: `messages_stats_insert` increments, `messages_stats_delete` decrements and removes a row whose count drops to 0, `messages_stats_update` moves a message when `received_at`, `hostname` or `severity` change (the service never updates messages; the e2e seed does). The migration fills the table from the existing messages.
+
+| Column | Type | Content |
+| --- | --- | --- |
+| `bucket` | `INTEGER NOT NULL` | Start of the hour of `received_at`, Unix milliseconds UTC |
+| `hostname` | `TEXT NOT NULL` | Hostname as in `messages.hostname` |
+| `severity` | `INTEGER NOT NULL` | Severity as in `messages.severity`; `-1` if the message has none |
+| `count` | `INTEGER NOT NULL` | Messages in this hour; equals `count(*)` of the matching messages |
+
+Primary key `(bucket, hostname, severity)`, `WITHOUT ROWID`. Readers must treat `-1` as "no severity", e.g. errors are `severity BETWEEN 0 AND 3`.
+
+Messages of the last 24 h per host, as the viewer counts them (full hours from the table, the started hour at the start of the window from `messages`):
+
+```sql
+SELECT hostname, sum(c) FROM (
+  SELECT hostname, count AS c FROM message_stats_hourly WHERE bucket >= :first_full_hour
+  UNION ALL
+  SELECT hostname, count(*) FROM messages
+   WHERE received_at >= :since AND received_at < :first_full_hour GROUP BY hostname
+) GROUP BY hostname;
+```
+
 ## Retention and Size
 
 - `SYSLOG_DB_RETENTION_DAYS` (default 14, `0` = keep everything) deletes messages by `received_at`, at startup and daily at 00:45 local time, in batches of 5,000 rows so the receiver keeps running in between.
 - Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
 - `hosts` keeps all hosts and their total counts.
 - Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
+- Measurements on a Raspberry Pi 4 (overview queries, retention rate, load profile) and notes for a later PostgreSQL / TimescaleDB discussion: [analysis/database-performance-2026-12.md](analysis/database-performance-2026-12.md).
 
 ## Monitoring
 

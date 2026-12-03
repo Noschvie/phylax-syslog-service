@@ -14,15 +14,15 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 		<section class="status-grid four" aria-label="Key figures">
 			<article class="status-card">
 				<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
-				<div class="card-value"><span class="inline-status"><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</span></div>
+				<div class="card-value"><a class="inline-status" href={ appURL(ctx, "/service") }><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</a></div>
 				<div class="card-note">{ view.Service.Note() }</div>
 			</article>
 			<article class="status-card">
 				<div class="card-topline"><span>Messages · 24 h</span><span class="card-symbol blue" aria-hidden="true">≡</span></div>
-				<div class="card-value"><a href={ templ.SafeURL("/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
+				<div class="card-value"><a href={ appURL(ctx, "/messages?range=24h") }>{ formatCount(view.Overview.Messages24h) }</a></div>
 				<div class="card-note">
 					if view.Overview.Errors24h > 0 {
-						<a href={ templ.SafeURL(fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
+						<a href={ appURL(ctx, fmt.Sprintf("/messages?range=24h&sev=%d", errorSeverity)) }>{ formatCount(view.Overview.Errors24h) } errors or worse</a>
 					} else {
 						No errors
 					}
@@ -59,7 +59,12 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					<ul class="host-list">
 						for _, host := range view.Overview.TopHosts {
 							<li>
-								<a href={ templ.SafeURL(hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+								<span class="host-label">
+									<a href={ appURL(ctx, hostLink(host.Hostname)) } title={ host.Hostname }>{ host.Hostname }</a>
+									if hostDeviceName(ctx, host.Hostname, "") != "" {
+										<span class="host-device">{ hostDeviceName(ctx, host.Hostname, "") }</span>
+									}
+								</span>
 								<span class="host-count">
 									{ formatCount(host.Count) }
 									if host.Errors > 0 {
@@ -72,20 +77,6 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 				}
 			</section>
 		</div>
-		if len(view.Service.Checks) > 0 {
-			<section class="info-panel panel">
-				<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
-				<ul class="check-list">
-					for _, check := range view.Service.Checks {
-						<li>
-							<span class={ "status-indicator", indicatorClass(check.Status) }></span>
-							<span class="check-name">{ check.Name }</span>
-							<span class="check-message">{ check.Message }</span>
-						</li>
-					}
-				</ul>
-			</section>
-		}
 	}
 }
 

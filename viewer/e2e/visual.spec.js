@@ -27,6 +27,13 @@ const options = (extra = {}) => ({
   ...extra,
 });
 
+// The service and database segments of the status bar load after the page;
+// the screenshot waits for them, so it never shows the placeholder.
+async function screenshot(page, name, extra) {
+  await expect(page.locator('.status-live[hx-trigger="every 30s"]')).toHaveCount(1);
+  await expect(page).toHaveScreenshot(name, options(extra));
+}
+
 for (const theme of ['light', 'dark']) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
@@ -41,25 +48,38 @@ for (const theme of ['light', 'dark']) {
     });
 
     test('overview', async ({ page }) => {
-      await expect(page).toHaveScreenshot(`overview-${theme}.png`, options());
+      await screenshot(page, `overview-${theme}.png`);
     });
 
     test('messages', async ({ page }) => {
       await nav(page, 'Messages').click();
       await expect(page.locator('.message-table tbody tr')).toHaveCount(12); // last 24 hours
-      await expect(page).toHaveScreenshot(`messages-${theme}.png`, options());
+      await screenshot(page, `messages-${theme}.png`);
     });
 
     test('message detail', async ({ page }) => {
       await page.goto('/messages/10');
       await expect(page.locator('.message-full')).toBeVisible();
-      await expect(page).toHaveScreenshot(`detail-${theme}.png`, options({ fullPage: true }));
+      await screenshot(page, `detail-${theme}.png`, { fullPage: true });
+    });
+
+    test('live', async ({ page }) => {
+      await nav(page, 'Live').click();
+      await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
+      await expect(page.locator('[data-live-rows] tr')).toHaveCount(14);
+      await screenshot(page, `live-${theme}.png`);
+    });
+
+    test('service', async ({ page }) => {
+      await nav(page, 'Service').click();
+      await expect(page.locator('.check-list li')).toHaveCount(4);
+      await screenshot(page, `service-${theme}.png`);
     });
 
     test('hosts', async ({ page }) => {
       await nav(page, 'Hosts').click();
       await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
-      await expect(page).toHaveScreenshot(`hosts-${theme}.png`, options());
+      await screenshot(page, `hosts-${theme}.png`);
     });
   });
 }

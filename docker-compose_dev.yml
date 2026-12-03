@@ -91,6 +91,10 @@ services:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8091}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
+      - BASE_PATH=${BASE_PATH:-}
+      # Optional device list (viewer/README.md, "Device names"); put the file
+      # into ./volumes/data, e.g. DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
+      - DEVICES_FILE=${DEVICES_FILE:-}
       # Keycloak sign-in (viewer/README.md); without OIDC_ISSUER_URL the
       # viewer runs without sign-in and shows "No sign-in" in the top bar.
       - OIDC_ISSUER_URL=${OIDC_ISSUER_URL:-}

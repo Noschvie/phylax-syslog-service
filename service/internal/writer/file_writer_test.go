@@ -4,6 +4,7 @@
 package writer
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
 	"io"
@@ -332,5 +333,65 @@ func TestExistingFileFromEarlierDayIsRotatedUnderItsDate(t *testing.T) {
 	}
 	if got := readFile(t, path); got != "today\n" {
 		t.Fatalf("active file has %q, want only today's line", got)
+	}
+}
+
+func TestCompressFileWritesCompleteArchive(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "host.2026-12-01.log")
+	content := strings.Repeat("line\n", 10000)
+	if err := os.WriteFile(src, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fw.compressFile(src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Error("original still exists")
+	}
+	if _, err := os.Stat(src + ".zip.tmp"); !os.IsNotExist(err) {
+		t.Error("temporary archive left behind")
+	}
+	zr, err := zip.OpenReader(src + ".zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	if len(zr.File) != 1 || zr.File[0].Name != "host.2026-12-01.log" {
+		t.Fatalf("entries = %v", zr.File)
+	}
+	rc, err := zr.File[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	got, _ := io.ReadAll(rc)
+	if string(got) != content {
+		t.Error("archive content differs from the original")
+	}
+}
+
+func TestCompressFileKeepsOriginalOnFailure(t *testing.T) {
+	fw, _ := newTestFileWriter(t, 10, 0)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "host.2026-12-01.log")
+	if err := os.WriteFile(src, []byte("data\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The temporary archive cannot be created
+	if err := os.Mkdir(src+".zip.tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fw.compressFile(src); err == nil {
+		t.Fatal("expected an error")
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("original was deleted: %v", err)
+	}
+	if _, err := os.Stat(src + ".zip"); !os.IsNotExist(err) {
+		t.Error("archive exists after a failed compression")
 	}
 }

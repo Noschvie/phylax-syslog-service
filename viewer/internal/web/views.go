@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
@@ -17,16 +18,28 @@ import (
 
 // PageMeta are the values of the app shell.
 type PageMeta struct {
-	Title    string
-	Nav      string // overview, messages, live, hosts
-	Version  string
-	TimeZone string // "Europe/Vienna (CET)"
-	ZoneAbbr string // "CET"
+	Title   string
+	Nav     string // overview, messages, live, hosts, service; empty on the sign-in pages
+	Version string
+	// AssetVersion is appended to the URLs of the stylesheet and scripts.
+	AssetVersion string
+	TimeZone     string // "Europe/Vienna (CET)"
+	ZoneAbbr     string // "CET"
 	// AuthEnabled is false when no Keycloak is configured (notice in the top bar).
 	AuthEnabled bool
 	// Username and CSRFToken of the signed-in user, for the logout form.
 	Username  string
 	CSRFToken string
+	// FitViewport limits the page to the window height; only the list
+	// scrolls (list pages: messages, live, hosts).
+	FitViewport bool
+}
+
+// Fitted returns the meta of a list page: the page keeps the window height
+// and its table scrolls inside the panel.
+func (m PageMeta) Fitted() PageMeta {
+	m.FitViewport = true
+	return m
 }
 
 // SignInView is the sign-in page.
@@ -148,6 +161,49 @@ func (s ServiceState) SymbolClass() string {
 	default:
 		return "red"
 	}
+}
+
+// Detail is the text after the label in the status bar: the state, and the
+// version while the service answers.
+func (s ServiceState) Detail() string {
+	if s.Reachable && s.Version != "" {
+		return s.Label() + " · " + s.Version
+	}
+	return s.Label()
+}
+
+// StatusBarView is the live part of the status bar at the bottom of every
+// page: the syslog service and the message database.
+type StatusBarView struct {
+	Service ServiceState
+	// Database is empty when the database cannot be read.
+	Database      store.Totals
+	DatabaseError string
+}
+
+// DatabaseDetail is the text after the label of the database segment.
+func (v StatusBarView) DatabaseDetail() string {
+	if v.DatabaseError != "" {
+		return "not available"
+	}
+	unit := " messages"
+	if v.Database.Messages == 1 {
+		unit = " message"
+	}
+	return formatBytes(v.Database.SizeBytes) + " · " + formatCount(v.Database.Messages) + unit
+}
+
+// DatabaseIndicator is the class of the status dot of the database segment.
+func (v StatusBarView) DatabaseIndicator() string {
+	if v.DatabaseError != "" {
+		return "fail"
+	}
+	return ""
+}
+
+// ServiceView is the service page: status and health checks of the syslog service.
+type ServiceView struct {
+	Service ServiceState
 }
 
 func indicatorClass(status string) string {
@@ -419,6 +475,21 @@ func singleLine(text string) string {
 	return strings.NewReplacer("\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(text)
 }
 
+// rowTextMax limits the message text in table rows: the message column of
+// the list pages scrolls horizontally, and a single very long message would
+// make the table many screens wide. The detail page shows the whole text.
+const rowTextMax = 2000
+
+// rowText is the message text of a table row: on one line, at most
+// rowTextMax characters, cut with "…".
+func rowText(text string) string {
+	line := singleLine(text)
+	if utf8.RuneCountInString(line) <= rowTextMax {
+		return line
+	}
+	return string([]rune(line)[:rowTextMax]) + "…"
+}
+
 // formatCount formats an integer with thousands separators: 12,480.
 func formatCount(n int64) string {
 	digits := strconv.FormatInt(n, 10)
@@ -602,7 +673,7 @@ func formatQuietAfter(d time.Duration) string {
 // --- Live view --------------------------------------------------------------
 
 // liveMaxRows is the number of rows the live page keeps (viewer design 5.4).
-const liveMaxRows = 500
+const liveMaxRows = 100
 
 // LiveForm holds the live filter as entered.
 type LiveForm struct {
