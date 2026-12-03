@@ -140,8 +140,9 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	view := OverviewView{location: h.Location}
-	overview, err := h.Store.Overview(ctx, h.Now())
+	now := h.Now()
+	view := OverviewView{location: h.Location, Updated: now}
+	overview, err := h.Store.Overview(ctx, now)
 	switch {
 	case store.IsUnavailable(err):
 		view.Unavailable = err.Error()

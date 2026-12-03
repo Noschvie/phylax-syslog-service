@@ -280,7 +280,19 @@ type OverviewView struct {
 	Overview    store.Overview
 	Service     ServiceState
 	Chart       Chart
-	location    *time.Location
+	// Updated is when the figures were read; the page refreshes itself.
+	Updated  time.Time
+	location *time.Location
+}
+
+// Subtitle is the subtitle of the overview with the time of the figures,
+// e.g. "Service status and messages of the last 24 hours · updated 13:45".
+func (v OverviewView) Subtitle() string {
+	subtitle := "Service status and messages of the last 24 hours."
+	if v.Updated.IsZero() {
+		return subtitle
+	}
+	return strings.TrimSuffix(subtitle, ".") + " · updated " + v.Updated.In(v.location).Format("15:04")
 }
 
 // FormatDate formats a time as date and minute in the configured zone.

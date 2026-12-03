@@ -9,6 +9,7 @@ Unreleased
 ----------
 
 ### Changed
+- **Overview refreshes itself:** the cards, the hourly chart and the most active hosts were only read when the page was opened, so they could contradict the status bar (e.g. the service card still *Healthy* while the bar said *Failing*). The overview now reloads its content every 60 s without a page reload and shows the time of its figures in the subtitle (*… · updated 13:45*). The overview, the service page (30 s) and the status bar (30 s) refresh only while the browser tab is visible; returning to the tab refreshes them at once if their time has passed.
 - **Overview fits the iPad:** below 1100 px the four cards broke into two rows and the chart moved above the most active hosts at full width, where it also grew taller with the panel width; at 1024 × 768 (iPad landscape) the page was 982 px high. Cards and panels now stay side by side down to 900 px, the chart height follows the window height (96–180 px) instead of the width, and the status bar hides the time zone below 1000 px. The overview now fits iPad portrait and landscape, also with the Safari toolbar.
 
 2026-12-03
