@@ -250,6 +250,9 @@ func main() {
 		logger.Debug("http server shutdown")
 
 		logger.Info("graceful shutdown complete")
+		if err := logger.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to close service log file: %v\n", err)
+		}
 		exitCode = 0
 	}()
 

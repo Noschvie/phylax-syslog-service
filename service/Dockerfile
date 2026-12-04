@@ -16,7 +16,7 @@ RUN go mod download && go mod verify
 COPY . .
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
-RUN mkdir -p /out/var/log/syslog /out/var/lib/phylax \
+RUN mkdir -p /out/var/log/syslog /out/var/log/phylax-service /out/var/lib/phylax \
     && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
        go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" \
        -o /out/phylax-syslog-service ./cmd/phylax-syslog-service
@@ -28,6 +28,7 @@ FROM gcr.io/distroless/static-debian13:nonroot
 # Owned by UID 1000, which matches the default USER_ID/GROUP_ID of the
 # Compose files and the bind-mounted volumes.
 COPY --from=build --chown=1000:1000 /out/var/log/syslog /var/log/syslog
+COPY --from=build --chown=1000:1000 /out/var/log/phylax-service /var/log/phylax-service
 COPY --from=build --chown=1000:1000 /out/var/lib/phylax /var/lib/phylax
 COPY --from=build /out/phylax-syslog-service /phylax-syslog-service
 
