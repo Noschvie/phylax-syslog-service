@@ -575,7 +575,9 @@ func (w *Writer) cleanup(now time.Time) error {
 		return nil
 	}
 
-	cutoff := now.Add(-time.Duration(w.retentionDays) * dayMs).UnixMilli()
+	start := time.Now()
+	olderThan := now.Add(-time.Duration(w.retentionDays) * dayMs)
+	cutoff := olderThan.UnixMilli()
 	deleted := 0
 
 	for {
@@ -587,7 +589,10 @@ func (w *Writer) cleanup(now time.Time) error {
 
 		if err != nil {
 			w.recordError(&w.lastRetentionError, err)
-			w.logger.Error("Failed to delete old messages", "err", err)
+			w.logger.Error("Failed to delete old messages",
+				"err", err,
+				"deleted", deleted,
+				"durationMs", durationMs(time.Since(start)))
 			return err
 		}
 
@@ -604,13 +609,26 @@ func (w *Writer) cleanup(now time.Time) error {
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed", "err", err)
 		}
-
-		w.logger.Info("Deleted expired messages",
-			"deleted", deleted,
-			"olderThan", now.Add(-time.Duration(w.retentionDays)*dayMs))
 	}
 
+	// Every run is logged, also without deletions, so the log shows that the
+	// retention ran and how long it took (including the vacuum)
+	msg := "No expired messages"
+	if deleted > 0 {
+		msg = "Deleted expired messages"
+	}
+	w.logger.Info(msg,
+		"deleted", deleted,
+		"olderThan", olderThan,
+		"durationMs", durationMs(time.Since(start)))
+
 	return nil
+}
+
+// durationMs returns d in milliseconds with microsecond precision, for log
+// attributes (e.g. 0.412 instead of 0).
+func durationMs(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 // flushLoop periodically flushes pending messages

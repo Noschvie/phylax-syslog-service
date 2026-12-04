@@ -161,6 +161,7 @@ func (r *LogRetention) Cleanup(now time.Time) ([]string, error) {
 		return nil, nil
 	}
 
+	start := time.Now()
 	cutoff := CutoffDate(now, r.config.SyslogLogRetentionDays)
 	entries, err := os.ReadDir(r.config.SyslogLogDir)
 	if err != nil {
@@ -184,12 +185,16 @@ func (r *LogRetention) Cleanup(now time.Time) ([]string, error) {
 		deleted = append(deleted, entry.Name())
 	}
 
+	// Every run is logged, also without deletions, so the log shows that the
+	// retention ran and how long it took
+	msg := "No expired log files"
 	if len(deleted) > 0 {
-		r.logger.Info(fmt.Sprintf("Deleted %d expired log files", len(deleted)),
-			logging.Any("count", len(deleted)), logging.Any("olderThan", cutoff))
-	} else {
-		r.logger.Debug("No expired log files", logging.Any("olderThan", cutoff))
+		msg = fmt.Sprintf("Deleted %d expired log files", len(deleted))
 	}
+	r.logger.Info(msg,
+		logging.Any("count", len(deleted)),
+		logging.Any("olderThan", cutoff),
+		logging.Any("durationMs", durationMs(time.Since(start))))
 	return deleted, nil
 }
 
@@ -211,4 +216,10 @@ func (r *LogRetention) Status() Status {
 		RunsFailure:  r.runsFailure,
 		DeletedFiles: r.deletedFiles,
 	}
+}
+
+// durationMs returns d in milliseconds with microsecond precision, for log
+// attributes (e.g. 0.412 instead of 0).
+func durationMs(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
