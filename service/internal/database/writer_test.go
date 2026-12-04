@@ -348,9 +348,19 @@ func TestWriterMigratesVersion1ToCoveringIndexes(t *testing.T) {
 }
 
 func TestWriterRetentionLogsEveryRunWithDuration(t *testing.T) {
-	w, _ := newTestWriter(t, 14)
+	// Started without retention, so no run at startup runs concurrently with
+	// the runs below; the logger is set before Start (no data race)
 	var buf bytes.Buffer
-	w.logger = &logging.Logger{Logger: slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))}
+	cfg := &config.Config{
+		SyslogDBEnabled:       true,
+		SyslogDBPath:          filepath.Join(t.TempDir(), "syslog.db"),
+		SyslogDBFlushInterval: 3600000,
+	}
+	w := New(cfg, &logging.Logger{Logger: slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))})
+	if err := w.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	w.retentionDays = 14
 
 	now := time.Now()
 	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: new", now, ""))
