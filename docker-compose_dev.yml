@@ -14,7 +14,7 @@ services:
         VERSION: dev
     image: phylax-syslog-service:dev
     container_name: phylax-syslog
-    # Unprivileged user; must own ./volumes/logs and ./volumes/data
+    # Unprivileged user; must own ./volumes/logs, ./volumes/service-log and ./volumes/data
     user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
     env_file:
       - path: .env
@@ -22,6 +22,11 @@ services:
     environment:
       - LOG_FORMAT=${LOG_FORMAT:-text}
       - LOG_LEVEL=${LOG_LEVEL:-debug}
+      # Service log also as file (empty in .env = stdout only)
+      - SERVICE_LOG_FILE=${SERVICE_LOG_FILE-/var/log/phylax-service/phylax-syslog-service.log}
+      - SERVICE_LOG_MAX_SIZE=${SERVICE_LOG_MAX_SIZE:-10}
+      - SERVICE_LOG_MAX_BACKUPS=${SERVICE_LOG_MAX_BACKUPS:-5}
+      - SERVICE_LOG_MAX_AGE=${SERVICE_LOG_MAX_AGE:-30}
       - SYSLOG_PORT=${SYSLOG_PORT:-514}
       - SYSLOG_UDP_BUFFER_SIZE=${SYSLOG_UDP_BUFFER_SIZE:-1048576}
       - SYSLOG_LOG_DIR=${SYSLOG_LOG_DIR:-/var/log/syslog}
@@ -49,6 +54,7 @@ services:
       # - "127.0.0.1:8091:8091"
     volumes:
       - ./volumes/logs:/var/log/syslog        # Log files
+      - ./volumes/service-log:/var/log/phylax-service  # Service log (SERVICE_LOG_FILE)
       - ./volumes/data:/var/lib/phylax        # Message database (SYSLOG_DB_ENABLED)
     deploy:
       resources:

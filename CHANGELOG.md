@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- **Service log as file** (#114): new variable `SERVICE_LOG_FILE` writes the service's own logs (start, retention runs, warnings, errors) also to a file, in addition to stdout. The file is rotated by size (`SERVICE_LOG_MAX_SIZE`, default 10 MB); rotated files are compressed and deleted after `SERVICE_LOG_MAX_BACKUPS` files (default 5) or `SERVICE_LOG_MAX_AGE` days (default 30). The Compose files turn it on with `/var/log/phylax-service/phylax-syslog-service.log` in the new bind mount `./volumes/service-log`, which must be created and owned by the container user before the update (`docs/deployment.md`, "First start"). A file that cannot be written never stops the service.
+
 ### Changed
 - **Retention logs every run with its duration:** the file retention logged runs without deletions only at debug level, the database retention not at all, and neither logged how long a run took. Both now log every run at info level, also when nothing expired (`No expired log files`, `No expired messages`), with the new attribute `durationMs`; the database retention includes the incremental vacuum in it.
 - **Overview refreshes itself:** the cards, the hourly chart and the most active hosts were only read when the page was opened, so they could contradict the status bar (e.g. the service card still *Healthy* while the bar said *Failing*). The overview now reloads its content every 60 s without a page reload and shows the time of its figures in the subtitle (*… · updated 13:45*). The overview, the service page (30 s) and the status bar (30 s) refresh only while the browser tab is visible; returning to the tab refreshes them at once if their time has passed.

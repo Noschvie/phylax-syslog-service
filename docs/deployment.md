@@ -39,7 +39,7 @@ The repository contains two Compose files:
 Both files:
 
 - publish `514:514/udp`
-- mount `./volumes/logs` to `/var/log/syslog` and `./volumes/data` to `/var/lib/phylax` (message database, only used with `SYSLOG_DB_ENABLED=true`)
+- mount `./volumes/logs` to `/var/log/syslog`, `./volumes/service-log` to `/var/log/phylax-service` (service log file, `SERVICE_LOG_FILE`) and `./volumes/data` to `/var/lib/phylax` (message database, only used with `SYSLOG_DB_ENABLED=true`)
 - name the services and containers `phylax-syslog` and `phylax-syslog-viewer`
 - run the containers as `${USER_ID:-1000}:${GROUP_ID:-1000}`
 - read `.env` if it exists
@@ -51,8 +51,8 @@ Both files:
 
 ```bash
 cp .env.example .env              # then set TZ
-mkdir -p volumes/logs volumes/data
-sudo chown 1000:1000 volumes/logs volumes/data # or the USER_ID/GROUP_ID you use
+mkdir -p volumes/logs volumes/service-log volumes/data
+sudo chown 1000:1000 volumes/logs volumes/service-log volumes/data # or the USER_ID/GROUP_ID you use
 
 docker compose up -d
 docker compose logs -f

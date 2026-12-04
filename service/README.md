@@ -41,6 +41,7 @@ All configuration through environment variables; `service/.env` is loaded automa
 | `SYSLOG_DB_ENABLED` | `false` | Write all messages to SQLite (optional) |
 | `LOG_FORMAT` | `json` | Log format: `json` (production) or `text` (development) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
+| `SERVICE_LOG_FILE` | empty | Service logs also to this file (rotated by size, compressed); `SERVICE_LOG_MAX_SIZE`, `SERVICE_LOG_MAX_BACKUPS`, `SERVICE_LOG_MAX_AGE` |
 | `TZ` | `UTC` | Time zone for daily rotation and display |
 
 The service reads `.env` from its working directory; environment variables win.
@@ -109,7 +110,7 @@ Rules:
 
 ## Logging
 
-Service logs (not messages) go to stdout in JSON format (production) or text (development, `LOG_FORMAT=text`).
+Service logs (not messages) go to stdout in JSON format (production) or text (development, `LOG_FORMAT=text`). With `SERVICE_LOG_FILE` they are also written to a file, rotated and compressed by [lumberjack](https://github.com/natefinch/lumberjack).
 
 ```json
 {"level":"info","time":"2026-11-30T21:00:00+01:00","message":"Service started","component":"receiver","port":514}
