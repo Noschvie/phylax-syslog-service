@@ -272,3 +272,167 @@
 		applyAll();
 	}
 })();
+
+// Message tables (list, live view, context of the detail page): a click
+// anywhere in a row opens the detail page (data-href on the <tr>). Links,
+// buttons and form fields keep their own action; selecting text in the row
+// does not navigate. Ctrl/Cmd/Shift-click and the middle button open a new
+// tab. One delegated handler also covers rows added later by htmx or SSE.
+(() => {
+	const ownAction = "a, button, input, select, textarea, label, summary, [contenteditable]";
+
+	const rowOf = (event) => {
+		const target = event.target;
+		if (!(target instanceof Element) || target.closest(ownAction)) return null;
+		const row = target.closest("tr[data-href]");
+		if (!row) return null;
+		const selection = window.getSelection();
+		if (selection && selection.toString() !== "") return null;
+		return row;
+	};
+	const openInNewTab = (row) => {
+		window.open(new URL(row.dataset.href, location.href).href, "_blank", "noopener");
+	};
+
+	document.addEventListener("click", (event) => {
+		if (event.button !== 0 || event.defaultPrevented) return;
+		const row = rowOf(event);
+		if (!row) return;
+		if (event.ctrlKey || event.metaKey || event.shiftKey) {
+			openInNewTab(row);
+			return;
+		}
+		// Through the time link, so hx-boost and the saved list scroll position apply.
+		const link = row.querySelector(".col-time a[href]");
+		if (link) {
+			link.click();
+		} else {
+			location.assign(row.dataset.href);
+		}
+	});
+	document.addEventListener("auxclick", (event) => {
+		if (event.button !== 1) return;
+		const row = rowOf(event);
+		if (!row) return;
+		event.preventDefault();
+		openInNewTab(row);
+	});
+})();
+
+// Message detail: Raw | Formatted toggle, copy buttons and the keys ← / →
+// for the older and newer message.
+(() => {
+	const panelOf = (el) => el.closest("[data-message-panel]");
+
+	const showView = (panel, formatted) => {
+		const raw = panel.querySelector("[data-message-raw]");
+		const pretty = panel.querySelector("[data-message-formatted]");
+		if (!raw || !pretty) return;
+		raw.hidden = formatted;
+		pretty.hidden = !formatted;
+		panel.querySelectorAll("[data-message-view]").forEach((button) => {
+			button.setAttribute("aria-pressed", String((button.dataset.messageView === "formatted") === formatted));
+		});
+	};
+
+	const report = (panel, text) => {
+		const status = panel.querySelector("[data-copy-status]");
+		if (!status) return;
+		status.textContent = text;
+		clearTimeout(status.clearTimer);
+		status.clearTimer = setTimeout(() => { status.textContent = ""; }, 3000);
+	};
+
+	// Without a secure context (plain HTTP) there is no Clipboard API; copying
+	// a selected, off-screen text area still works in the browsers in use.
+	const legacyCopy = (text) => {
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.className = "copy-buffer";
+		document.body.append(area);
+		area.select();
+		let copied = false;
+		try {
+			copied = document.execCommand("copy");
+		} catch {
+			copied = false;
+		}
+		area.remove();
+		return copied;
+	};
+
+	const selectContents = (el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		const selection = window.getSelection();
+		selection.removeAllRanges();
+		selection.addRange(range);
+	};
+
+	const copy = (button) => {
+		const panel = panelOf(button);
+		const raw = panel.querySelector("[data-message-raw]");
+		const isLink = button.dataset.copy === "link";
+		const text = isLink ? new URL(button.dataset.copyUrl, location.href).href : raw.textContent;
+		const done = () => report(panel, isLink ? "Link copied" : "Text copied");
+		const fallback = () => {
+			if (legacyCopy(text)) {
+				done();
+			} else if (isLink) {
+				window.prompt("Copy the link:", text);
+			} else {
+				// last resort: select the raw text for Ctrl+C / Cmd+C
+				showView(panel, false);
+				selectContents(raw);
+				report(panel, "Text selected – press Ctrl+C to copy");
+			}
+		};
+		if (window.isSecureContext && navigator.clipboard) {
+			navigator.clipboard.writeText(text).then(done, fallback);
+		} else {
+			fallback();
+		}
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const viewButton = target.closest("[data-message-view]");
+		if (viewButton) {
+			showView(panelOf(viewButton), viewButton.dataset.messageView === "formatted");
+			return;
+		}
+		const copyButton = target.closest("[data-copy]");
+		if (copyButton && panelOf(copyButton)) copy(copyButton);
+	});
+
+	// ← / → must not take over keys that already do something: form fields,
+	// text selection, browser shortcuts (Alt+← = back) and areas that scroll
+	// horizontally (context table, long message lines, formatted JSON).
+	const scrollsHorizontally = (el) => {
+		for (let node = el; node instanceof Element && node !== document.body; node = node.parentElement) {
+			if (node.scrollWidth > node.clientWidth) {
+				const overflow = getComputedStyle(node).overflowX;
+				if (overflow === "auto" || overflow === "scroll") return true;
+			}
+		}
+		return false;
+	};
+
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
+		const target = event.target;
+		if (target instanceof Element) {
+			if (target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+			if (scrollsHorizontally(target)) return;
+		}
+		const selection = window.getSelection();
+		if (selection && selection.toString() !== "") return;
+		const link = document.querySelector(event.key === "ArrowLeft" ? 'a[data-step][rel~="prev"]' : 'a[data-step][rel~="next"]');
+		if (!link) return;
+		event.preventDefault();
+		link.click();
+	});
+})();

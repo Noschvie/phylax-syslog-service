@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -249,12 +250,56 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 	default:
 		view.Message = message
 		meta.Title = fmt.Sprintf("Message #%d", id)
+		view.JSON, view.HasJSON = formatJSON(message.Text)
 		view.Context, err = h.Store.MessageContext(ctx, message, contextSize)
 		if err != nil {
 			h.Logger.Error("context query failed", "id", id, "error", err)
 		}
+		h.neighbours(ctx, r.URL.Query(), &view)
+		view.Similar, err = h.Store.SimilarCount(ctx, message.Hostname, message.Tag, h.Now().Add(-similarWindow))
+		if err != nil {
+			h.Logger.Error("similar query failed", "id", id, "error", err)
+			view.Similar = -1
+		}
 	}
 	h.render(w, r, DetailPage(meta, view))
+}
+
+// neighbours sets the older and newer message of the detail page. Opened
+// from the list (filter in the query string), they are the neighbours within
+// that filter, found with the keyset query of the list (by id). Otherwise
+// they are the neighbours of the same host, taken from the context (by
+// reception time), like the context table.
+func (h *handler) neighbours(ctx context.Context, query url.Values, view *DetailView) {
+	if !hasListFilter(query) {
+		if n := len(view.Context.Before); n > 0 {
+			view.OlderID = view.Context.Before[n-1].ID
+		}
+		if len(view.Context.After) > 0 {
+			view.NewerID = view.Context.After[0].ID
+		}
+		return
+	}
+	form, filter, _ := parseMessagesQuery(query)
+	view.ListQuery = form.values().Encode()
+	now := h.Now()
+	for _, step := range []struct {
+		cursor store.Cursor
+		id     *int64
+	}{
+		{store.Cursor{Before: view.Message.ID}, &view.OlderID},
+		{store.Cursor{After: view.Message.ID}, &view.NewerID},
+	} {
+		page, err := h.Store.Messages(ctx, filter, step.cursor, 1, now)
+		if err != nil {
+			// The search text is user input and may contain anything; it is not logged.
+			h.Logger.Error("neighbour query failed", "id", view.Message.ID, "error", err)
+			continue
+		}
+		if len(page.Messages) > 0 {
+			*step.id = page.Messages[0].ID
+		}
+	}
 }
 
 func (h *handler) notFound(w http.ResponseWriter, r *http.Request, text string) {
