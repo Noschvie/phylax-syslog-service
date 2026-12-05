@@ -18,7 +18,7 @@ func load(t *testing.T, env map[string]string) (*Config, error) {
 		"LOG_FORMAT", "LOG_LEVEL", "SYSLOG_PORT", "SYSLOG_UDP_BUFFER_SIZE", "SYSLOG_LOG_DIR",
 		"SYSLOG_FILE_SIZE_LIMIT", "SYSLOG_FLUSH_INTERVAL", "SYSLOG_LOG_FORMAT", "SYSLOG_MAX_LOGGERS",
 		"SYSLOG_LOGGER_IDLE_TIMEOUT", "SYSLOG_DB_ENABLED", "SYSLOG_DB_PATH", "SYSLOG_DB_FLUSH_INTERVAL",
-		"SYSLOG_DB_RETENTION_DAYS", "HEALTH_HOST", "HEALTH_PORT", "HEARTBEAT_ENABLED", "HEARTBEAT_PORT",
+		"SYSLOG_DB_RETENTION_DAYS", "SYSLOG_STATS_RETENTION_DAYS", "HEALTH_HOST", "HEALTH_PORT", "HEARTBEAT_ENABLED", "HEARTBEAT_PORT",
 		"HEARTBEAT_INTERVAL", "HEARTBEAT_DESTINATION", "SYSLOG_LOG_RETENTION_DAYS",
 	} {
 		t.Setenv(key, "")
@@ -42,7 +42,7 @@ func TestDefaults(t *testing.T) {
 	if cfg.SyslogPort != 514 || cfg.HealthPort != 8091 || cfg.SyslogFileSizeLimit != 52428800 ||
 		cfg.SyslogFlushInterval != 5000 || cfg.SyslogMaxLoggers != 1000 || cfg.SyslogLoggerIdleTO != 3600000 ||
 		cfg.SyslogDBEnabled || cfg.HeartbeatEnabled || cfg.SyslogLogRetentionDays != 30 ||
-		cfg.SyslogDBRetentionDays != 14 || cfg.LogFormat != "json" || cfg.SyslogLogFormat != "standard" {
+		cfg.SyslogDBRetentionDays != 14 || cfg.SyslogStatsRetentionDays != 400 || cfg.LogFormat != "json" || cfg.SyslogLogFormat != "standard" {
 		t.Fatalf("unexpected defaults %+v", cfg)
 	}
 }
@@ -75,6 +75,7 @@ func TestInvalidValuesStopTheStart(t *testing.T) {
 		"HEARTBEAT_INTERVAL=0":             "HEARTBEAT_INTERVAL must be > 0",
 		"SYSLOG_UDP_BUFFER_SIZE=0":         "SYSLOG_UDP_BUFFER_SIZE must be > 0",
 		"SYSLOG_DB_RETENTION_DAYS=-1":      "SYSLOG_DB_RETENTION_DAYS must be >= 0",
+		"SYSLOG_STATS_RETENTION_DAYS=-1":   "SYSLOG_STATS_RETENTION_DAYS must be >= 0",
 		"SYSLOG_FILE_SIZE_LIMIT=2097152xx": "SYSLOG_FILE_SIZE_LIMIT must be > 1048576",
 	}
 	for setting, want := range cases {
@@ -91,11 +92,13 @@ func TestInvalidValuesStopTheStart(t *testing.T) {
 func TestZeroIsAllowedWhereItDisables(t *testing.T) {
 	cfg, err := load(t, map[string]string{
 		"SYSLOG_LOGGER_IDLE_TIMEOUT": "0", "SYSLOG_LOG_RETENTION_DAYS": "0", "SYSLOG_DB_RETENTION_DAYS": "0",
+		"SYSLOG_STATS_RETENTION_DAYS": "0",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SyslogLoggerIdleTO != 0 || cfg.SyslogLogRetentionDays != 0 || cfg.SyslogDBRetentionDays != 0 {
+	if cfg.SyslogLoggerIdleTO != 0 || cfg.SyslogLogRetentionDays != 0 || cfg.SyslogDBRetentionDays != 0 ||
+		cfg.SyslogStatsRetentionDays != 0 {
 		t.Fatalf("%+v", cfg)
 	}
 }

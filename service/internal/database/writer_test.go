@@ -174,7 +174,17 @@ type statsKey struct {
 
 func hourlyStats(t *testing.T, db *sql.DB) map[statsKey]int64 {
 	t.Helper()
-	rows, err := db.Query("SELECT bucket, hostname, severity, count FROM message_stats_hourly")
+	return tableStats(t, db, "message_stats_hourly")
+}
+
+func historyStats(t *testing.T, db *sql.DB) map[statsKey]int64 {
+	t.Helper()
+	return tableStats(t, db, "message_stats_history")
+}
+
+func tableStats(t *testing.T, db *sql.DB, table string) map[statsKey]int64 {
+	t.Helper()
+	rows, err := db.Query("SELECT bucket, hostname, severity, count FROM " + table)
 	if err != nil {
 		t.Fatal(err)
 	}
