@@ -273,6 +273,49 @@
 	}
 })();
 
+// <details data-remember-open="<name>"> (overview: messages per day as a
+// table) keeps its state in localStorage, across page loads and the periodic
+// refresh that replaces it. Closed by default.
+(() => {
+	const prefix = "phylax-syslog-open-";
+	const read = (name) => {
+		try {
+			return localStorage.getItem(prefix + name);
+		} catch {
+			return null;
+		}
+	};
+	const write = (name, state) => {
+		try {
+			localStorage.setItem(prefix + name, state);
+		} catch {
+			// storage unavailable: closed next time
+		}
+	};
+	const apply = (el) => {
+		el.open = read(el.dataset.rememberOpen) === "open";
+	};
+	const applyIn = (root) => {
+		if (root.matches("details[data-remember-open]")) apply(root);
+		root.querySelectorAll("details[data-remember-open]").forEach(apply);
+	};
+
+	document.addEventListener("toggle", (event) => {
+		const el = event.target;
+		if (!(el instanceof HTMLDetailsElement) || !el.dataset.rememberOpen || !el.isConnected) return;
+		write(el.dataset.rememberOpen, el.open ? "open" : "closed");
+	}, true);
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (root instanceof Element) applyIn(root);
+	});
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", () => applyIn(document.documentElement));
+	} else {
+		applyIn(document.documentElement);
+	}
+})();
+
 // Message tables (list, live view, context of the detail page): a click
 // anywhere in a row opens the detail page (data-href on the <tr>). Links,
 // buttons and form fields keep their own action; selecting text in the row

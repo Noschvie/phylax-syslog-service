@@ -342,6 +342,47 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .legend-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--accent); }
 .legend-swatch.errors { background: var(--bad); }
 
+/* Messages per day: stacked from the bottom errors, warnings, the rest; a
+   day before the start of the statistics is a faint full-height column, so
+   it is not mistaken for a day without messages (a line on the axis). */
+.chart .bar-other { fill: var(--subtle); opacity: .55; }
+.chart .bar-warnings { fill: var(--warn); }
+.chart .bar-nodata { fill: var(--line); opacity: .45; }
+.chart .bar-hit { fill: transparent; }
+.chart a.day-bar { cursor: pointer; }
+.chart a.day-bar:focus { outline: none; }
+.chart a.day-bar:hover .bar-hit, .chart a.day-bar:focus-visible .bar-hit { fill: var(--accent-soft); }
+.chart a.day-bar:focus-visible .bar-hit { stroke: var(--accent); stroke-width: 2; }
+.chart-axis.days { grid-template-columns: repeat(31, minmax(0, 1fr)); }
+/* day labels centred under their bar, overflowing to both sides */
+.chart-axis.days span { display: flex; justify-content: center; }
+.legend-swatch.warnings { background: var(--warn); }
+.legend-swatch.other { background: var(--subtle); opacity: .55; }
+.legend-swatch.nodata { background: var(--line); }
+.daily-table { margin-top: 10px; font-size: var(--fs-meta); }
+.daily-table > summary { width: fit-content; color: var(--muted); cursor: pointer; }
+.daily-table > summary:hover { color: var(--ink); }
+.daily-table > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.day-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.day-table th, .day-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
+.day-table thead th { color: var(--muted); font-size: var(--fs-small); font-weight: 500; }
+.day-table tbody th { font-family: var(--font-mono); }
+.day-table .num { text-align: right; font-family: var(--font-mono); }
+.day-table .muted { color: var(--subtle); }
+.day-table a { color: var(--ink); }
+.day-table a:hover { color: var(--accent); }
+
+/* Overview panels: both charts side by side, the most active hosts below;
+   on very wide screens the hosts as a third column. */
+.panel-grid.overview-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.overview-panels > .hosts-panel { grid-column: 1 / -1; }
+/* the open table makes the daily panel tall; the others keep their height */
+.overview-panels:has(.daily-table[open]) > .panel { align-self: start; }
+@media (min-width: 1600px) {
+	.panel-grid.overview-panels { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr); }
+	.overview-panels > .hosts-panel { grid-column: auto; }
+}
+
 .host-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
 .host-list li:last-child { border-bottom: 0; }
@@ -487,11 +528,12 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	.filter-clear:hover { background: var(--accent-soft); color: var(--accent); }
 	.filter-panel[open] > .filter-bar { border-top: 1px solid var(--line); }
 }
-/* Overview: four cards and chart beside hosts down to iPad landscape
-   (1024 px); below that two by two and stacked. */
+/* Overview: four cards beside each other and the charts side by side down
+   to iPad landscape (1024 px); below that two by two and stacked, the
+   messages per day below the messages per hour. */
 @media (max-width: 900px) {
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.panel-grid { grid-template-columns: 1fr; row-gap: 0; }
+	.panel-grid, .panel-grid.overview-panels { grid-template-columns: 1fr; row-gap: 0; }
 }
 
 /* The device name (DEVICES_FILE) gives way first on narrow screens; the

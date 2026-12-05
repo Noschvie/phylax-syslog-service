@@ -20,7 +20,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 				<label class="field">
 					<span>Time range</span>
 					<select name="range">
-						for _, option := range timeRanges {
+						for _, option := range view.RangeOptions() {
 							<option value={ option.Value } selected?={ option.Value == view.Form.Range }>{ option.Label }</option>
 						}
 					</select>

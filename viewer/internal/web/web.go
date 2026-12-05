@@ -156,6 +156,14 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 		view.Overview = overview
 	}
 	view.Chart = newChart(view.Overview.Hourly, h.Location)
+	if view.Unavailable == "" {
+		days, err := h.Store.DailyCounts(ctx, now, h.Location, dailyDays)
+		if err != nil {
+			h.Logger.Error("daily counts query failed", "error", err)
+			view.DailyError = "The messages per day could not be loaded."
+		}
+		view.Daily = newDailyChart(days, view.Overview.Oldest)
+	}
 
 	view.Service = h.serviceState(ctx)
 
@@ -202,7 +210,7 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	form, filter, cursor := parseMessagesQuery(r.URL.Query())
+	form, filter, cursor := parseMessagesQuery(r.URL.Query(), h.Location)
 	view := MessagesView{Form: form, location: h.Location}
 
 	hosts, err := h.Store.Hostnames(ctx)
@@ -280,7 +288,7 @@ func (h *handler) neighbours(ctx context.Context, query url.Values, view *Detail
 		}
 		return
 	}
-	form, filter, _ := parseMessagesQuery(query)
+	form, filter, _ := parseMessagesQuery(query, h.Location)
 	view.ListQuery = form.values().Encode()
 	now := h.Now()
 	for _, step := range []struct {
