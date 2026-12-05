@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const { test, expect } = require('@playwright/test');
-const { watchConsole, signIn, addMessage, providerLogouts, nav } = require('./helpers');
+const {
+  watchConsole,
+  signIn,
+  addMessage,
+  providerLogouts,
+  serviceDeletions,
+  clearServiceDeletions,
+  deleteHost,
+  nav,
+} = require('./helpers');
 
 test('sign-in protects the pages and returns to the requested page', async ({ page }) => {
   const problems = watchConsole(page);
@@ -295,4 +304,42 @@ test('the theme choice is kept across pages', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto('/hosts');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('hosts: delete a host after navigating there through the sidebar', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  await page.goto('/');
+  await signIn(page);
+  // Boosted navigation (hx-boost): the page is swapped in, not loaded.
+  await nav(page, 'Hosts').click();
+  await expect(page).toHaveURL('http://127.0.0.1:4173/hosts');
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+
+  // Cancel closes the dialog without a request.
+  await page.getByRole('button', { name: 'Delete host nas' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-field="messageCount"]')).not.toBeEmpty();
+  await expect(dialog.locator('[data-field="lastSeen"]')).not.toBeEmpty();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+
+  await deleteHost(page, 'nas', 'Delete messages');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Deleted the messages of nas: 4 messages, 2 files.',
+  );
+  // The list is swapped in again; the buttons still work.
+  await deleteHost(page, 'nas', 'Remove host completely');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows.',
+  );
+  expect(await serviceDeletions(request)).toEqual([
+    { host: 'nas', removeHost: false },
+    { host: 'nas', removeHost: true },
+  ]);
+  expect(problems).toEqual([]);
 });

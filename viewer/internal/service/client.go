@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package service reads the health report of the Phylax Syslog Service
-// (GET /health, docs/monitoring.md).
+// (GET /health, docs/monitoring.md) and forwards host deletions to it.
 package service
 
 import (
@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -72,27 +74,40 @@ type DeleteHostResponse struct {
 	DurationMs         int64 `json:"durationMs"`
 }
 
-// DeleteHostMessages deletes all messages for a host (and optionally the host entry)
-// by calling the service's DELETE endpoint with the shared secret token.
+// StatusError is a non-200 answer of the service's delete routes.
+type StatusError struct {
+	Code int
+	Body string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("service answered %d: %s", e.Code, e.Body)
+}
+
+// DeleteHostMessages deletes all messages and log files of a host, with
+// deleteHostEntry also the host entry and its message count history, through
+// the service's DELETE routes with the shared secret token.
 func (c *Client) DeleteHostMessages(ctx context.Context, hostname, token string, deleteHostEntry bool) (DeleteHostResponse, error) {
 	var resp DeleteHostResponse
 	if !c.Configured() {
 		return resp, fmt.Errorf("service not configured")
 	}
 
-	path := fmt.Sprintf("/api/hosts/%s/messages", hostname)
-	if deleteHostEntry {
-		path = fmt.Sprintf("/api/hosts/%s", hostname)
+	path := "/api/hosts/" + url.PathEscape(hostname)
+	if !deleteHostEntry {
+		path += "/messages"
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.BaseURL+path, nil)
 	if err != nil {
 		return resp, err
 	}
-
 	req.Header.Set("Authorization", "Bearer "+token)
 
-	httpResp, err := c.HTTP.Do(req)
+	// A deletion can take longer than the health check's client timeout.
+	client := *c.HTTP
+	client.Timeout = 0
+	httpResp, err := client.Do(req)
 	if err != nil {
 		return resp, err
 	}
@@ -100,12 +115,10 @@ func (c *Client) DeleteHostMessages(ctx context.Context, hostname, token string,
 
 	if httpResp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(httpResp.Body, 1024))
-		return resp, fmt.Errorf("service error: %s, body: %s", httpResp.Status, string(body))
+		return resp, &StatusError{Code: httpResp.StatusCode, Body: strings.TrimSpace(string(body))}
 	}
-
 	if err := json.NewDecoder(io.LimitReader(httpResp.Body, 1<<20)).Decode(&resp); err != nil {
 		return resp, fmt.Errorf("invalid response: %w", err)
 	}
-
 	return resp, nil
 }

@@ -901,7 +901,10 @@ type HostsView struct {
 	Error       string
 	Hosts       []HostRow
 	QuietAfter  time.Duration
-	location    *time.Location
+	// CanDelete shows the delete button and dialog (sign-in, service and
+	// SERVICE_API_TOKEN configured).
+	CanDelete bool
+	location  *time.Location
 }
 
 func newHostsView(hosts []store.Host, now time.Time, quietAfter time.Duration, location *time.Location) HostsView {

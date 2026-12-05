@@ -20,9 +20,6 @@ templ Layout(meta PageMeta) {
 			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
-			if meta.Nav == "hosts" {
-				<script src={ assetURL(ctx, meta.AssetVersion, "/static/delete-host.js") } defer></script>
-			}
 		</head>
 		<body hx-boost="true">
 			<div class="app-shell">

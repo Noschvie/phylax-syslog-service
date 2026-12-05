@@ -6,7 +6,9 @@
 // form and records logouts. /test/messages adds a message to the viewer's
 // test database (live view). /test/service/health stands in for the health
 // report of the syslog service (SYSLOG_SERVICE_URL, service page and status
-// bar), with fixed values for the screenshots.
+// bar), with fixed values for the screenshots. /test/service/api/hosts/…
+// stands in for the service's delete routes (SERVICE_API_TOKEN e2e-service-token):
+// it records the deletions (/test/deletions) and deletes nothing.
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
@@ -29,6 +31,9 @@ const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLen
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'e2e-key', use: 'sig', alg: 'RS256' };
 const codes = new Map();
 let logouts = [];
+let deletions = [];
+const serviceToken = 'e2e-service-token';
+const deletePrefix = '/test/service/api/hosts/';
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -88,6 +93,26 @@ const server = http.createServer(async (req, res) => {
           retention: { status: 'degraded', message: 'last run failed' },
         },
       });
+    }
+    if (p.startsWith(deletePrefix) && req.method === 'DELETE') {
+      if (req.headers.authorization !== `Bearer ${serviceToken}`) {
+        return json(res, 401, { error: 'unauthorized' });
+      }
+      const rest = url.pathname.slice(deletePrefix.length);
+      const removeHost = !rest.endsWith('/messages');
+      const host = decodeURIComponent(removeHost ? rest : rest.slice(0, -'/messages'.length));
+      deletions.push({ host, removeHost });
+      return json(res, 200, {
+        deletedMessages: 4,
+        deletedFiles: 2,
+        deletedHistoryRows: removeHost ? 3 : 0,
+        durationMs: 5,
+      });
+    }
+    if (p === '/test/deletions' && req.method === 'GET') return json(res, 200, deletions);
+    if (p === '/test/deletions' && req.method === 'DELETE') {
+      deletions = [];
+      return json(res, 200, {});
     }
     if (p === '/test/logouts' && req.method === 'GET') return json(res, 200, logouts);
     if (p === '/test/logouts' && req.method === 'DELETE') {

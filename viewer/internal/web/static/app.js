@@ -487,3 +487,144 @@
 		link.click();
 	});
 })();
+
+// Hosts page: delete a host. One delegated handler for the buttons, so it
+// works after boosted navigation and after the list is swapped; the dialog
+// is rendered once by the server (form action with BASE_PATH, CSRF token)
+// and only when deleting is possible (sign-in, service, SERVICE_API_TOKEN).
+(() => {
+	const dialogOf = () => document.getElementById("delete-host-dialog");
+
+	const toast = (text) => {
+		const el = document.createElement("div");
+		el.className = "toast";
+		el.setAttribute("role", "status");
+		el.textContent = text;
+		document.body.appendChild(el);
+		setTimeout(() => el.remove(), 8000);
+	};
+
+	const plural = (count, word) => `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+
+	const updateConfirm = (dialog) => {
+		const form = dialog.querySelector("form");
+		const expected = form.elements.hostname.value;
+		const typed = dialog.querySelector("#confirm-hostname").value.trim();
+		form.querySelector('button[type="submit"]').disabled = form.dataset.busy === "true" || expected === "" || typed !== expected;
+	};
+
+	const open = (button) => {
+		const dialog = dialogOf();
+		if (!dialog) return;
+		const data = button.dataset;
+		const form = dialog.querySelector("form");
+		const device = data.device && data.device !== "-" ? data.device : "";
+		const fields = { hostname: data.hostname, device, messageCount: data.messageCount, firstSeen: data.firstSeen, lastSeen: data.lastSeen };
+		for (const [name, value] of Object.entries(fields)) {
+			const field = dialog.querySelector(`[data-field="${name}"]`);
+			if (field) field.textContent = value || "";
+		}
+		dialog.querySelector('[data-row="device"]').hidden = device === "";
+		form.reset();
+		form.elements.hostname.value = data.hostname || "";
+		form.dataset.busy = "false";
+		const error = dialog.querySelector(".dialog-error");
+		error.hidden = true;
+		error.textContent = "";
+		updateConfirm(dialog);
+		dialog.showModal();
+		dialog.querySelector("#confirm-hostname").focus();
+	};
+
+	// Reloads the content of the hosts page without a full page load.
+	const refresh = () => {
+		const url = window.location.pathname + window.location.search;
+		if (window.htmx && document.querySelector(".page-body")) {
+			window.htmx.ajax("GET", url, { target: ".page-body", select: ".page-body", swap: "outerHTML" });
+		} else {
+			window.location.reload();
+		}
+	};
+
+	const submit = async (dialog, form) => {
+		const button = form.querySelector('button[type="submit"]');
+		const error = dialog.querySelector(".dialog-error");
+		const label = button.textContent;
+		form.dataset.busy = "true";
+		button.disabled = true;
+		button.textContent = "Deleting…";
+		error.hidden = true;
+		try {
+			const response = await fetch(form.action, {
+				method: "POST",
+				body: new URLSearchParams(new FormData(form)),
+				credentials: "same-origin",
+				headers: { Accept: "application/json" },
+			});
+			let result = {};
+			try {
+				result = await response.json();
+			} catch {
+				// not JSON (e.g. a proxy error page)
+			}
+			if (!response.ok) {
+				throw new Error(result.error || `The viewer answered ${response.status}.`);
+			}
+			const host = form.elements.hostname.value;
+			const removed = form.elements.variant.value === "removeHost";
+			dialog.close();
+			const parts = [plural(result.deletedMessages || 0, "message"), plural(result.deletedFiles || 0, "file")];
+			if (removed) parts.push(plural(result.deletedHistoryRows || 0, "history row"));
+			toast(`${removed ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.`);
+			refresh();
+		} catch (err) {
+			error.textContent = err instanceof Error && err.message ? err.message : "The deletion failed.";
+			error.hidden = false;
+		} finally {
+			form.dataset.busy = "false";
+			button.textContent = label;
+			updateConfirm(dialog);
+		}
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest(".delete-host-btn");
+		if (button) {
+			event.preventDefault();
+			open(button);
+			return;
+		}
+		const close = target.closest("#delete-host-dialog [data-dialog-close]");
+		if (close) {
+			const dialog = dialogOf();
+			if (dialog && dialog.querySelector("form").dataset.busy !== "true") dialog.close();
+		}
+	});
+
+	document.addEventListener("input", (event) => {
+		const target = event.target;
+		if (target instanceof Element && target.id === "confirm-hostname") {
+			const dialog = target.closest("dialog");
+			if (dialog) updateConfirm(dialog);
+		}
+	});
+
+	document.addEventListener("submit", (event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement) || form.id !== "delete-host-form") return;
+		event.preventDefault();
+		const dialog = form.closest("dialog");
+		if (form.dataset.busy === "true" || form.querySelector('button[type="submit"]').disabled) return;
+		submit(dialog, form);
+	});
+
+	// Esc while a deletion runs must not hide the dialog with its result.
+	document.addEventListener("cancel", (event) => {
+		const dialog = event.target;
+		if (dialog instanceof HTMLDialogElement && dialog.id === "delete-host-dialog" && dialog.querySelector("form").dataset.busy === "true") {
+			event.preventDefault();
+		}
+	}, true);
+})();

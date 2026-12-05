@@ -5,8 +5,11 @@ package service
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -59,5 +62,43 @@ func TestHealthErrors(t *testing.T) {
 	}
 	if (&Client{}).Configured() || !New("http://x").Configured() {
 		t.Error("Configured")
+	}
+}
+
+func TestDeleteHostMessages(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.EscapedPath()+" "+r.Header.Get("Authorization"))
+		if strings.Contains(r.URL.Path, "busy") {
+			http.Error(w, "already running", http.StatusConflict)
+			return
+		}
+		_, _ = io.WriteString(w, `{"deletedMessages":4,"deletedFiles":2,"deletedHistoryRows":1,"durationMs":9}`)
+	}))
+	defer srv.Close()
+	c := New(srv.URL)
+
+	resp, err := c.DeleteHostMessages(context.Background(), "nas", "tok", false)
+	if err != nil || resp != (DeleteHostResponse{DeletedMessages: 4, DeletedFiles: 2, DeletedHistoryRows: 1, DurationMs: 9}) {
+		t.Fatalf("delete messages: %+v, %v", resp, err)
+	}
+	if _, err := c.DeleteHostMessages(context.Background(), "a b/c", "tok", true); err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.DeleteHostMessages(context.Background(), "busy", "tok", true)
+	var status *StatusError
+	if !errors.As(err, &status) || status.Code != http.StatusConflict {
+		t.Errorf("conflict: %v", err)
+	}
+	want := []string{
+		"DELETE /api/hosts/nas/messages Bearer tok",
+		"DELETE /api/hosts/a%20b%2Fc Bearer tok",
+		"DELETE /api/hosts/busy Bearer tok",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := New("").DeleteHostMessages(context.Background(), "nas", "tok", false); err == nil {
+		t.Error("unconfigured client did not fail")
 	}
 }

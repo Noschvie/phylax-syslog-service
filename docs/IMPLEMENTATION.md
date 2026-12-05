@@ -50,10 +50,13 @@ The service provides two DELETE API endpoints for authenticated requests:
 The viewer forwards delete requests to the service with proper authorization and CSRF protection.
 
 **Authorization Flow**:
-1. User must be signed in with the `syslog-viewer` client role
-2. POST request includes CSRF token from session
-3. Viewer validates session and CSRF token
-4. Viewer forwards request to service with `SERVICE_API_TOKEN`
+1. Deleting is offered only with sign-in (`OIDC_ISSUER_URL`), a configured service (`SYSLOG_SERVICE_URL`) and `SERVICE_API_TOKEN` in the viewer; otherwise the button and dialog are not rendered and `POST /api/delete-host` answers 404 (#132)
+2. User must be signed in with the `syslog-viewer` client role
+3. POST request includes CSRF token from session
+4. Viewer validates session and CSRF token
+5. Viewer forwards request to service with `SERVICE_API_TOKEN`; the hostname is path-escaped
+
+The answer is JSON (`deletedMessages`, `deletedFiles`, `deletedHistoryRows`, `durationMs`, or `error` with a message for the dialog). Service errors are answered with 502 and a short explanation (404: unknown host or token missing in the service, 401/403: tokens differ, 409: deletion already running).
 
 **Key Implementation Files**:
 - `../viewer/internal/service/client.go` - Added `DeleteHostMessages()` method
@@ -88,14 +91,14 @@ The viewer forwards delete requests to the service with proper authorization and
 - Delete button disabled until confirmation text matches
 - Proper ARIA labels on all controls
 
-**JavaScript Handler** (`../viewer/internal/web/static/delete-host.js`):
-- Handles click events on delete buttons
-- Shows/hides modal dialog
-- Validates hostname confirmation input
-- Sends POST request via fetch API
-- Shows success toast with deleted count and duration
-- Reloads page after success
-- Displays error messages on failure
+**JavaScript Handler** (in `../viewer/internal/web/static/app.js`, #132):
+- One delegated click handler on `document`, so the buttons work after the boosted navigation of the sidebar (`hx-boost`) and after the list was swapped
+- Fills the server-rendered dialog from the button's `data-*` attributes and opens it
+- Enables the Delete button only when the typed hostname matches
+- Sends the form via fetch (form `action` already contains `BASE_PATH`)
+- Shows a toast with the deleted messages, files and history rows
+- Reloads the hosts page content via htmx instead of a full page reload
+- Shows errors inside the dialog
 
 **Styling** (`../viewer/internal/web/static/app.css`):
 - Dialog styled with design system tokens
@@ -105,9 +108,8 @@ The viewer forwards delete requests to the service with proper authorization and
 - Responsive layout
 
 **Template Updates**:
-- `../viewer/internal/web/hosts.templ` - Added delete button column
-- `../viewer/internal/web/layout.templ` - Conditional script loading for Hosts page
-- `../viewer/internal/web/delete_host.templ` - Dialog component (reference template)
+- `../viewer/internal/web/hosts.templ` - Delete button column and the dialog, only when `HostsView.CanDelete`
+- `../viewer/internal/web/delete_host.templ` - Dialog component (form action via `appURL`, CSRF token from the page meta, no inline script)
 
 ## Configuration
 
@@ -188,8 +190,8 @@ Possible improvements:
 
 ## Deployment Notes
 
-1. Update docker-compose.yml to pass `SERVICE_API_TOKEN` to both containers
-2. Ensure both service and viewer have matching token value
+1. Set `SERVICE_API_TOKEN` in `.env` (e.g. `openssl rand -hex 32`); `docker-compose.yml` and `docker-compose_dev.yml` pass it to both containers
+2. Set `HEALTH_HOST=0.0.0.0` so the viewer reaches the service, and enable sign-in in the viewer
 3. Consider rotating token periodically
 4. Monitor delete operation durations via metrics
 5. Test delete flow in staging before production deployment

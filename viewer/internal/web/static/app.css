@@ -714,172 +714,88 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .fit-viewport .col-message { width: auto; max-width: none; }
 .fit-viewport .message-text { overflow: visible; text-overflow: clip; }
 
-/* Delete host dialog and button styles */
+/* Delete host: button in the hosts table, confirmation dialog, result toast */
 .delete-host-btn {
-	background: none;
-	border: none;
-	color: var(--muted);
-	cursor: pointer;
-	padding: 4px 8px;
 	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 4px;
 	min-width: 44px;
 	min-height: 44px;
+	align-items: center;
+	justify-content: center;
+	padding: 4px 8px;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
 	transition: color 0.2s, background-color 0.2s;
 }
-
-.delete-host-btn:hover {
-	background-color: var(--accent-soft);
-	color: var(--accent);
-}
-
-.delete-host-btn .icon {
-	width: 20px;
-	height: 20px;
-	fill: currentColor;
-}
+.delete-host-btn:hover, .delete-host-btn:focus-visible { background-color: var(--bad-soft); color: var(--bad); }
+.delete-host-btn .icon { width: 20px; height: 20px; fill: currentColor; }
+.col-actions { width: 44px; padding: 0 !important; text-align: center; }
 
 dialog.delete-dialog {
-	border: none;
-	border-radius: var(--radius);
-	box-shadow: var(--shadow);
+	width: min(520px, calc(100vw - 32px));
+	max-height: calc(100dvh - 32px);
 	padding: 0;
-	max-width: 500px;
-	width: 90vw;
-}
-
-dialog.delete-dialog::backdrop {
-	background-color: rgb(0 0 0 / 50%);
-}
-
-.dialog-content {
-	padding: 24px;
-	font-size: var(--fs-body);
-	line-height: var(--lh-body);
-}
-
-.dialog-content h2 {
-	margin: 0 0 16px 0;
-	font-size: var(--fs-h2-lg);
-	font-weight: 600;
-}
-
-.dialog-content p {
-	margin: 8px 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow);
 	color: var(--ink);
 }
-
-fieldset {
-	border: none;
-	padding: 0;
-	margin: 16px 0;
-}
-
-fieldset legend {
-	font-size: var(--fs-h2);
-	font-weight: 600;
-	margin-bottom: 12px;
-	padding: 0;
-}
-
-fieldset label {
-	display: flex;
-	align-items: center;
-	margin: 8px 0;
-	cursor: pointer;
-}
-
-fieldset input[type="radio"] {
-	margin-right: 8px;
-	cursor: pointer;
-}
-
-.warning-box {
-	background-color: var(--accent-soft);
-	border-left: 4px solid var(--accent);
-	padding: 12px 16px;
-	margin: 16px 0;
-	border-radius: 4px;
-}
-
-.warning-box strong {
-	color: var(--accent);
-	display: block;
-	margin-bottom: 8px;
-}
-
-.warning-box p {
-	margin: 0;
-	font-size: var(--fs-meta);
-}
-
-.confirm-box {
-	margin: 16px 0;
-}
-
-.confirm-box label {
-	display: flex;
-	flex-direction: column;
-	font-size: var(--fs-meta);
-	font-weight: 500;
-}
-
-.confirm-box input[type="text"] {
-	margin-top: 8px;
+dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
+.delete-dialog .dialog-content { padding: 24px; font-size: var(--fs-body); line-height: var(--lh-body); }
+.delete-dialog h2 { margin: 0 0 12px; font-size: var(--fs-h2-lg); font-weight: 600; }
+.delete-host-facts { display: grid; gap: 4px; margin: 0 0 16px; }
+.delete-host-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.delete-host-facts dt { color: var(--muted); }
+.delete-host-facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.delete-dialog fieldset { margin: 16px 0; padding: 0; border: none; }
+.delete-dialog legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.delete-dialog fieldset label { display: flex; min-height: 44px; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.delete-dialog fieldset input[type="radio"] { margin: 4px 0 0; cursor: pointer; }
+.delete-dialog .warning-box { margin: 16px 0; padding: 12px 16px; border-left: 4px solid var(--bad); border-radius: 4px; background-color: var(--bad-soft); }
+.delete-dialog .warning-box strong { display: block; margin-bottom: 4px; color: var(--bad); }
+.delete-dialog .warning-box p { margin: 0; font-size: var(--fs-meta); }
+.delete-dialog .confirm-box { display: flex; margin: 16px 0; flex-direction: column; gap: 8px; }
+.delete-dialog .confirm-box label { font-size: var(--fs-meta); font-weight: 500; }
+.delete-dialog .confirm-box input {
+	min-height: 44px;
 	padding: 8px 12px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-strong);
 	border-radius: 4px;
-	font-family: var(--font-mono);
-	font-size: var(--fs-body);
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 var(--fs-body) var(--font-mono);
 }
-
-.dialog-buttons {
-	display: flex;
-	gap: 12px;
-	justify-content: flex-end;
-	margin-top: 24px;
-}
-
-dialog button {
+.delete-dialog .dialog-error { margin: 0 0 12px; color: var(--bad); font-weight: 500; }
+.delete-dialog .dialog-buttons { display: flex; margin-top: 20px; justify-content: flex-end; gap: 12px; }
+.delete-dialog .dialog-buttons button {
+	min-height: 44px;
 	padding: 8px 16px;
 	border: 1px solid var(--line);
 	border-radius: 4px;
 	font-size: var(--fs-ui);
 	font-weight: 500;
 	cursor: pointer;
-	transition: background-color 0.2s, color 0.2s;
 }
+.delete-dialog button.secondary { background-color: var(--surface); color: var(--ink); }
+.delete-dialog button.secondary:hover { background-color: var(--surface-soft); }
+.delete-dialog button.danger { border-color: var(--bad); background-color: var(--bad); color: var(--surface); }
+.delete-dialog button:disabled { cursor: not-allowed; opacity: 0.5; }
 
-dialog button.secondary {
-	background-color: var(--surface);
+.toast {
+	position: fixed;
+	z-index: 30;
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	max-width: min(420px, calc(100vw - 32px));
+	padding: 12px 16px;
+	border: 1px solid var(--good);
+	border-radius: var(--radius);
+	background: var(--good-soft);
+	box-shadow: var(--shadow);
 	color: var(--ink);
-	border: 1px solid var(--line);
-}
-
-dialog button.secondary:hover {
-	background-color: var(--surface-soft);
-}
-
-dialog button.danger {
-	background-color: #d32f2f;
-	color: white;
-	border: none;
-}
-
-dialog button.danger:hover:not(:disabled) {
-	background-color: #c62828;
-}
-
-dialog button:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-
-.col-actions {
-	text-align: center;
-	width: 44px;
-	padding: 0 !important;
+	font-size: var(--fs-meta);
 }
 

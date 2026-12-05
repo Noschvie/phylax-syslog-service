@@ -29,6 +29,13 @@ func authServer(t *testing.T) (*httptest.Server, *authtest.Provider) {
 // authServerAt runs the viewer below basePath ("" for the root).
 func authServerAt(t *testing.T, basePath string) (*httptest.Server, *authtest.Provider) {
 	t.Helper()
+	return authServerWith(t, basePath, nil)
+}
+
+// authServerWith is authServerAt with changes to the dependencies (service,
+// token) applied by adjust before the handler is built.
+func authServerWith(t *testing.T, basePath string, adjust func(*Dependencies)) (*httptest.Server, *authtest.Provider) {
+	t.Helper()
 	provider := authtest.New(t)
 	viewer := httptest.NewUnstartedServer(nil)
 	viewer.Start()
@@ -42,7 +49,7 @@ func authServerAt(t *testing.T, basePath string) (*httptest.Server, *authtest.Pr
 		CookieSecure: false,
 		BasePath:     basePath,
 	})
-	viewer.Config.Handler = NewHandler(Dependencies{
+	deps := Dependencies{
 		Store:    fixtureStore(t),
 		Service:  service.New(""),
 		Auth:     svc,
@@ -51,7 +58,11 @@ func authServerAt(t *testing.T, basePath string) (*httptest.Server, *authtest.Pr
 		Version:  "test",
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:      func() time.Time { return fixtureNow },
-	})
+	}
+	if adjust != nil {
+		adjust(&deps)
+	}
+	viewer.Config.Handler = NewHandler(deps)
 	return viewer, provider
 }
 

@@ -29,6 +29,8 @@ const common = {
   OIDC_COOKIE_SECURE: 'false',
   // health report of the Keycloak test double (mock-oidc.js)
   SYSLOG_SERVICE_URL: 'http://127.0.0.1:4174/test/service',
+  // delete routes of the test double (mock-oidc.js): enables deleting hosts
+  SERVICE_API_TOKEN: 'e2e-service-token',
   BASE_PATH: '',
   TZ: 'UTC',
   NO_PROXY: '127.0.0.1,localhost',
