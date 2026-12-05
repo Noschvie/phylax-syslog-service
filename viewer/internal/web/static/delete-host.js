@@ -51,11 +51,11 @@ document.addEventListener('DOMContentLoaded', function() {
 						<legend>What do you want to do?</legend>
 						<label>
 							<input type="radio" name="variant" value="deleteMessages" checked />
-							Delete messages (host stays in list with 0 messages)
+							Delete messages (host stays in list with 0 messages; its counts in the daily chart are kept)
 						</label>
 						<label>
 							<input type="radio" name="variant" value="removeHost" />
-							Remove host completely (and all its messages)
+							Remove host completely (and all its messages; its counts are also removed from the daily chart history)
 						</label>
 					</fieldset>
 					
@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				}
 				
 				const result = await response.json();
-				alert(`Deleted ${result.deletedMessages} messages and ${result.deletedFiles} files in ${result.durationMs}ms.`);
+				alert(`Deleted ${result.deletedMessages} messages, ${result.deletedFiles} files and ${result.deletedHistoryRows || 0} history rows in ${result.durationMs}ms.`);
 				dialog.close();
 				location.reload();
 			} catch (error) {

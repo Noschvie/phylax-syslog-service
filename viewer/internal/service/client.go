@@ -66,9 +66,10 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 
 // DeleteHostResponse is the response from the service DELETE endpoints.
 type DeleteHostResponse struct {
-	DeletedMessages int   `json:"deletedMessages"`
-	DeletedFiles    int   `json:"deletedFiles"`
-	DurationMs      int64 `json:"durationMs"`
+	DeletedMessages    int   `json:"deletedMessages"`
+	DeletedFiles       int   `json:"deletedFiles"`
+	DeletedHistoryRows int   `json:"deletedHistoryRows"`
+	DurationMs         int64 `json:"durationMs"`
 }
 
 // DeleteHostMessages deletes all messages for a host (and optionally the host entry)

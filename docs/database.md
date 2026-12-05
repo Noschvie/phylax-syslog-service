@@ -113,7 +113,7 @@ SELECT hostname, sum(c) FROM (
 
 ### `message_stats_history`
 
-Message counts per hour, host and severity like `message_stats_hourly` (version 4), but **independent of the message retention**: only the insert trigger `messages_stats_history_insert` writes it; there is deliberately no delete or update trigger, so deleting messages (retention, host deletion) does not change it. Its own retention `SYSLOG_STATS_RETENTION_DAYS` removes old buckets. It is the data source for counts over longer ranges than the messages cover, e.g. the messages per day of the last 31 days.
+Message counts per hour, host and severity like `message_stats_hourly` (version 4), but **independent of the message retention**: only the insert trigger `messages_stats_history_insert` writes it; there is deliberately no delete or update trigger, so deleting messages (retention, *Delete messages* of a host) does not change it. Its own retention `SYSLOG_STATS_RETENTION_DAYS` removes old buckets, and *Remove host* (`DELETE /api/hosts/{host}`) deletes all rows of that host explicitly, in batches along the primary key and, for the last rows, in one transaction with the `hosts` entry. It is the data source for counts over longer ranges than the messages cover, e.g. the messages per day of the last 31 days.
 
 Columns, primary key and `-1` for "no severity" as in `message_stats_hourly`; `count` is the number of messages received in this hour, also when they have been deleted since.
 
