@@ -14,7 +14,7 @@ services:
         VERSION: dev
     image: phylax-syslog-service:dev
     container_name: phylax-syslog
-    # Unprivileged user; must own ./volumes/logs and ./volumes/data
+    # Unprivileged user; must own ./volumes/logs, ./volumes/service-log and ./volumes/data
     user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
     env_file:
       - path: .env
@@ -22,6 +22,11 @@ services:
     environment:
       - LOG_FORMAT=${LOG_FORMAT:-text}
       - LOG_LEVEL=${LOG_LEVEL:-debug}
+      # Service log also as file (empty in .env = stdout only)
+      - SERVICE_LOG_FILE=${SERVICE_LOG_FILE-/var/log/phylax-service/phylax-syslog-service.log}
+      - SERVICE_LOG_MAX_SIZE=${SERVICE_LOG_MAX_SIZE:-10}
+      - SERVICE_LOG_MAX_BACKUPS=${SERVICE_LOG_MAX_BACKUPS:-5}
+      - SERVICE_LOG_MAX_AGE=${SERVICE_LOG_MAX_AGE:-30}
       - SYSLOG_PORT=${SYSLOG_PORT:-514}
       - SYSLOG_UDP_BUFFER_SIZE=${SYSLOG_UDP_BUFFER_SIZE:-1048576}
       - SYSLOG_LOG_DIR=${SYSLOG_LOG_DIR:-/var/log/syslog}
@@ -34,8 +39,11 @@ services:
       - SYSLOG_DB_PATH=${SYSLOG_DB_PATH:-/var/lib/phylax/syslog.db}
       - SYSLOG_DB_FLUSH_INTERVAL=${SYSLOG_DB_FLUSH_INTERVAL:-1000}
       - SYSLOG_DB_RETENTION_DAYS=${SYSLOG_DB_RETENTION_DAYS:-14}
+      - SYSLOG_STATS_RETENTION_DAYS=${SYSLOG_STATS_RETENTION_DAYS:-400}
       - HEALTH_HOST=${HEALTH_HOST:-127.0.0.1}
       - HEALTH_PORT=${HEALTH_PORT:-8091}
+      # Shared secret of the delete routes (Hosts page of the viewer); empty = off
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN:-}
       - HEARTBEAT_ENABLED=${HEARTBEAT_ENABLED:-false}
       - HEARTBEAT_PORT=${HEARTBEAT_PORT:-11514}
       - HEARTBEAT_INTERVAL=${HEARTBEAT_INTERVAL:-5000}
@@ -49,6 +57,7 @@ services:
       # - "127.0.0.1:8091:8091"
     volumes:
       - ./volumes/logs:/var/log/syslog        # Log files
+      - ./volumes/service-log:/var/log/phylax-service  # Service log (SERVICE_LOG_FILE)
       - ./volumes/data:/var/lib/phylax        # Message database (SYSLOG_DB_ENABLED)
     deploy:
       resources:
@@ -90,6 +99,9 @@ services:
     environment:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8091}
+      # Deleting hosts: same token as the service, needs sign-in and
+      # HEALTH_HOST=0.0.0.0 (viewer/README.md, "Deleting hosts")
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN:-}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
       - BASE_PATH=${BASE_PATH:-}
       # Optional device list (viewer/README.md, "Device names"); put the file

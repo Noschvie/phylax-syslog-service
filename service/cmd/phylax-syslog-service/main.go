@@ -137,7 +137,7 @@ func main() {
 		},
 		Version: Version,
 	})
-	httpServer := httpapi.NewServer(cfg, logger, getHealth, metrics.Registry)
+	httpServer := httpapi.NewServer(cfg, logger, getHealth, metrics.Registry, fileWriter, dbWriter)
 
 	// Start file writer
 	if err := fileWriter.Start(); err != nil {
@@ -250,6 +250,9 @@ func main() {
 		logger.Debug("http server shutdown")
 
 		logger.Info("graceful shutdown complete")
+		if err := logger.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to close service log file: %v\n", err)
+		}
 		exitCode = 0
 	}()
 

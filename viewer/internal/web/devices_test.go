@@ -61,7 +61,7 @@ func renderRow(t *testing.T, ctx context.Context, m store.Message) (head, row st
 	}
 	head = b.String()
 	b.Reset()
-	if err := messageRow(m, time.UTC, "/messages?host=x", false).Render(ctx, &b); err != nil {
+	if err := messageRow(m, time.UTC, detailLink(m.ID), "/messages?host=x", false).Render(ctx, &b); err != nil {
 		t.Fatal(err)
 	}
 	return head, b.String()
@@ -115,13 +115,13 @@ func TestPagesShowDeviceNames(t *testing.T) {
 
 	_, body = get(t, h, "/hosts")
 	assertContains(t, body,
-		`<th class="col-device">DEVICE</th>`,
+		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE</button></th>`,
 		`<td class="col-device">Garden Control</td>`,
 		`<td class="col-device">Old Display</td>`,
 	)
 
 	_, body = get(t, h, "/messages?host=tasmota-A1B2C3")
-	id := regexp.MustCompile(`href="/messages/(\d+)"`).FindStringSubmatch(body)
+	id := regexp.MustCompile(`href="/messages/(\d+)[?"]`).FindStringSubmatch(body)
 	if id == nil {
 		t.Fatal("no detail link for tasmota-A1B2C3")
 	}
@@ -129,7 +129,7 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	assertContains(t, body, `<dt>Device</dt><dd>Garden Control <span class="field-note">192.168.1.22 · firmware 16.0.0</span></dd>`)
 
 	_, body = get(t, h, "/messages?host=router")
-	id = regexp.MustCompile(`href="/messages/(\d+)"`).FindStringSubmatch(body)
+	id = regexp.MustCompile(`href="/messages/(\d+)[?"]`).FindStringSubmatch(body)
 	if id == nil {
 		t.Fatal("no detail link for router")
 	}

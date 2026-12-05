@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const { test, expect } = require('@playwright/test');
-const { watchConsole, signIn, addMessage, providerLogouts, nav } = require('./helpers');
+const {
+  watchConsole,
+  signIn,
+  addMessage,
+  providerLogouts,
+  serviceDeletions,
+  clearServiceDeletions,
+  deleteHost,
+  nav,
+} = require('./helpers');
 
 test('sign-in protects the pages and returns to the requested page', async ({ page }) => {
   const problems = watchConsole(page);
@@ -49,6 +58,81 @@ test('navigation, filters and message detail', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('message detail: whole row, older and newer, JSON and copy', async ({ page, context }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages?host=nas&range=all');
+  await signIn(page);
+  const rows = page.locator('.message-table tbody tr');
+  await expect(rows).toHaveCount(4);
+
+  // A click on the message text opens the detail page; the filter goes along.
+  await rows.first().locator('.col-message').click();
+  await expect(page).toHaveURL(/\/messages\/10\?host=nas&range=all$/);
+  await expect(page.locator('.step-scope')).toContainText('within the filtered list');
+  await expect(page.locator('.step-nav')).toContainText('Newer ›');
+  await expect(page.locator('a[rel="next"]')).toHaveCount(0);
+
+  // ← older, → newer; not while text is selected.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/\/messages\/9\?host=nas&range=all$/);
+  await page.locator('a[rel="prev"]').click();
+  await expect(page).toHaveURL(/\/messages\/8\?host=nas&range=all$/);
+  // Wait for the boosted swap to settle before selecting, or the selection is lost.
+  await expect(page.locator('a[rel="next"]')).toHaveAttribute('href', /\/messages\/9\?/);
+  await page.waitForFunction(
+    () => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling'),
+  );
+  await page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('[data-message-raw]'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await expect.poll(() => page.evaluate(() => window.getSelection().toString())).not.toBe('');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/\/messages\/8\?host=nas&range=all$/);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/\/messages\/9\?host=nas&range=all$/);
+
+  // The host link in a row keeps its own target.
+  await page.goto('/messages?range=all&host=tasmota-9FBF00');
+  await page.locator('.message-table tbody tr').last().locator('.col-host a').click();
+  await expect(page).toHaveURL(/\/messages\?.*host=tasmota-9FBF00/);
+
+  // Tasmota JSON: formatted by default, the raw text one click away.
+  await page.goto('/messages/3');
+  await expect(page.locator('.message-prefix')).toHaveText('MQT: tele/tasmota_9FBF00/STATE =');
+  await expect(page.locator('.message-json')).toHaveText('{\n  "POWER": "ON"\n}');
+  await expect(page.locator('[data-message-raw]')).toBeHidden();
+  await page.getByRole('button', { name: 'Raw', exact: true }).click();
+  await expect(page.locator('[data-message-raw]')).toBeVisible();
+  await expect(page.locator('.message-json')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Copy text and permalink (127.0.0.1 is a secure context).
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy text' }).click();
+  await expect(page.locator('[data-copy-status]')).toHaveText('Text copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'MQT: tele/tasmota_9FBF00/STATE = {"POWER":"ON"}',
+  );
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('[data-copy-status]')).toHaveText('Link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'http://127.0.0.1:4173/messages/3',
+  );
+
+  // Similar messages: same host and tag in the last 24 hours.
+  await expect(
+    page.getByRole('link', { name: /messages with tag tasmota in the last 24 h/ }),
+  ).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test('status bar and service page', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/');
@@ -67,6 +151,88 @@ test('status bar and service page', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Service', exact: true })).toBeVisible();
   await expect(page.locator('.check-list li')).toHaveCount(4);
   await expect(page.locator('.check-list')).toContainText('last run failed');
+  expect(problems).toEqual([]);
+});
+
+// Count in the accessible name of a day bar: "Sat 5 Dec 2026: 12 messages, …".
+function dayTotal(label) {
+  return Number(/: ([\d,]+) messages?,/.exec(label)[1].replace(/,/g, ''));
+}
+
+test('messages per day: next to the 24 h chart, a bar opens the day', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  const hourly = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Messages per hour' }),
+  });
+  const daily = page.locator('.daily-panel');
+  await expect(daily.getByRole('heading', { name: 'Messages per day' })).toBeVisible();
+  await expect(daily.locator('.day-bar')).toHaveCount(31);
+
+  // Desktop: side by side.
+  const hourlyBox = await hourly.boundingBox();
+  const dailyBox = await daily.boundingBox();
+  expect(Math.abs(dailyBox.y - hourlyBox.y)).toBeLessThan(2);
+  expect(dailyBox.x).toBeGreaterThanOrEqual(hourlyBox.x + hourlyBox.width);
+
+  // The last bar is today; the fixture history starts yesterday, so older
+  // days are "no data" and not links.
+  const today = daily.locator('.day-bar').last();
+  await expect(today).toHaveAttribute('href', /\/messages\?range=\d{4}-\d{2}-\d{2}$/);
+  await expect(daily.locator('g.day-bar').first()).toHaveAttribute('aria-label', /no data/);
+  const label = await today.getAttribute('aria-label');
+  expect(label).toMatch(/\(today so far\)$/);
+  const day = await today.getAttribute('data-day');
+  const total = dayTotal(label);
+  expect(total).toBeGreaterThan(0);
+
+  // The table below the chart is closed by default and stays open once opened.
+  const table = daily.locator('details.daily-table');
+  await expect(table).not.toHaveAttribute('open');
+  await table.locator('summary').click();
+  await expect(table).toHaveAttribute('open');
+  await expect(table.locator('tbody tr')).toHaveCount(31);
+  await expect(table.locator('tbody tr').first()).toBeVisible();
+  // The toggle event that stores the state is dispatched asynchronously; wait
+  // for it before reloading, or the reload can discard it.
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('phylax-syslog-open-overview-daily-table')),
+    )
+    .toBe('open');
+  await page.reload();
+  await expect(page.locator('.daily-panel details.daily-table')).toHaveAttribute('open');
+
+  // A click on a bar opens the messages of that day, as many as the bar counts.
+  await page.locator('.daily-panel .day-bar').last().click();
+  await expect(page).toHaveURL(new RegExp(`/messages\\?range=${day}$`));
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(total);
+  await expect(page.getByLabel('Time range')).toHaveValue(day);
+  expect(problems).toEqual([]);
+});
+
+test('messages per day on iPad portrait: below the 24 h chart', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  await signIn(page);
+  const hourly = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Messages per hour' }),
+  });
+  const daily = page.locator('.daily-panel');
+  await expect(daily.locator('.daily-chart')).toBeVisible();
+  const hourlyBox = await hourly.boundingBox();
+  const dailyBox = await daily.boundingBox();
+  expect(dailyBox.y).toBeGreaterThanOrEqual(hourlyBox.y + hourlyBox.height);
+  expect(Math.abs(dailyBox.width - hourlyBox.width)).toBeLessThan(2);
+
+  const today = daily.locator('a.day-bar').last();
+  const total = dayTotal(await today.getAttribute('aria-label'));
+  await today.click();
+  await expect(page).toHaveURL(/\/messages\?range=\d{4}-\d{2}-\d{2}$/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(total);
   expect(problems).toEqual([]);
 });
 
@@ -138,4 +304,100 @@ test('the theme choice is kept across pages', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto('/hosts');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('hosts: sort the list by clicking a column header', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  // Boosted navigation (hx-boost): the sort handler must work on a swapped-in page.
+  await nav(page, 'Hosts').click();
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+
+  const table = page.locator('.host-table');
+  const header = (name) => table.locator('thead th').filter({ hasText: name });
+  const column = (name) =>
+    header(name).evaluate((th) =>
+      Array.from(th.closest('table').tBodies[0].rows, (row) => {
+        const cell = row.cells[th.cellIndex];
+        return cell.dataset.sort ?? cell.textContent.trim();
+      }),
+    );
+  const sorted = (values, numeric, descending) => {
+    const order = [...values].sort((a, b) =>
+      numeric
+        ? Number(a) - Number(b)
+        : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    return descending ? order.reverse() : order;
+  };
+
+  // The server order is marked: last seen, newest first.
+  await expect(header('LAST SEEN')).toHaveAttribute('aria-sort', 'descending');
+  const lastSeen = await column('LAST SEEN');
+  expect(lastSeen).toEqual(sorted(lastSeen, true, true));
+
+  // Counts start with the largest, a second click reverses.
+  await header('MESSAGES').getByRole('button').click();
+  await expect(header('MESSAGES')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header('LAST SEEN')).not.toHaveAttribute('aria-sort');
+  const messages = await column('MESSAGES');
+  expect(messages).toEqual(sorted(messages, true, true));
+  await header('MESSAGES').getByRole('button').click();
+  await expect(header('MESSAGES')).toHaveAttribute('aria-sort', 'ascending');
+  expect(await column('MESSAGES')).toEqual(sorted(messages, true, false));
+
+  // Text columns start ascending.
+  await header('HOST').getByRole('button').click();
+  await expect(header('HOST')).toHaveAttribute('aria-sort', 'ascending');
+  const hosts = await column('HOST');
+  expect(hosts).toEqual(sorted(hosts, false, false));
+  await header('HOST').getByRole('button').click();
+  expect(await column('HOST')).toEqual(sorted(hosts, false, true));
+
+  // Reloading restores the server order.
+  await page.reload();
+  await expect(header('LAST SEEN')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header('HOST')).not.toHaveAttribute('aria-sort');
+  expect(problems).toEqual([]);
+});
+
+test('hosts: delete a host after navigating there through the sidebar', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  await page.goto('/');
+  await signIn(page);
+  // Boosted navigation (hx-boost): the page is swapped in, not loaded.
+  await nav(page, 'Hosts').click();
+  await expect(page).toHaveURL('http://127.0.0.1:4173/hosts');
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+
+  // Cancel closes the dialog without a request.
+  await page.getByRole('button', { name: 'Delete host nas' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-field="messageCount"]')).not.toBeEmpty();
+  await expect(dialog.locator('[data-field="lastSeen"]')).not.toBeEmpty();
+  await expect(dialog.getByRole('radio', { name: 'Remove host completely' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+
+  await deleteHost(page, 'nas', 'Delete messages');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Deleted the messages of nas: 4 messages, 2 files.',
+  );
+  // The list is swapped in again; the buttons still work.
+  await deleteHost(page, 'nas', 'Remove host completely');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows.',
+  );
+  expect(await serviceDeletions(request)).toEqual([
+    { host: 'nas', removeHost: false },
+    { host: 'nas', removeHost: true },
+  ]);
+  expect(problems).toEqual([]);
 });

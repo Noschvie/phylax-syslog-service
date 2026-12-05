@@ -89,6 +89,7 @@ func run() error {
 	handler := web.NewHandler(web.Dependencies{
 		Store:          messages,
 		Service:        service.New(cfg.ServiceURL),
+		ServiceToken:   cfg.ServiceAPIToken,
 		Location:       cfg.Location,
 		Live:           broker,
 		Auth:           auth.New(cfg.OIDC),
@@ -119,7 +120,8 @@ func run() error {
 			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
 			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String(),
 			"signIn", cfg.OIDC.Enabled(), "oidcIssuer", cfg.OIDC.IssuerURL, "oidcClient", cfg.OIDC.ClientID,
-			"requiredRole", cfg.OIDC.RequiredRole, "devicesFile", cfg.DevicesFile, "devices", deviceDirectory.Len())
+			"requiredRole", cfg.OIDC.RequiredRole, "devicesFile", cfg.DevicesFile, "devices", deviceDirectory.Len(),
+			"hostDeletion", cfg.OIDC.Enabled() && cfg.ServiceURL != "" && cfg.ServiceAPIToken != "")
 		errs <- server.ListenAndServe()
 	}()
 

@@ -4,6 +4,8 @@
 package retention
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -161,5 +163,61 @@ func TestCutoffDate(t *testing.T) {
 	now := time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local)
 	if got := CutoffDate(now, 1); got != "2026-02-28" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// logLines returns the JSON log records written to buf.
+func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var rec map[string]any
+		if err := json.Unmarshal(line, &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		lines = append(lines, rec)
+	}
+	return lines
+}
+
+func TestCleanupLogsEveryRunWithDuration(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files []string
+		msg   string
+		count float64
+	}{
+		{"without deletions", []string{"host.2026-11-30.log"}, "No expired log files", 0},
+		{"with deletions", []string{"host.2020-01-01.log", "host.2020-01-02.log.zip"}, "Deleted 2 expired log files", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, dir := newTestRetention(t, 7)
+			var buf bytes.Buffer
+			// Info level as in production: the run must not be hidden at debug
+			r.logger = &logging.Logger{Logger: slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))}
+			touch(t, dir, tc.files...)
+
+			if _, err := r.Cleanup(time.Date(2026, 12, 1, 0, 30, 0, 0, time.Local)); err != nil {
+				t.Fatal(err)
+			}
+
+			lines := logLines(t, &buf)
+			if len(lines) != 1 {
+				t.Fatalf("got %d log lines, want 1: %s", len(lines), buf.String())
+			}
+			rec := lines[0]
+			if rec["level"] != "INFO" || rec["msg"] != tc.msg {
+				t.Fatalf("level=%v msg=%q, want INFO %q", rec["level"], rec["msg"], tc.msg)
+			}
+			if rec["count"] != tc.count || rec["olderThan"] != "2026-11-24" {
+				t.Fatalf("count=%v olderThan=%v", rec["count"], rec["olderThan"])
+			}
+			if d, ok := rec["durationMs"].(float64); !ok || d < 0 {
+				t.Fatalf("durationMs=%v, want a number >= 0", rec["durationMs"])
+			}
+		})
 	}
 }

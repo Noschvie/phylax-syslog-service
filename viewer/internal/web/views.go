@@ -274,13 +274,132 @@ func newChart(buckets []store.HourBucket, location *time.Location) Chart {
 	return chart
 }
 
+// dailyDays is the number of days of the messages-per-day chart.
+const dailyDays = 31
+
+// DayBar is one local day of the messages-per-day chart, in SVG
+// coordinates. The parts are stacked from the bottom: errors, warnings,
+// the rest.
+type DayBar struct {
+	store.DayCount
+	X, Width                float64
+	ErrorY, ErrorHeight     float64
+	WarningY, WarningHeight float64
+	OtherY, OtherHeight     float64
+	Label                   string // axis label, every 7th day ending today
+	Date                    string // "Fri 4 Dec 2026"
+	Title                   string // tooltip and accessible name
+	// Link is the message list of the day; "" when the day has no messages
+	// or the message retention has deleted them.
+	Link string
+}
+
+// Others is the number of messages that are neither errors nor warnings.
+func (b DayBar) Others() int64 {
+	return b.Total - b.Errors - b.Warnings
+}
+
+// DailyChart is the messages-per-day chart.
+type DailyChart struct {
+	Bars []DayBar
+	Max  int64
+	// HasNoData is true when some days lie before the start of the history.
+	HasNoData bool
+}
+
+// Rows are the days for the table below the chart, newest first.
+func (c DailyChart) Rows() []DayBar {
+	rows := slices.Clone(c.Bars)
+	slices.Reverse(rows)
+	return rows
+}
+
+// newDailyChart lays out the days; oldest is the oldest stored message,
+// days that ended before it get no link to the message list.
+func newDailyChart(days []store.DayCount, oldest time.Time) DailyChart {
+	chart := DailyChart{}
+	for _, day := range days {
+		chart.Max = max(chart.Max, day.Total)
+	}
+	if len(days) == 0 {
+		return chart
+	}
+	slot := float64(chartWidth) / float64(len(days))
+	scale := 0.0
+	if chart.Max > 0 {
+		scale = (chartBaseline - chartTop) / float64(chart.Max)
+	}
+	height := func(count int64) float64 {
+		if count <= 0 {
+			return 0
+		}
+		return max(float64(count)*scale, 1)
+	}
+	for i, day := range days {
+		bar := DayBar{
+			DayCount:      day,
+			X:             float64(i)*slot + 1,
+			Width:         slot - 2,
+			ErrorHeight:   height(day.Errors),
+			WarningHeight: height(day.Warnings),
+			Date:          dayLabel(day.Day),
+		}
+		bar.OtherHeight = height(bar.Others())
+		bar.ErrorY = chartBaseline - bar.ErrorHeight
+		bar.WarningY = bar.ErrorY - bar.WarningHeight
+		bar.OtherY = bar.WarningY - bar.OtherHeight
+		if (len(days)-1-i)%7 == 0 {
+			bar.Label = day.Day.Format("2 Jan")
+		}
+		switch {
+		case day.NoData:
+			chart.HasNoData = true
+			bar.Title = bar.Date + ": no data (before the start of the statistics)"
+		default:
+			bar.Title = fmt.Sprintf("%s: %s, %s, %s", bar.Date,
+				plural(day.Total, "message"), plural(day.Errors, "error"), plural(day.Warnings, "warning"))
+			if i == len(days)-1 {
+				bar.Title += " (today so far)"
+			}
+			if day.Total > 0 && !oldest.IsZero() && day.End().After(oldest) {
+				bar.Link = dayLink(day.Day)
+			}
+		}
+		chart.Bars = append(chart.Bars, bar)
+	}
+	return chart
+}
+
+// plural formats a count with its noun: "1 error", "1,204 errors".
+func plural(n int64, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return formatCount(n) + " " + noun + "s"
+}
+
 // OverviewView is the overview page.
 type OverviewView struct {
 	Unavailable string
 	Overview    store.Overview
 	Service     ServiceState
 	Chart       Chart
-	location    *time.Location
+	Daily       DailyChart
+	// DailyError is set when the messages per day could not be read.
+	DailyError string
+	// Updated is when the figures were read; the page refreshes itself.
+	Updated  time.Time
+	location *time.Location
+}
+
+// Subtitle is the subtitle of the overview with the time of the figures,
+// e.g. "Service status and messages of the last 24 hours · updated 13:45".
+func (v OverviewView) Subtitle() string {
+	subtitle := "Service status and messages of the last 24 hours."
+	if v.Updated.IsZero() {
+		return subtitle
+	}
+	return strings.TrimSuffix(subtitle, ".") + " · updated " + v.Updated.In(v.location).Format("15:04")
 }
 
 // FormatDate formats a time as date and minute in the configured zone.
@@ -319,9 +438,38 @@ type MessagesForm struct {
 	Text     string
 }
 
+// dayLayout is a local day as range value and in the day links of the
+// overview: range=2026-12-04.
+const dayLayout = time.DateOnly
+
+// parseDay reads a range value that names a local day and returns its start
+// (local midnight); ok is false for every other value.
+func parseDay(value string, location *time.Location) (time.Time, bool) {
+	if location == nil {
+		location = time.UTC
+	}
+	day, err := time.ParseInLocation(dayLayout, value, location)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, location), true
+}
+
+// dayLabel is a day in links and summaries: "Fri 4 Dec 2026".
+func dayLabel(day time.Time) string {
+	return day.Format("Mon 2 Jan 2006")
+}
+
+// dayLink is the message list of one local day.
+func dayLink(day time.Time) string {
+	return "/messages?" + url.Values{"range": {day.Format(dayLayout)}}.Encode()
+}
+
 // parseMessagesQuery reads filter and cursor from the query string. Invalid
-// values are ignored, so a hand-edited URL never fails.
-func parseMessagesQuery(query url.Values) (MessagesForm, store.Filter, store.Cursor) {
+// values are ignored, so a hand-edited URL never fails. A range of the form
+// 2026-12-04 is that day in location, with the same day boundaries as the
+// messages per day on the overview.
+func parseMessagesQuery(query url.Values, location *time.Location) (MessagesForm, store.Filter, store.Cursor) {
 	form := MessagesForm{Range: defaultRange}
 	filter := store.NoFilter()
 
@@ -330,6 +478,11 @@ func parseMessagesQuery(query url.Values) (MessagesForm, store.Filter, store.Cur
 			if option.Value == value {
 				form.Range = value
 			}
+		}
+		if day, ok := parseDay(value, location); ok {
+			form.Range = value
+			filter.From = day
+			filter.Until = time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, location)
 		}
 	}
 	for _, option := range timeRanges {
@@ -419,13 +572,36 @@ func (v MessagesView) WithHost(host string) string {
 	return v.link(func(values url.Values) { values.Set("host", host) })
 }
 
+// DetailLink opens a message and passes the filter on, so Older / Newer on
+// the detail page step within this list.
+func (v MessagesView) DetailLink(id int64) string {
+	return detailLink(id) + "?" + v.Form.values().Encode()
+}
+
+// RangeOptions are the choices of the time range field: the fixed ranges
+// and, when the list shows one day (link from the overview), that day.
+func (v MessagesView) RangeOptions() []rangeOption {
+	if day, ok := parseDay(v.Form.Range, v.location); ok {
+		return append(slices.Clone(timeRanges), rangeOption{Value: v.Form.Range, Label: dayLabel(day)})
+	}
+	return timeRanges
+}
+
+// rangeLabel describes the time range; "" for all messages.
+func (v MessagesView) rangeLabel() string {
+	for _, option := range v.RangeOptions() {
+		if option.Value == v.Form.Range && option.Value != "all" {
+			return option.Label
+		}
+	}
+	return ""
+}
+
 // Subtitle describes the active filter.
 func (v MessagesView) Subtitle() string {
 	label := "All messages"
-	for _, option := range timeRanges {
-		if option.Value == v.Form.Range && option.Duration > 0 {
-			label = option.Label
-		}
+	if rangeLabel := v.rangeLabel(); rangeLabel != "" {
+		label = rangeLabel
 	}
 	if v.Form.Host != "" {
 		label += " from " + v.Form.Host
@@ -443,6 +619,49 @@ func (v MessagesView) PageInfo() string {
 	default:
 		return fmt.Sprintf("%s messages", formatCount(int64(n)))
 	}
+}
+
+// FilterSummary is the one-line summary of the collapsed filter panel, e.g.
+// "Last 24 hours · poysbrunn · warning or worse · 100 messages".
+func (v MessagesView) FilterSummary() string {
+	var parts []string
+	if rangeLabel := v.rangeLabel(); rangeLabel != "" {
+		parts = append(parts, rangeLabel)
+	}
+	parts = appendFilterParts(parts, v.Form.Host, v.Form.Severity)
+	if facility, err := strconv.Atoi(v.Form.Facility); err == nil {
+		parts = append(parts, facilityName(facility))
+	}
+	if v.Form.Tag != "" {
+		parts = append(parts, "tag "+v.Form.Tag)
+	}
+	if v.Form.Text != "" {
+		parts = append(parts, "“"+v.Form.Text+"”")
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "no filter")
+	}
+	if info := v.PageInfo(); info != "" && v.Error == "" {
+		parts = append(parts, info)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// KeepFilterOpen keeps the filter panel open on narrow screens when the
+// query failed, so the filter can be corrected at once.
+func (v MessagesView) KeepFilterOpen() bool {
+	return v.Error != ""
+}
+
+// appendFilterParts adds host and severity to a filter summary.
+func appendFilterParts(parts []string, host, severity string) []string {
+	if host != "" {
+		parts = append(parts, host)
+	}
+	if value, err := strconv.Atoi(severity); err == nil {
+		parts = append(parts, severityName(value)+" or worse")
+	}
+	return parts
 }
 
 func hostLink(host string) string {
@@ -530,12 +749,86 @@ func fmtFloat(value float64) string {
 // contextSize is the number of messages of the same host shown before and after.
 const contextSize = 25
 
+// similarWindow is the time range of the similar messages on the detail page.
+const similarWindow = 24 * time.Hour
+
+// listFilterParams are the query parameters of the message list that the
+// detail page takes over (paging cursors excluded).
+var listFilterParams = []string{"range", "host", "sev", "fac", "tag", "q"}
+
+// hasListFilter reports whether the detail page was opened from the message
+// list, which passes its filter in the query string.
+func hasListFilter(query url.Values) bool {
+	for _, name := range listFilterParams {
+		if query.Has(name) {
+			return true
+		}
+	}
+	return false
+}
+
 // DetailView is the detail page of one message.
 type DetailView struct {
 	Unavailable string
 	Message     store.Message
 	Context     store.Context
-	location    *time.Location
+	// JSON is the formatted JSON of the message text, if HasJSON.
+	JSON    FormattedJSON
+	HasJSON bool
+	// ListQuery is the filter of the list the page was opened from (encoded
+	// query string); "" for a permalink or the live view. Older and Newer
+	// step within it, otherwise within the messages of the same host.
+	ListQuery string
+	// OlderID and NewerID are the neighbours; 0 if there is none.
+	OlderID int64
+	NewerID int64
+	// Similar is the number of messages of the same host and tag within
+	// similarWindow; -1 if it could not be counted.
+	Similar  int64
+	location *time.Location
+}
+
+// StepLink is the detail link of a neighbour, with the filter of the list.
+func (v DetailView) StepLink(id int64) string {
+	if v.ListQuery == "" {
+		return detailLink(id)
+	}
+	return detailLink(id) + "?" + v.ListQuery
+}
+
+// StepScope describes what Older / Newer step through.
+func (v DetailView) StepScope() string {
+	if v.ListQuery != "" {
+		return "within the filtered list"
+	}
+	return "within " + v.Message.Hostname
+}
+
+// ListLink is the list the page was opened from.
+func (v DetailView) ListLink() string {
+	return "/messages?" + v.ListQuery
+}
+
+// SimilarLink is the message list of the similar messages.
+func (v DetailView) SimilarLink() string {
+	values := url.Values{"range": {defaultRange}, "host": {v.Message.Hostname}}
+	if v.Message.Tag != "" {
+		values.Set("tag", v.Message.Tag)
+	}
+	return "/messages?" + values.Encode()
+}
+
+// SimilarText describes the similar messages, e.g. "3 messages with tag
+// tasmota in the last 24 h".
+func (v DetailView) SimilarText() string {
+	count := "1 message"
+	if v.Similar != 1 {
+		count = formatCount(v.Similar) + " messages"
+	}
+	if v.Message.Tag == "" {
+		return count + " in the last 24 h"
+	}
+	return count + " with tag " + v.Message.Tag + " in the last 24 h"
 }
 
 // FormatTime formats a time with milliseconds in the configured zone.
@@ -608,7 +901,10 @@ type HostsView struct {
 	Error       string
 	Hosts       []HostRow
 	QuietAfter  time.Duration
-	location    *time.Location
+	// CanDelete shows the delete button and dialog (sign-in, service and
+	// SERVICE_API_TOKEN configured).
+	CanDelete bool
+	location  *time.Location
 }
 
 func newHostsView(hosts []store.Host, now time.Time, quietAfter time.Duration, location *time.Location) HostsView {
@@ -646,6 +942,25 @@ func (v HostsView) Subtitle() string {
 	default:
 		return fmt.Sprintf("%d hosts, %d quiet for more than %s.", len(v.Hosts), quiet, formatQuietAfter(v.QuietAfter))
 	}
+}
+
+// Sort keys of the host table (data-sort): the browser sorts the rows by
+// these raw values instead of the displayed text ("5 min ago", "12,480").
+// An empty key sorts last in both directions.
+
+// sortMillis is a time as Unix milliseconds.
+func sortMillis(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
+
+// sortCount is a count without thousands separators.
+func sortCount(n int64) string { return strconv.FormatInt(n, 10) }
+
+// sortSeverity is the numeric severity (0 = emergency first in ascending
+// order), empty if unknown.
+func sortSeverity(severity int) string {
+	if severity < 0 {
+		return ""
+	}
+	return strconv.Itoa(severity)
 }
 
 // formatAgo formats the age of a time stamp: just now, 5 min ago, 3 h ago, 2 days ago.
@@ -726,6 +1041,19 @@ func (v LiveView) Subtitle() string {
 		label += " from " + v.Form.Host
 	}
 	return label + fmt.Sprintf(", newest first; the page keeps the latest %d.", v.MaxRows)
+}
+
+// FilterSummary is the one-line summary of the collapsed filter panel. The
+// number of messages is shown in the live bar, so it is not repeated here.
+func (v LiveView) FilterSummary() string {
+	parts := appendFilterParts(nil, v.Form.Host, v.Form.Severity)
+	if v.Form.Text != "" {
+		parts = append(parts, "“"+v.Form.Text+"”")
+	}
+	if len(parts) == 0 {
+		return "no filter"
+	}
+	return strings.Join(parts, " · ")
 }
 
 func orDash(value string) string {

@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -35,9 +36,12 @@ const queryTimeout = 5 * time.Second
 
 // Dependencies of the handler.
 type Dependencies struct {
-	Store    *store.Store
-	Service  *service.Client
-	Location *time.Location
+	Store   *store.Store
+	Service *service.Client
+	// ServiceToken is the shared secret of the service's delete routes
+	// (SERVICE_API_TOKEN); empty disables deleting hosts.
+	ServiceToken string
+	Location     *time.Location
 	// Live distributes new messages to the live view; its Run loop is started by the caller.
 	Live *live.Broker
 	// Auth signs users in with Keycloak; nil or disabled means no sign-in
@@ -90,6 +94,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /messages", h.messages)
 	pages.HandleFunc("GET /messages/{id}", h.detail)
 	pages.HandleFunc("GET /hosts", h.hosts)
+	pages.HandleFunc("POST /api/delete-host", h.deleteHost)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
 	pages.HandleFunc("GET /service", h.service)
@@ -140,8 +145,9 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	view := OverviewView{location: h.Location}
-	overview, err := h.Store.Overview(ctx, h.Now())
+	now := h.Now()
+	view := OverviewView{location: h.Location, Updated: now}
+	overview, err := h.Store.Overview(ctx, now)
 	switch {
 	case store.IsUnavailable(err):
 		view.Unavailable = err.Error()
@@ -152,6 +158,14 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 		view.Overview = overview
 	}
 	view.Chart = newChart(view.Overview.Hourly, h.Location)
+	if view.Unavailable == "" {
+		days, err := h.Store.DailyCounts(ctx, now, h.Location, dailyDays)
+		if err != nil {
+			h.Logger.Error("daily counts query failed", "error", err)
+			view.DailyError = "The messages per day could not be loaded."
+		}
+		view.Daily = newDailyChart(days, view.Overview.Oldest)
+	}
 
 	view.Service = h.serviceState(ctx)
 
@@ -198,7 +212,7 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	form, filter, cursor := parseMessagesQuery(r.URL.Query())
+	form, filter, cursor := parseMessagesQuery(r.URL.Query(), h.Location)
 	view := MessagesView{Form: form, location: h.Location}
 
 	hosts, err := h.Store.Hostnames(ctx)
@@ -246,12 +260,56 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 	default:
 		view.Message = message
 		meta.Title = fmt.Sprintf("Message #%d", id)
+		view.JSON, view.HasJSON = formatJSON(message.Text)
 		view.Context, err = h.Store.MessageContext(ctx, message, contextSize)
 		if err != nil {
 			h.Logger.Error("context query failed", "id", id, "error", err)
 		}
+		h.neighbours(ctx, r.URL.Query(), &view)
+		view.Similar, err = h.Store.SimilarCount(ctx, message.Hostname, message.Tag, h.Now().Add(-similarWindow))
+		if err != nil {
+			h.Logger.Error("similar query failed", "id", id, "error", err)
+			view.Similar = -1
+		}
 	}
 	h.render(w, r, DetailPage(meta, view))
+}
+
+// neighbours sets the older and newer message of the detail page. Opened
+// from the list (filter in the query string), they are the neighbours within
+// that filter, found with the keyset query of the list (by id). Otherwise
+// they are the neighbours of the same host, taken from the context (by
+// reception time), like the context table.
+func (h *handler) neighbours(ctx context.Context, query url.Values, view *DetailView) {
+	if !hasListFilter(query) {
+		if n := len(view.Context.Before); n > 0 {
+			view.OlderID = view.Context.Before[n-1].ID
+		}
+		if len(view.Context.After) > 0 {
+			view.NewerID = view.Context.After[0].ID
+		}
+		return
+	}
+	form, filter, _ := parseMessagesQuery(query, h.Location)
+	view.ListQuery = form.values().Encode()
+	now := h.Now()
+	for _, step := range []struct {
+		cursor store.Cursor
+		id     *int64
+	}{
+		{store.Cursor{Before: view.Message.ID}, &view.OlderID},
+		{store.Cursor{After: view.Message.ID}, &view.NewerID},
+	} {
+		page, err := h.Store.Messages(ctx, filter, step.cursor, 1, now)
+		if err != nil {
+			// The search text is user input and may contain anything; it is not logged.
+			h.Logger.Error("neighbour query failed", "id", view.Message.ID, "error", err)
+			continue
+		}
+		if len(page.Messages) > 0 {
+			*step.id = page.Messages[0].ID
+		}
+	}
 }
 
 func (h *handler) notFound(w http.ResponseWriter, r *http.Request, text string) {
@@ -270,7 +328,100 @@ func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("host query failed", "error", err)
 		view.Error = "The hosts could not be loaded."
 	}
+	view.CanDelete = h.canDeleteHosts()
 	h.render(w, r, HostsPage(h.meta(r, "Hosts", "hosts"), view))
+}
+
+// canDeleteHosts reports whether the hosts page offers deleting a host: only
+// with sign-in (the request needs a session and its CSRF token), a configured
+// service and the shared secret of its delete routes.
+func (h *handler) canDeleteHosts() bool {
+	return h.authEnabled() && h.Service.Configured() && h.ServiceToken != ""
+}
+
+// deleteHostResult is the JSON answer of POST /api/delete-host.
+type deleteHostResult struct {
+	service.DeleteHostResponse
+	Error string `json:"error,omitempty"`
+}
+
+// deleteHost handles POST /api/delete-host (form: csrf_token, hostname,
+// variant deleteMessages|removeHost): it checks the session's CSRF token and
+// forwards the request to the service. Without sign-in, service or token the
+// route does not exist (404), like the button on the hosts page.
+func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
+	if !h.canDeleteHosts() {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	session := sessionFrom(r)
+	if session == nil || !session.Authorized {
+		writeDeleteResult(w, http.StatusUnauthorized, deleteHostResult{Error: "Sign in again to delete hosts."})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "Invalid request."})
+		return
+	}
+	if r.PostForm.Get("csrf_token") != session.CSRFToken {
+		writeDeleteResult(w, http.StatusForbidden, deleteHostResult{Error: "The page has expired; reload it and try again."})
+		return
+	}
+	hostname := r.PostForm.Get("hostname")
+	if hostname == "" {
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "No host given."})
+		return
+	}
+	removeHost := false
+	switch r.PostForm.Get("variant") {
+	case "deleteMessages":
+	case "removeHost":
+		removeHost = true
+	default:
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "Choose what to delete."})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	resp, err := h.Service.DeleteHostMessages(ctx, hostname, h.ServiceToken, removeHost)
+	if err != nil {
+		h.Logger.Error("host deletion failed", "hostname", hostname, "removeHost", removeHost,
+			"user", session.Username, "error", err)
+		writeDeleteResult(w, http.StatusBadGateway, deleteHostResult{Error: deleteErrorText(err)})
+		return
+	}
+	h.Logger.Info("host deleted", "hostname", hostname, "removeHost", removeHost,
+		"deletedMessages", resp.DeletedMessages, "deletedFiles", resp.DeletedFiles,
+		"deletedHistoryRows", resp.DeletedHistoryRows, "durationMs", resp.DurationMs, "user", session.Username)
+	writeDeleteResult(w, http.StatusOK, deleteHostResult{DeleteHostResponse: resp})
+}
+
+// deleteErrorText is the message shown in the dialog for a failed deletion;
+// details stay in the log.
+func deleteErrorText(err error) string {
+	var status *service.StatusError
+	if errors.As(err, &status) {
+		switch status.Code {
+		case http.StatusNotFound:
+			return "The service does not know this host, or deleting is disabled there (SERVICE_API_TOKEN)."
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return "The service rejected the request: SERVICE_API_TOKEN differs between viewer and service."
+		case http.StatusConflict:
+			return "A deletion of this host is already running."
+		}
+		return fmt.Sprintf("The service answered %d.", status.Code)
+	}
+	return "The service could not be reached."
+}
+
+func writeDeleteResult(w http.ResponseWriter, status int, result deleteHostResult) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func (h *handler) live(w http.ResponseWriter, r *http.Request) {

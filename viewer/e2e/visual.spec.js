@@ -30,7 +30,7 @@ const options = (extra = {}) => ({
 // The service and database segments of the status bar load after the page;
 // the screenshot waits for them, so it never shows the placeholder.
 async function screenshot(page, name, extra) {
-  await expect(page.locator('.status-live[hx-trigger="every 30s"]')).toHaveCount(1);
+  await expect(page.locator('.status-live[data-refresh]')).toHaveCount(1);
   await expect(page).toHaveScreenshot(name, options(extra));
 }
 
@@ -49,6 +49,12 @@ for (const theme of ['light', 'dark']) {
 
     test('overview', async ({ page }) => {
       await screenshot(page, `overview-${theme}.png`);
+    });
+
+    // iPad portrait: the messages per day below the messages per hour.
+    test('overview on iPad portrait', async ({ page }) => {
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await screenshot(page, `overview-ipad-${theme}.png`, { fullPage: true });
     });
 
     test('messages', async ({ page }) => {

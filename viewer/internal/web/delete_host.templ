@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// deleteHostDialog is the confirmation dialog of the hosts page, rendered
+// once; app.js fills it with the host of the clicked button and sends the
+// form with fetch. "Remove host completely" is preselected. Only rendered with sign-in, service and SERVICE_API_TOKEN
+// (HostsView.CanDelete).
+templ deleteHostDialog(meta PageMeta) {
+	<dialog id="delete-host-dialog" class="delete-dialog" aria-labelledby="delete-host-title" aria-describedby="delete-warning">
+		<div class="dialog-content">
+			<h2 id="delete-host-title">Delete host</h2>
+			<dl class="delete-host-facts">
+				<div><dt>Host</dt><dd data-field="hostname"></dd></div>
+				<div data-row="device"><dt>Device</dt><dd data-field="device"></dd></div>
+				<div><dt>Messages</dt><dd data-field="messageCount"></dd></div>
+				<div><dt>First seen</dt><dd data-field="firstSeen"></dd></div>
+				<div><dt>Last seen</dt><dd data-field="lastSeen"></dd></div>
+			</dl>
+			<form id="delete-host-form" method="post" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) } hx-boost="false">
+				<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+				<input type="hidden" name="hostname" value=""/>
+				<fieldset>
+					<legend>What do you want to delete?</legend>
+					<label>
+						<input type="radio" name="variant" value="deleteMessages"/>
+						<span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span>
+					</label>
+					<label>
+						<input type="radio" name="variant" value="removeHost" checked/>
+						<span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span>
+					</label>
+				</fieldset>
+				<div class="warning-box">
+					<strong>This cannot be undone.</strong>
+					<p id="delete-warning">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p>
+				</div>
+				<p class="dialog-error" role="alert" hidden></p>
+				<div class="dialog-buttons">
+					<button type="button" class="secondary" data-dialog-close>Cancel</button>
+					<button type="submit" class="danger">Delete</button>
+				</div>
+			</form>
+		</div>
+	</dialog>
+}

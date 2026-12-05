@@ -19,6 +19,10 @@ All values are validated at startup. An empty value means the default. An invali
 | --- | --- | --- |
 | `LOG_FORMAT` | `json` | Format of the service's own logs: `json` (for log collectors) or `text` (readable, for development). Replaces `NODE_ENV` of the Node.js implementation, which is no longer read. |
 | `LOG_LEVEL` | `info` | Level of the service's own logs: `debug`, `info`, `warn`, `error` (`trace` and `fatal` of the Node.js implementation still work and mean `debug` and `error`) |
+| `SERVICE_LOG_FILE` | empty; Compose: `/var/log/phylax-service/phylax-syslog-service.log` | Writes the service's own logs also to this file, in addition to stdout. Empty = stdout only. In Compose the file is in `./volumes/service-log`; set the variable empty in `.env` to turn it off. A file that cannot be written never stops the service: it reports this once on stderr and keeps logging to stdout. |
+| `SERVICE_LOG_MAX_SIZE` | `10` | Size in MB at which the service log file is rotated (`phylax-syslog-service-<time>.log.gz`, compressed) |
+| `SERVICE_LOG_MAX_BACKUPS` | `5` | Rotated service log files to keep, `0` = all |
+| `SERVICE_LOG_MAX_AGE` | `30` | Days after which rotated service log files are deleted, `0` = never |
 | `TZ` | `Europe/Berlin` (Compose) | Time zone for timestamps in the log files, see [Time Zone](#time-zone) |
 
 ### Receiver
@@ -51,6 +55,7 @@ All values are validated at startup. An empty value means the default. An invali
 | `SYSLOG_DB_PATH` | `/var/lib/phylax/syslog.db` | Database file. In Docker inside the data volume (`./volumes/data`); locally e.g. `./data/syslog.db` |
 | `SYSLOG_DB_FLUSH_INTERVAL` | `1000` | Milliseconds between two database batches |
 | `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages older than this many days from the database (startup and daily at 00:45). Independent of `SYSLOG_LOG_RETENTION_DAYS`. `0` keeps everything. |
+| `SYSLOG_STATS_RETENTION_DAYS` | `400` | Delete hourly message counts (`message_stats_history`, data of the daily chart in the viewer) older than this many days, in the same run as `SYSLOG_DB_RETENTION_DAYS`. Independent of the message retention, so the counts can cover more days than the messages; keep it ≥ 31. Shortening later is possible, extending does not bring back deleted counts. `0` keeps everything. |
 
 Details: [database.md](database.md)
 
@@ -87,7 +92,7 @@ Payload: `HEARTBEAT|<counter>|<ISO 8601 UTC time>|phylax-syslog-service`
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `USER_ID` / `GROUP_ID` | `1000` / `1000` | User the container runs as. The host directory `volumes/logs` must be writable for this user. |
+| `USER_ID` / `GROUP_ID` | `1000` / `1000` | User the container runs as. The host directories `volumes/logs`, `volumes/service-log` and `volumes/data` must be writable for this user. |
 
 ## Typical `.env` Files
 
@@ -165,7 +170,7 @@ Notes:
 
 ## Adding a New Variable
 
-1. Read and validate it in `service/internal/config/config.go` (and add a case to `config_test.go`).
+1. Read and validate it in `service/internal/config/config.go` (and add a case to `config_test.go`). Exception: variables of the service's own logging (`LOG_*`, `SERVICE_LOG_*`) are read in `service/internal/logging`, because the logger starts before the configuration is loaded.
 2. Add it with a comment to `.env.example`.
 3. Add it to the `environment:` block of `docker-compose.yml` and `docker-compose_dev.yml`.
 4. Document it in this file.

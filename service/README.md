@@ -39,8 +39,11 @@ All configuration through environment variables; `service/.env` is loaded automa
 | `SYSLOG_ROTATE_DAILY` | `true` | Rotate files daily at midnight |
 | `SYSLOG_RETENTION_DAYS` | `30` | Delete files after this many days |
 | `SYSLOG_DB_ENABLED` | `false` | Write all messages to SQLite (optional) |
+| `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages from the database after this many days |
+| `SYSLOG_STATS_RETENTION_DAYS` | `400` | Delete hourly message counts (`message_stats_history`) after this many days, independent of the messages |
 | `LOG_FORMAT` | `json` | Log format: `json` (production) or `text` (development) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
+| `SERVICE_LOG_FILE` | empty | Service logs also to this file (rotated by size, compressed); `SERVICE_LOG_MAX_SIZE`, `SERVICE_LOG_MAX_BACKUPS`, `SERVICE_LOG_MAX_AGE` |
 | `TZ` | `UTC` | Time zone for daily rotation and display |
 
 The service reads `.env` from its working directory; environment variables win.
@@ -52,6 +55,19 @@ The service reads `.env` from its working directory; environment variables win.
 | `GET /health` | Detailed health checks (JSON), 200 or 503; for Docker health check and Uptime Kuma |
 | `GET /metrics` | Prometheus metrics: messages, errors, bytes, files, database writes |
 | `POST /health/heartbeat` | UDP heartbeat endpoint (optional, see configuration) |
+| `DELETE /api/hosts/{host}/messages` | *Delete messages* of a host (see below); needs `SERVICE_API_TOKEN` |
+| `DELETE /api/hosts/{host}` | *Remove host* (see below); needs `SERVICE_API_TOKEN` |
+
+### Deleting a host
+
+Both endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
+
+| Variant | Messages | Log files | `hosts` entry | `message_stats_history` |
+| --- | --- | --- | --- | --- |
+| *Delete messages* | deleted | deleted | kept (0 messages) | kept – the history records what was received |
+| *Remove host* | deleted | deleted | deleted | deleted |
+
+*Remove host* also removes the host's hourly counts, so a test or junk host does not stay in the daily chart for `SYSLOG_STATS_RETENTION_DAYS`. A message arriving afterwards creates the host again and starts a new history. Messages and history rows are deleted in batches; the response is `{"deletedMessages": …, "deletedFiles": …, "deletedHistoryRows": …, "durationMs": …}` (`deletedHistoryRows` is 0 for *Delete messages*), and the service logs one line `Deleted host messages` with `count`, `deleteHost`, `deletedHistoryRows` and `durationMs`.
 
 ## Binaries
 
@@ -109,7 +125,7 @@ Rules:
 
 ## Logging
 
-Service logs (not messages) go to stdout in JSON format (production) or text (development, `LOG_FORMAT=text`).
+Service logs (not messages) go to stdout in JSON format (production) or text (development, `LOG_FORMAT=text`). With `SERVICE_LOG_FILE` they are also written to a file, rotated and compressed by [lumberjack](https://github.com/natefinch/lumberjack).
 
 ```json
 {"level":"info","time":"2026-11-30T21:00:00+01:00","message":"Service started","component":"receiver","port":514}

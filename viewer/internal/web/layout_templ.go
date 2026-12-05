@@ -600,7 +600,7 @@ func statusBar(meta PageMeta) templ.Component {
 }
 
 // statusBarLive is the live part of the status bar; it replaces itself every
-// 30 s while the page is open.
+// 30 s while the page is visible (data-refresh, app.js).
 func statusBarLive(view StatusBarView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -631,7 +631,7 @@ func statusBarLive(view StatusBarView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "\" hx-trigger=\"every 30s\" hx-swap=\"outerHTML\"><a class=\"status-segment\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "\" hx-trigger=\"refresh\" hx-swap=\"outerHTML\" data-refresh=\"30\"><a class=\"status-segment\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

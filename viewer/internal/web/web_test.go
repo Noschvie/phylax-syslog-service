@@ -130,6 +130,11 @@ func TestOverviewShowsCountsAndServiceHealth(t *testing.T) {
 	if strings.Contains(body, "Database not available") {
 		t.Error("overview reports the fixture as unavailable")
 	}
+	// The figures refresh themselves every minute while the tab is visible.
+	assertContains(t, body,
+		`<div id="overview-content" hx-get="/" hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" data-refresh="60">`,
+		"Service status and messages of the last 24 hours · updated "+fixtureNow.In(mustVienna(t)).Format("15:04"),
+	)
 	// The health checks moved to the service page (#95).
 	if strings.Contains(body, "Health checks") || strings.Contains(body, "listening") {
 		t.Error("overview still shows the health checks")
@@ -155,7 +160,7 @@ func TestServicePageShowsHealthChecks(t *testing.T) {
 		"Health checks", "Degraded", "Version 2026.12.01.3",
 		"listening", "last run failed",
 		// refreshes itself while the page is open
-		`hx-get="/service" hx-trigger="every 30s" hx-select="#service-content"`,
+		`hx-get="/service" hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" data-refresh="30"`,
 	)
 	// checks are sorted by name
 	if strings.Index(body, "retention") > strings.Index(body, "udp") {
@@ -227,7 +232,7 @@ func TestStatusBar(t *testing.T) {
 			// service links to its page; database with size and count
 			assertContains(t, body, `href="/service"`, "<strong>Database</strong>", " · 14 messages")
 			// a fragment that keeps polling, not a page
-			assertContains(t, body, `hx-get="/service/status" hx-trigger="every 30s" hx-swap="outerHTML"`)
+			assertContains(t, body, `hx-get="/service/status" hx-trigger="refresh" hx-swap="outerHTML" data-refresh="30"`)
 			if strings.Contains(body, "<html") {
 				t.Error("status bar is rendered as a full page")
 			}
@@ -445,4 +450,13 @@ func TestRowTextIsOneLineAndLimited(t *testing.T) {
 	if short := strings.Repeat("x", rowTextMax); rowText(short) != short {
 		t.Error("text at the limit is cut")
 	}
+}
+
+func mustVienna(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation("Europe/Vienna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
 }

@@ -125,7 +125,7 @@ Rotated files are queued for a background worker, which compresses them one at a
 
 The retention deletes rotated files (`<host>.<date>[.<n>].log`) and archives (`….log.zip`) whose **file-name date** is more than `SYSLOG_LOG_RETENTION_DAYS` days before today. With the default of 30 days, a file dated exactly 30 days ago is kept and one dated 31 days ago is deleted. The active `<host>.log`, other files and directories are never touched.
 
-It runs once at startup and then daily at 00:30 local time (after the midnight rotation). Runs never overlap; failures are logged and retried with the next run. `SYSLOG_LOG_RETENTION_DAYS=0` disables it.
+It runs once at startup and then daily at 00:30 local time (after the midnight rotation). Runs never overlap; failures are logged and retried with the next run. Every run logs one info line, also when nothing expired (`No expired log files` or `Deleted <n> expired log files`), with `count`, `olderThan` and `durationMs`. `SYSLOG_LOG_RETENTION_DAYS=0` disables it.
 
 ### Logger limit and idle release
 

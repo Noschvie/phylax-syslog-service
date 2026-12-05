@@ -169,3 +169,504 @@
 	document.addEventListener("htmx:historyRestore", restore);
 	window.addEventListener("pageshow", restore);
 })();
+
+// Periodic refresh of page parts (overview, service page, status bar): an
+// element with data-refresh="<seconds>" gets the htmx event "refresh" when
+// that time has passed, but only while the tab is visible. Returning to a
+// hidden tab refreshes at once if the time has passed. The swapped element
+// starts a new period. (htmx trigger filters would need eval, which the CSP
+// forbids.)
+(() => {
+	const last = new WeakMap();
+
+	const tick = () => {
+		if (document.visibilityState !== "visible" || !window.htmx) return;
+		const now = Date.now();
+		for (const el of document.querySelectorAll("[data-refresh]")) {
+			const seconds = Number(el.dataset.refresh);
+			if (!(seconds > 0)) continue;
+			if (!last.has(el)) last.set(el, now);
+			if (now - last.get(el) >= seconds * 1000) {
+				last.set(el, now);
+				window.htmx.trigger(el, "refresh");
+			}
+		}
+	};
+
+	// The period starts when the element arrives (page load or swap).
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (!(root instanceof Element)) return;
+		const now = Date.now();
+		if (root.matches("[data-refresh]")) last.set(root, now);
+		for (const el of root.querySelectorAll("[data-refresh]")) last.set(el, now);
+	});
+
+	setInterval(tick, 5000);
+	document.addEventListener("visibilitychange", tick);
+})();
+
+// Filter panel (messages, live): above 1100 px always open. Below, collapsed
+// by default; the last state is kept per page in localStorage. "Apply"
+// collapses it, so the messages are visible at once. A failed query
+// (data-filter-keep-open) keeps it open.
+(() => {
+	const narrow = window.matchMedia("(max-width: 1100px)");
+	const prefix = "phylax-syslog-filter-";
+	// State set by this script; toggle events with this state are not the user's.
+	const expected = new WeakMap();
+
+	const read = (name) => {
+		try {
+			return localStorage.getItem(prefix + name);
+		} catch {
+			return null;
+		}
+	};
+	const write = (name, state) => {
+		try {
+			localStorage.setItem(prefix + name, state);
+		} catch {
+			// storage unavailable: the default applies next time
+		}
+	};
+
+	const apply = (panel) => {
+		const open = !narrow.matches || panel.hasAttribute("data-filter-keep-open") || read(panel.dataset.filterPanel) === "open";
+		expected.set(panel, open);
+		panel.open = open;
+	};
+	const applyAll = () => document.querySelectorAll("[data-filter-panel]").forEach(apply);
+
+	document.addEventListener("toggle", (event) => {
+		const panel = event.target;
+		if (!(panel instanceof HTMLDetailsElement) || !panel.dataset.filterPanel) return;
+		if (!panel.isConnected || expected.get(panel) === panel.open) return;
+		// A panel inserted with "open" fires toggle by itself; it is new, not the user's.
+		if (!narrow.matches || !expected.has(panel)) {
+			apply(panel);
+			return;
+		}
+		expected.set(panel, panel.open);
+		write(panel.dataset.filterPanel, panel.open ? "open" : "closed");
+	}, true);
+
+	document.addEventListener("submit", (event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement)) return;
+		const panel = form.closest("[data-filter-panel]");
+		if (panel && narrow.matches) write(panel.dataset.filterPanel, "closed");
+	}, true);
+
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (!(root instanceof Element)) return;
+		if (root.matches("[data-filter-panel]")) apply(root);
+		root.querySelectorAll("[data-filter-panel]").forEach(apply);
+	});
+	document.addEventListener("htmx:historyRestore", applyAll);
+	narrow.addEventListener("change", applyAll);
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", applyAll);
+	} else {
+		applyAll();
+	}
+})();
+
+// <details data-remember-open="<name>"> (overview: messages per day as a
+// table) keeps its state in localStorage, across page loads and the periodic
+// refresh that replaces it. Closed by default.
+(() => {
+	const prefix = "phylax-syslog-open-";
+	const read = (name) => {
+		try {
+			return localStorage.getItem(prefix + name);
+		} catch {
+			return null;
+		}
+	};
+	const write = (name, state) => {
+		try {
+			localStorage.setItem(prefix + name, state);
+		} catch {
+			// storage unavailable: closed next time
+		}
+	};
+	const apply = (el) => {
+		el.open = read(el.dataset.rememberOpen) === "open";
+	};
+	const applyIn = (root) => {
+		if (root.matches("details[data-remember-open]")) apply(root);
+		root.querySelectorAll("details[data-remember-open]").forEach(apply);
+	};
+
+	document.addEventListener("toggle", (event) => {
+		const el = event.target;
+		if (!(el instanceof HTMLDetailsElement) || !el.dataset.rememberOpen || !el.isConnected) return;
+		write(el.dataset.rememberOpen, el.open ? "open" : "closed");
+	}, true);
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (root instanceof Element) applyIn(root);
+	});
+	// The toggle event is dispatched asynchronously; leaving the page right
+	// after a click (reload, link) can drop it. The open property is already
+	// set at that point, so store the state once more when the page is hidden.
+	window.addEventListener("pagehide", () => {
+		document.querySelectorAll("details[data-remember-open]").forEach((el) => {
+			write(el.dataset.rememberOpen, el.open ? "open" : "closed");
+		});
+	});
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", () => applyIn(document.documentElement));
+	} else {
+		applyIn(document.documentElement);
+	}
+})();
+
+// Message tables (list, live view, context of the detail page): a click
+// anywhere in a row opens the detail page (data-href on the <tr>). Links,
+// buttons and form fields keep their own action; selecting text in the row
+// does not navigate. Ctrl/Cmd/Shift-click and the middle button open a new
+// tab. One delegated handler also covers rows added later by htmx or SSE.
+(() => {
+	const ownAction = "a, button, input, select, textarea, label, summary, [contenteditable]";
+
+	const rowOf = (event) => {
+		const target = event.target;
+		if (!(target instanceof Element) || target.closest(ownAction)) return null;
+		const row = target.closest("tr[data-href]");
+		if (!row) return null;
+		const selection = window.getSelection();
+		if (selection && selection.toString() !== "") return null;
+		return row;
+	};
+	const openInNewTab = (row) => {
+		window.open(new URL(row.dataset.href, location.href).href, "_blank", "noopener");
+	};
+
+	document.addEventListener("click", (event) => {
+		if (event.button !== 0 || event.defaultPrevented) return;
+		const row = rowOf(event);
+		if (!row) return;
+		if (event.ctrlKey || event.metaKey || event.shiftKey) {
+			openInNewTab(row);
+			return;
+		}
+		// Through the time link, so hx-boost and the saved list scroll position apply.
+		const link = row.querySelector(".col-time a[href]");
+		if (link) {
+			link.click();
+		} else {
+			location.assign(row.dataset.href);
+		}
+	});
+	document.addEventListener("auxclick", (event) => {
+		if (event.button !== 1) return;
+		const row = rowOf(event);
+		if (!row) return;
+		event.preventDefault();
+		openInNewTab(row);
+	});
+})();
+
+// Message detail: Raw | Formatted toggle, copy buttons and the keys ← / →
+// for the older and newer message.
+(() => {
+	const panelOf = (el) => el.closest("[data-message-panel]");
+
+	const showView = (panel, formatted) => {
+		const raw = panel.querySelector("[data-message-raw]");
+		const pretty = panel.querySelector("[data-message-formatted]");
+		if (!raw || !pretty) return;
+		raw.hidden = formatted;
+		pretty.hidden = !formatted;
+		panel.querySelectorAll("[data-message-view]").forEach((button) => {
+			button.setAttribute("aria-pressed", String((button.dataset.messageView === "formatted") === formatted));
+		});
+	};
+
+	const report = (panel, text) => {
+		const status = panel.querySelector("[data-copy-status]");
+		if (!status) return;
+		status.textContent = text;
+		clearTimeout(status.clearTimer);
+		status.clearTimer = setTimeout(() => { status.textContent = ""; }, 3000);
+	};
+
+	// Without a secure context (plain HTTP) there is no Clipboard API; copying
+	// a selected, off-screen text area still works in the browsers in use.
+	const legacyCopy = (text) => {
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.className = "copy-buffer";
+		document.body.append(area);
+		area.select();
+		let copied = false;
+		try {
+			copied = document.execCommand("copy");
+		} catch {
+			copied = false;
+		}
+		area.remove();
+		return copied;
+	};
+
+	const selectContents = (el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		const selection = window.getSelection();
+		selection.removeAllRanges();
+		selection.addRange(range);
+	};
+
+	const copy = (button) => {
+		const panel = panelOf(button);
+		const raw = panel.querySelector("[data-message-raw]");
+		const isLink = button.dataset.copy === "link";
+		const text = isLink ? new URL(button.dataset.copyUrl, location.href).href : raw.textContent;
+		const done = () => report(panel, isLink ? "Link copied" : "Text copied");
+		const fallback = () => {
+			if (legacyCopy(text)) {
+				done();
+			} else if (isLink) {
+				window.prompt("Copy the link:", text);
+			} else {
+				// last resort: select the raw text for Ctrl+C / Cmd+C
+				showView(panel, false);
+				selectContents(raw);
+				report(panel, "Text selected – press Ctrl+C to copy");
+			}
+		};
+		if (window.isSecureContext && navigator.clipboard) {
+			navigator.clipboard.writeText(text).then(done, fallback);
+		} else {
+			fallback();
+		}
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const viewButton = target.closest("[data-message-view]");
+		if (viewButton) {
+			showView(panelOf(viewButton), viewButton.dataset.messageView === "formatted");
+			return;
+		}
+		const copyButton = target.closest("[data-copy]");
+		if (copyButton && panelOf(copyButton)) copy(copyButton);
+	});
+
+	// ← / → must not take over keys that already do something: form fields,
+	// text selection, browser shortcuts (Alt+← = back) and areas that scroll
+	// horizontally (context table, long message lines, formatted JSON).
+	const scrollsHorizontally = (el) => {
+		for (let node = el; node instanceof Element && node !== document.body; node = node.parentElement) {
+			if (node.scrollWidth > node.clientWidth) {
+				const overflow = getComputedStyle(node).overflowX;
+				if (overflow === "auto" || overflow === "scroll") return true;
+			}
+		}
+		return false;
+	};
+
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
+		const target = event.target;
+		if (target instanceof Element) {
+			if (target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+			if (scrollsHorizontally(target)) return;
+		}
+		const selection = window.getSelection();
+		if (selection && selection.toString() !== "") return;
+		const link = document.querySelector(event.key === "ArrowLeft" ? 'a[data-step][rel~="prev"]' : 'a[data-step][rel~="next"]');
+		if (!link) return;
+		event.preventDefault();
+		link.click();
+	});
+})();
+
+// Hosts page: delete a host. One delegated handler for the buttons, so it
+// works after boosted navigation and after the list is swapped; the dialog
+// is rendered once by the server (form action with BASE_PATH, CSRF token)
+// and only when deleting is possible (sign-in, service, SERVICE_API_TOKEN).
+(() => {
+	const dialogOf = () => document.getElementById("delete-host-dialog");
+
+	const toast = (text) => {
+		const el = document.createElement("div");
+		el.className = "toast";
+		el.setAttribute("role", "status");
+		el.textContent = text;
+		document.body.appendChild(el);
+		setTimeout(() => el.remove(), 8000);
+	};
+
+	const plural = (count, word) => `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+
+	const open = (button) => {
+		const dialog = dialogOf();
+		if (!dialog) return;
+		const data = button.dataset;
+		const form = dialog.querySelector("form");
+		const device = data.device && data.device !== "-" ? data.device : "";
+		const fields = { hostname: data.hostname, device, messageCount: data.messageCount, firstSeen: data.firstSeen, lastSeen: data.lastSeen };
+		for (const [name, value] of Object.entries(fields)) {
+			const field = dialog.querySelector(`[data-field="${name}"]`);
+			if (field) field.textContent = value || "";
+		}
+		dialog.querySelector('[data-row="device"]').hidden = device === "";
+		form.reset();
+		form.elements.hostname.value = data.hostname || "";
+		form.dataset.busy = "false";
+		const error = dialog.querySelector(".dialog-error");
+		error.hidden = true;
+		error.textContent = "";
+		dialog.showModal();
+		// Focus on Cancel: an Enter right after opening must not delete.
+		dialog.querySelector("[data-dialog-close]").focus();
+	};
+
+	// Reloads the content of the hosts page without a full page load.
+	const refresh = () => {
+		const url = window.location.pathname + window.location.search;
+		if (window.htmx && document.querySelector(".page-body")) {
+			window.htmx.ajax("GET", url, { target: ".page-body", select: ".page-body", swap: "outerHTML" });
+		} else {
+			window.location.reload();
+		}
+	};
+
+	const submit = async (dialog, form) => {
+		const button = form.querySelector('button[type="submit"]');
+		const error = dialog.querySelector(".dialog-error");
+		const label = button.textContent;
+		form.dataset.busy = "true";
+		button.disabled = true;
+		button.textContent = "Deleting…";
+		error.hidden = true;
+		try {
+			const response = await fetch(form.action, {
+				method: "POST",
+				body: new URLSearchParams(new FormData(form)),
+				credentials: "same-origin",
+				headers: { Accept: "application/json" },
+			});
+			let result = {};
+			try {
+				result = await response.json();
+			} catch {
+				// not JSON (e.g. a proxy error page)
+			}
+			if (!response.ok) {
+				throw new Error(result.error || `The viewer answered ${response.status}.`);
+			}
+			const host = form.elements.hostname.value;
+			const removed = form.elements.variant.value === "removeHost";
+			dialog.close();
+			const parts = [plural(result.deletedMessages || 0, "message"), plural(result.deletedFiles || 0, "file")];
+			if (removed) parts.push(plural(result.deletedHistoryRows || 0, "history row"));
+			toast(`${removed ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.`);
+			refresh();
+		} catch (err) {
+			error.textContent = err instanceof Error && err.message ? err.message : "The deletion failed.";
+			error.hidden = false;
+		} finally {
+			form.dataset.busy = "false";
+			button.textContent = label;
+			button.disabled = false;
+		}
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest(".delete-host-btn");
+		if (button) {
+			event.preventDefault();
+			open(button);
+			return;
+		}
+		const close = target.closest("#delete-host-dialog [data-dialog-close]");
+		if (close) {
+			const dialog = dialogOf();
+			if (dialog && dialog.querySelector("form").dataset.busy !== "true") dialog.close();
+		}
+	});
+
+	document.addEventListener("submit", (event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement) || form.id !== "delete-host-form") return;
+		event.preventDefault();
+		const dialog = form.closest("dialog");
+		if (form.dataset.busy === "true") return;
+		submit(dialog, form);
+	});
+
+	// Esc while a deletion runs must not hide the dialog with its result.
+	document.addEventListener("cancel", (event) => {
+		const dialog = event.target;
+		if (dialog instanceof HTMLDialogElement && dialog.id === "delete-host-dialog" && dialog.querySelector("form").dataset.busy === "true") {
+			event.preventDefault();
+		}
+	}, true);
+})();
+
+// Hosts page: sortable columns. A click on a header button sorts the rows in
+// the browser (the page has no paging, every host is in the table). Cells
+// sort by their data-sort value (Unix ms, plain counts, numeric severity),
+// else by their text; empty values ("", "-", "–") stay last in both
+// directions, ties are ordered by hostname. The first click sorts in the
+// header's data-sort-first direction (default ascending), the next one
+// reverses it. The order lasts until the page is loaded again. Delegated, so
+// it works after boosted navigation and after the list is swapped.
+(() => {
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+	const valueOf = (row, index) => {
+		const cell = row.cells[index];
+		if (!cell) return "";
+		const value = (cell.dataset.sort ?? cell.textContent).trim();
+		return value === "-" || value === "–" ? "" : value;
+	};
+
+	const sortBy = (header, direction) => {
+		const table = header.closest("table");
+		const body = table.tBodies[0];
+		if (!body) return;
+		const index = header.cellIndex;
+		const numeric = header.dataset.sortType === "number";
+		const sign = direction === "descending" ? -1 : 1;
+		const rows = Array.from(body.rows);
+		rows.sort((a, b) => {
+			const va = valueOf(a, index);
+			const vb = valueOf(b, index);
+			if (va === "" || vb === "") {
+				if (va !== vb) return va === "" ? 1 : -1;
+			} else {
+				const order = numeric ? Number(va) - Number(vb) : collator.compare(va, vb);
+				if (order !== 0) return sign * order;
+			}
+			return collator.compare(valueOf(a, 0), valueOf(b, 0));
+		});
+		body.append(...rows);
+		for (const cell of header.parentElement.cells) {
+			if (cell !== header) cell.removeAttribute("aria-sort");
+		}
+		header.setAttribute("aria-sort", direction);
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest("table[data-sortable] th > .sort-btn");
+		if (!button) return;
+		const header = button.parentElement;
+		const current = header.getAttribute("aria-sort");
+		const first = header.dataset.sortFirst === "descending" ? "descending" : "ascending";
+		const next = current === "ascending" ? "descending" : current === "descending" ? "ascending" : first;
+		sortBy(header, next);
+	});
+})();

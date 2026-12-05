@@ -4,16 +4,16 @@ Read-only web GUI for the message database of the Phylax Syslog Service, in the 
 
 Status: phase 4 (version 1 complete). Pages:
 
-- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size.
-- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. The time of a row opens the detail page.
-- **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after.
+- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, messages per day of the last 31 days (stacked by errors, warnings and the rest; a click on a day opens its messages; also as a table), most active hosts, database size; refreshes every 60 seconds while the tab is visible.
+- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
+- **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows.
-- **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet.
-- **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while it is open.
+- **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
+- **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
 
 On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 680 px the page scrolls as a whole.
 
-Every page has a status bar at the bottom, as in TasmoFleet: state and version of the syslog service (links to the service page), size and number of messages of the database, the time zone and the viewer version. Service and database load after the page and refresh every 30 seconds.
+Every page has a status bar at the bottom, as in TasmoFleet: state and version of the syslog service (links to the service page), size and number of messages of the database, the time zone and the viewer version. Service and database load after the page and refresh every 30 seconds while the tab is visible.
 
 Sign-in with Keycloak (single sign-on as in the PMSS API Tester): only users with the client role `syslog-viewer` see messages. Without Keycloak configuration the viewer runs open and says so in the top bar; see [Sign-in](#sign-in-keycloak).
 
@@ -48,6 +48,7 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `OIDC_CALLBACK_URL` | `http://localhost:8090` + `BASE_PATH` + `/auth/callback` | Public URL of the viewer (including `BASE_PATH`) + `/auth/callback`. The viewer refuses to start when it does not end in `BASE_PATH/auth/callback` |
 | `OIDC_COOKIE_SECURE` | `true` | Session cookie only over HTTPS; `false` only for plain-HTTP tests |
 | `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role of `OIDC_CLIENT_ID` that grants access |
+| `SERVICE_API_TOKEN` | (empty) | Shared secret of the service's delete routes, the same value as in the service. Together with sign-in and `SYSLOG_SERVICE_URL` it enables deleting hosts, see [Deleting hosts](#deleting-hosts). Empty: no delete button |
 
 The container must run with the same UID/GID as the service (Compose: `USER_ID`/`GROUP_ID`): SQLite readers of a WAL database need write access to the `-shm` file. The database itself is opened with `mode=ro` and `query_only`; the viewer never writes.
 
@@ -91,6 +92,16 @@ cp tasmota-devices.json volumes/data/
 DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
 ```
 
+## Deleting hosts
+
+The *Hosts* page has a delete button per host when all of these hold; otherwise neither the button nor the dialog is shown and `POST /api/delete-host` answers 404:
+
+- sign-in is enabled (`OIDC_ISSUER_URL`): the request needs the session and its CSRF token, so without sign-in nobody can delete;
+- `SYSLOG_SERVICE_URL` is set and the service is reachable (`HEALTH_HOST=0.0.0.0` in the service);
+- `SERVICE_API_TOKEN` is set in viewer **and** service to the same value (e.g. `openssl rand -hex 32` in `.env`; both Compose files pass it to both containers).
+
+The dialog shows the host's details and offers *Delete messages* (messages and log files; the host and its counts in the daily chart stay) or *Remove host completely* (also the host entry and its counts in the daily chart, preselected). The result appears as a notice in the lower right corner, and the list reloads. Every user with the `syslog-viewer` role may delete; the viewer logs each deletion with the user.
+
 ## Endpoints
 
 All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overview is `/syslog/` and the message list `/syslog/messages`. Requests outside the base path get 404; `/syslog` redirects to `/syslog/`.
@@ -98,9 +109,10 @@ All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overvi
 | Path | Description |
 | --- | --- |
 | `/` | Overview |
-| `/messages` | Message list. Query: `range` (`15m`, `1h`, `24h`, `7d`, `all`), `host`, `sev` (0-7, this severity or worse), `fac`, `tag`, `q` (full text, every word as prefix), `before`/`after` (paging) |
+| `/messages` | Message list. Query: `range` (`15m`, `1h`, `24h`, `7d`, `all`, or a day `YYYY-MM-DD` in `TZ`, as linked from the messages per day), `host`, `sev` (0-7, this severity or worse), `fac`, `tag`, `q` (full text, every word as prefix), `before`/`after` (paging) |
 | `/messages/{id}` | Message detail with context; 404 when retention has deleted the message |
 | `/hosts` | Host list |
+| `/api/delete-host` | POST (form `csrf_token`, `hostname`, `variant` = `deleteMessages` or `removeHost`): forwards a deletion to the service and answers JSON; 404 when deleting is not enabled, see [Deleting hosts](#deleting-hosts) |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
 | `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |
@@ -197,7 +209,7 @@ A new connection starts with the matching messages among the latest 1,000. Every
 
 Behind a reverse proxy (Nginx Proxy Manager), buffering must be off for `/live/stream`; the viewer sends `X-Accel-Buffering: no`, which nginx honours. A comment line every 15 s keeps idle connections open.
 
-CI (`test.yml`): job `viewer` runs `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e` runs the Playwright flows ([e2e/README.md](e2e/README.md)).
+CI (`test.yml`): job `viewer` runs `go mod tidy -diff`, generated templates up to date, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e` runs the Playwright flows ([e2e/README.md](e2e/README.md)). The visual regression tests run only in a pinned container and are not part of CI; how to create and update their baselines is described in [e2e/README.md – Visual regression tests](e2e/README.md#visual-regression-tests).
 
 The sign-in is tested against `internal/auth/authtest`, a small OpenID Connect provider that signs real RS256 tokens with Keycloak's claims (role present or missing, token for another client, wrong nonce, foreign state, CSRF on logout).
 

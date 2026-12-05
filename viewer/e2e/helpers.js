@@ -46,10 +46,46 @@ async function providerLogouts(request) {
   return response.json();
 }
 
+async function serviceDeletions(request) {
+  const response = await request.get(`${mock}/test/deletions`);
+  expect(response.ok()).toBeTruthy();
+  return response.json();
+}
+
+async function clearServiceDeletions(request) {
+  const response = await request.delete(`${mock}/test/deletions`);
+  expect(response.ok()).toBeTruthy();
+}
+
+// Deletes host through the dialog of the hosts page with the given variant
+// ('Delete messages' or 'Remove host completely'); returns the dialog.
+async function deleteHost(page, host, variant) {
+  const row = page.locator('.host-table tbody tr', {
+    has: page.getByRole('link', { name: host, exact: true }),
+  });
+  await row.getByRole('button', { name: `Delete host ${host}` }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-field="hostname"]')).toHaveText(host);
+  await dialog.getByRole('radio', { name: variant }).check();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  return dialog;
+}
+
 function nav(page, name) {
   return page
     .locator('aside[aria-label="Main navigation"]')
     .getByRole('link', { name, exact: true });
 }
 
-module.exports = { watchConsole, signIn, addMessage, providerLogouts, nav };
+module.exports = {
+  watchConsole,
+  signIn,
+  addMessage,
+  providerLogouts,
+  serviceDeletions,
+  clearServiceDeletions,
+  deleteHost,
+  nav,
+};

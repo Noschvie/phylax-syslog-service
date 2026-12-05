@@ -42,6 +42,7 @@ func TestLoadValues(t *testing.T) {
 		"LIVE_POLL_INTERVAL": "500ms",
 		"HOST_QUIET_AFTER":   "2h",
 		"DEVICES_FILE":       " /etc/phylax/tasmota-devices.json ",
+		"SERVICE_API_TOKEN":  " s3cret ",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +52,9 @@ func TestLoadValues(t *testing.T) {
 	}
 	if cfg.ServiceURL != "http://phylax-syslog:8091" {
 		t.Errorf("ServiceURL = %q, trailing slash must be removed", cfg.ServiceURL)
+	}
+	if cfg.ServiceAPIToken != "s3cret" {
+		t.Errorf("ServiceAPIToken = %q", cfg.ServiceAPIToken)
 	}
 	if cfg.Location.String() != "Europe/Vienna" {
 		t.Errorf("Location = %s", cfg.Location)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,7 +27,7 @@ import (
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 3
+	SchemaVersion      = 4
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -47,6 +48,7 @@ type Writer struct {
 	flushInterval      time.Duration
 	flushTicker        *time.Ticker
 	retentionDays      int
+	statsRetentionDays int // message_stats_history
 	mu                 sync.Mutex
 	flushMu            sync.Mutex // one flush at a time
 	ctx                context.Context
@@ -93,14 +95,15 @@ type ErrorRecord struct {
 func New(cfg *config.Config, log *logging.Logger) *Writer {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Writer{
-		config:        cfg,
-		dbPath:        cfg.SyslogDBPath,
-		logger:        log,
-		pending:       make([]MessageRow, 0, 1000),
-		flushInterval: time.Duration(cfg.SyslogDBFlushInterval) * time.Millisecond,
-		retentionDays: cfg.SyslogDBRetentionDays,
-		ctx:           ctx,
-		cancel:        cancel,
+		config:             cfg,
+		dbPath:             cfg.SyslogDBPath,
+		logger:             log,
+		pending:            make([]MessageRow, 0, 1000),
+		flushInterval:      time.Duration(cfg.SyslogDBFlushInterval) * time.Millisecond,
+		retentionDays:      cfg.SyslogDBRetentionDays,
+		statsRetentionDays: cfg.SyslogStatsRetentionDays,
+		ctx:                ctx,
+		cancel:             cancel,
 	}
 }
 
@@ -161,7 +164,7 @@ func (w *Writer) Start() error {
 	go w.flushLoop()
 
 	// Retention at startup and daily at 00:45 local time
-	if w.retentionDays > 0 {
+	if w.retentionDays > 0 || w.statsRetentionDays > 0 {
 		w.wg.Add(1)
 		go w.retentionLoop()
 	}
@@ -170,7 +173,8 @@ func (w *Writer) Start() error {
 		"path", w.dbPath,
 		"schemaVersion", SchemaVersion,
 		"flushInterval", w.flushInterval.String(),
-		"retentionDays", w.retentionDays)
+		"retentionDays", w.retentionDays,
+		"statsRetentionDays", w.statsRetentionDays)
 
 	return nil
 }
@@ -563,54 +567,136 @@ SELECT received_at - received_at % 3600000, hostname, coalesce(severity, -1), co
  GROUP BY 1, 2, 3;
 `
 	}
+	if version == 4 {
+		// Hourly counts per host and severity like message_stats_hourly, but
+		// independent of the message retention: only an insert trigger,
+		// deliberately no delete or update trigger. Old buckets are deleted
+		// by the retention run after SYSLOG_STATS_RETENTION_DAYS. The history
+		// starts with what message_stats_hourly still holds.
+		// IF NOT EXISTS and DO NOTHING: running it again changes nothing.
+		return `
+CREATE TABLE IF NOT EXISTS message_stats_history (
+  bucket   INTEGER NOT NULL,
+  hostname TEXT    NOT NULL,
+  severity INTEGER NOT NULL,
+  count    INTEGER NOT NULL,
+  PRIMARY KEY (bucket, hostname, severity)
+) WITHOUT ROWID;
+
+CREATE TRIGGER IF NOT EXISTS messages_stats_history_insert AFTER INSERT ON messages BEGIN
+  INSERT INTO message_stats_history (bucket, hostname, severity, count)
+  VALUES (new.received_at - new.received_at % 3600000, new.hostname, coalesce(new.severity, -1), 1)
+  ON CONFLICT (bucket, hostname, severity) DO UPDATE SET count = count + 1;
+END;
+
+INSERT INTO message_stats_history (bucket, hostname, severity, count)
+SELECT bucket, hostname, severity, count
+  FROM message_stats_hourly
+ WHERE true
+ON CONFLICT (bucket, hostname, severity) DO NOTHING;
+`
+	}
 	return ""
 }
 
-// cleanup deletes messages older than the retention period
+// cleanup deletes messages older than SYSLOG_DB_RETENTION_DAYS and
+// message_stats_history buckets older than SYSLOG_STATS_RETENTION_DAYS. Each
+// part runs only if its retention is enabled (> 0).
 func (w *Writer) cleanup(now time.Time) error {
 	w.mu.Lock()
 	db := w.db
 	w.mu.Unlock()
-	if db == nil || w.retentionDays <= 0 {
+	if db == nil || (w.retentionDays <= 0 && w.statsRetentionDays <= 0) {
 		return nil
 	}
 
-	cutoff := now.Add(-time.Duration(w.retentionDays) * dayMs).UnixMilli()
-	deleted := 0
+	start := time.Now()
+	deleted, statsDeleted := 0, 0
+	var attrs []any
 
-	for {
-		result, err := db.ExecContext(w.ctx,
-			fmt.Sprintf(`DELETE FROM messages WHERE id IN (
+	if w.retentionDays > 0 {
+		olderThan := now.Add(-time.Duration(w.retentionDays) * dayMs)
+		n, err := w.deleteInBatches(db,
+			`DELETE FROM messages WHERE id IN (
 				SELECT id FROM messages WHERE received_at < ? ORDER BY id LIMIT %d
-			)`, RetentionBatchSize),
-			cutoff)
-
+			)`, olderThan.UnixMilli())
+		deleted = n
+		metrics.DBRowsDeleted.Add(float64(deleted))
 		if err != nil {
 			w.recordError(&w.lastRetentionError, err)
-			w.logger.Error("Failed to delete old messages", "err", err)
+			w.logger.Error("Failed to delete old messages",
+				"err", err,
+				"deleted", deleted,
+				"durationMs", durationMs(time.Since(start)))
 			return err
 		}
-
-		changes, _ := result.RowsAffected()
-		deleted += int(changes)
-
-		if changes < int64(RetentionBatchSize) {
-			break
-		}
+		attrs = append(attrs, "olderThan", olderThan)
 	}
 
-	metrics.DBRowsDeleted.Add(float64(deleted))
-	if deleted > 0 {
+	if w.statsRetentionDays > 0 {
+		// Only whole hours before the cutoff: the bucket that contains the
+		// cutoff is kept
+		olderThanMs := now.Add(-time.Duration(w.statsRetentionDays) * dayMs).UnixMilli()
+		cutoff := olderThanMs - olderThanMs%3600000
+		n, err := w.deleteInBatches(db,
+			`DELETE FROM message_stats_history WHERE (bucket, hostname, severity) IN (
+				SELECT bucket, hostname, severity FROM message_stats_history WHERE bucket < ? LIMIT %d
+			)`, cutoff)
+		statsDeleted = n
+		if err != nil {
+			w.recordError(&w.lastRetentionError, err)
+			w.logger.Error("Failed to delete old message statistics",
+				"err", err,
+				"deleted", deleted,
+				"statsDeleted", statsDeleted,
+				"durationMs", durationMs(time.Since(start)))
+			return err
+		}
+		attrs = append(attrs, "statsDeleted", statsDeleted, "statsOlderThan", time.UnixMilli(cutoff))
+	}
+
+	if deleted > 0 || statsDeleted > 0 {
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed", "err", err)
 		}
-
-		w.logger.Info("Deleted expired messages",
-			"deleted", deleted,
-			"olderThan", now.Add(-time.Duration(w.retentionDays)*dayMs))
 	}
 
+	// Every run is logged, also without deletions, so the log shows that the
+	// retention ran and how long it took (including the vacuum)
+	msg := "No expired messages"
+	if deleted > 0 {
+		msg = "Deleted expired messages"
+	}
+	attrs = append([]any{"deleted", deleted}, attrs...)
+	attrs = append(attrs, "durationMs", durationMs(time.Since(start)))
+	w.logger.Info(msg, attrs...)
+
 	return nil
+}
+
+// deleteInBatches runs query (with %d for the batch size and one ? for arg)
+// until a batch deletes fewer than RetentionBatchSize rows, so the receiver
+// can write in between. Returns the number of deleted rows.
+func (w *Writer) deleteInBatches(db *sql.DB, query string, arg any) (int, error) {
+	query = fmt.Sprintf(query, RetentionBatchSize)
+	deleted := 0
+	for {
+		result, err := db.ExecContext(w.ctx, query, arg)
+		if err != nil {
+			return deleted, err
+		}
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+		if changes < int64(RetentionBatchSize) {
+			return deleted, nil
+		}
+	}
+}
+
+// durationMs returns d in milliseconds with microsecond precision, for log
+// attributes (e.g. 0.412 instead of 0).
+func durationMs(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 // flushLoop periodically flushes pending messages
@@ -730,6 +816,134 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 		metrics.DBRowsDropped.Add(float64(dropped))
 		w.logger.Error(fmt.Sprintf("Database buffer full, dropped %d oldest messages", dropped))
 	}
+}
+
+// DeleteHostMessages deletes all messages for a host in batches and returns
+// the number of deleted messages and message_stats_history rows. If
+// deleteHostEntry is true (Remove host), it also deletes the host's
+// message_stats_history rows and its hosts entry; otherwise the history is
+// kept, as it records what was received.
+func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, int, error) {
+	w.mu.Lock()
+	db := w.db
+	w.mu.Unlock()
+	if db == nil {
+		return 0, 0, fmt.Errorf("database not available")
+	}
+
+	start := time.Now()
+	deleted := 0
+	historyDeleted := 0
+
+	for {
+		result, err := db.ExecContext(ctx,
+			fmt.Sprintf(`DELETE FROM messages WHERE id IN (
+				SELECT id FROM messages WHERE hostname = ? ORDER BY id LIMIT %d
+			)`, RetentionBatchSize),
+			hostname)
+
+		if err != nil {
+			w.logger.Error("Failed to delete messages for host",
+				"hostname", hostname,
+				"err", err,
+				"deleted", deleted)
+			return 0, 0, err
+		}
+
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+
+		if changes < int64(RetentionBatchSize) {
+			break
+		}
+	}
+
+	if deleteHostEntry {
+		n, err := w.deleteHostHistoryAndEntry(ctx, db, hostname)
+		historyDeleted = n
+		if err != nil {
+			w.logger.Error("Failed to delete host entry and history",
+				"hostname", hostname,
+				"err", err,
+				"deleted", deleted,
+				"deletedHistoryRows", historyDeleted)
+			metrics.DBRowsDeleted.Add(float64(deleted))
+			return deleted, historyDeleted, err
+		}
+	}
+
+	if deleted > 0 || historyDeleted > 0 {
+		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
+			w.logger.Warn("Incremental vacuum failed after delete", "err", err)
+		}
+	}
+
+	metrics.DBRowsDeleted.Add(float64(deleted))
+	w.logger.Info("Deleted host messages",
+		"hostname", hostname,
+		"count", deleted,
+		"deleteHost", deleteHostEntry,
+		"deletedHistoryRows", historyDeleted,
+		"durationMs", durationMs(time.Since(start)))
+
+	return deleted, historyDeleted, nil
+}
+
+// deleteHostHistoryAndEntry deletes the message_stats_history rows of a host
+// and its hosts entry. The history is deleted in batches of about
+// RetentionBatchSize rows along the primary key (bucket first), so each batch
+// continues after the previous one instead of scanning the table again. The
+// rows of messages arriving meanwhile are deleted in the last step, in one
+// transaction with the hosts entry; a message after that starts a new history.
+func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string) (int, error) {
+	deleted := 0
+	var from int64 = math.MinInt64
+	for {
+		var last sql.NullInt64
+		err := db.QueryRowContext(ctx,
+			fmt.Sprintf(`SELECT max(bucket) FROM (
+				SELECT bucket FROM message_stats_history
+				 WHERE bucket >= ? AND hostname = ? ORDER BY bucket LIMIT %d
+			)`, RetentionBatchSize),
+			from, hostname).Scan(&last)
+		if err != nil {
+			return deleted, err
+		}
+		if !last.Valid {
+			break
+		}
+		result, err := db.ExecContext(ctx,
+			`DELETE FROM message_stats_history WHERE hostname = ? AND bucket BETWEEN ? AND ?`,
+			hostname, from, last.Int64)
+		if err != nil {
+			return deleted, err
+		}
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+		if last.Int64 == math.MaxInt64 {
+			break
+		}
+		from = last.Int64 + 1
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return deleted, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx,
+		`DELETE FROM message_stats_history WHERE hostname = ? AND bucket >= ?`, hostname, from)
+	if err != nil {
+		return deleted, err
+	}
+	changes, _ := result.RowsAffected()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM hosts WHERE hostname = ?", hostname); err != nil {
+		return deleted, err
+	}
+	if err := tx.Commit(); err != nil {
+		return deleted, err
+	}
+	return deleted + int(changes), nil
 }
 
 // recordError records an error with timestamp

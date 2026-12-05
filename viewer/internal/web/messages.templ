@@ -11,55 +11,61 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
-		<form class="info-panel filter-bar" method="get" action={ appURL(ctx, "/messages") } role="search">
-			<label class="field">
-				<span>Time range</span>
-				<select name="range">
-					for _, option := range timeRanges {
-						<option value={ option.Value } selected?={ option.Value == view.Form.Range }>{ option.Label }</option>
-					}
-				</select>
-			</label>
-			<label class="field">
-				<span>Host</span>
-				<select name="host">
-					<option value="">All hosts</option>
-					for _, host := range view.Hosts {
-						<option value={ host } selected?={ host == view.Form.Host }>{ host }</option>
-					}
-				</select>
-			</label>
-			<label class="field">
-				<span>Severity</span>
-				<select name="sev">
-					<option value="">All</option>
-					for severity, name := range severityNames() {
-						<option value={ fmt.Sprint(severity) } selected?={ fmt.Sprint(severity) == view.Form.Severity }>{ name } or worse</option>
-					}
-				</select>
-			</label>
-			<label class="field">
-				<span>Facility</span>
-				<select name="fac">
-					<option value="">All</option>
-					for facility, name := range facilityNames() {
-						<option value={ fmt.Sprint(facility) } selected?={ fmt.Sprint(facility) == view.Form.Facility }>{ name }</option>
-					}
-				</select>
-			</label>
-			<label class="field">
-				<span>Tag</span>
-				<input type="text" name="tag" value={ view.Form.Tag } placeholder="exact tag" autocomplete="off" spellcheck="false"/>
-			</label>
-			<label class="field">
-				<span>Search</span>
-				<input type="search" name="q" value={ view.Form.Text } placeholder="words or word beginnings" autocomplete="off" spellcheck="false"/>
-			</label>
-			<div class="filter-actions">
-				<button class="button" type="submit">Apply</button>
-				<a class="button secondary" href={ appURL(ctx, "/messages") }>Reset</a>
-			</div>
-		</form>
+		<details class="info-panel filter-panel" data-filter-panel="messages" data-filter-keep-open?={ view.KeepFilterOpen() } open>
+			<summary class="filter-summary">
+				<span class="filter-summary-text"><strong>Filter</strong> · { view.FilterSummary() }</span>
+				<a class="filter-clear" href={ appURL(ctx, "/messages") } title="Reset filter" aria-label="Reset filter">×</a>
+			</summary>
+			<form class="filter-bar" method="get" action={ appURL(ctx, "/messages") } role="search">
+				<label class="field">
+					<span>Time range</span>
+					<select name="range">
+						for _, option := range view.RangeOptions() {
+							<option value={ option.Value } selected?={ option.Value == view.Form.Range }>{ option.Label }</option>
+						}
+					</select>
+				</label>
+				<label class="field">
+					<span>Host</span>
+					<select name="host">
+						<option value="">All hosts</option>
+						for _, host := range view.Hosts {
+							<option value={ host } selected?={ host == view.Form.Host }>{ host }</option>
+						}
+					</select>
+				</label>
+				<label class="field">
+					<span>Severity</span>
+					<select name="sev">
+						<option value="">All</option>
+						for severity, name := range severityNames() {
+							<option value={ fmt.Sprint(severity) } selected?={ fmt.Sprint(severity) == view.Form.Severity }>{ name } or worse</option>
+						}
+					</select>
+				</label>
+				<label class="field">
+					<span>Facility</span>
+					<select name="fac">
+						<option value="">All</option>
+						for facility, name := range facilityNames() {
+							<option value={ fmt.Sprint(facility) } selected?={ fmt.Sprint(facility) == view.Form.Facility }>{ name }</option>
+						}
+					</select>
+				</label>
+				<label class="field">
+					<span>Tag</span>
+					<input type="text" name="tag" value={ view.Form.Tag } placeholder="exact tag" autocomplete="off" spellcheck="false"/>
+				</label>
+				<label class="field">
+					<span>Search</span>
+					<input type="search" name="q" value={ view.Form.Text } placeholder="words or word beginnings" autocomplete="off" spellcheck="false"/>
+				</label>
+				<div class="filter-actions">
+					<button class="button" type="submit">Apply</button>
+					<a class="button secondary" href={ appURL(ctx, "/messages") }>Reset</a>
+				</div>
+			</form>
+		</details>
 		if view.Error != "" {
 			<div class="notice" role="alert"><strong>Query failed</strong>{ view.Error }</div>
 		}
@@ -71,7 +77,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 					</thead>
 					<tbody>
 						for _, message := range view.Page.Messages {
-							@messageRow(message, view.location, view.WithHost(message.Hostname), false)
+							@messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false)
 						}
 					</tbody>
 				</table>

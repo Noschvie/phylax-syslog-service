@@ -32,6 +32,8 @@ type Config struct {
 	SyslogDBPath          string
 	SyslogDBFlushInterval int
 	SyslogDBRetentionDays int
+	// Retention of message_stats_history, independent of the messages
+	SyslogStatsRetentionDays int
 
 	// Health & Metrics
 	HealthHost string
@@ -45,6 +47,9 @@ type Config struct {
 
 	// Log Retention
 	SyslogLogRetentionDays int
+
+	// API
+	ServiceAPIToken string // shared secret for delete endpoints; empty disables them
 
 	// Timezone
 	TZ string
@@ -79,10 +84,11 @@ func Load() (*Config, error) {
 		SyslogMaxLoggers:    v.greaterThan("SYSLOG_MAX_LOGGERS", 1000, 0),
 		SyslogLoggerIdleTO:  v.nonNegative("SYSLOG_LOGGER_IDLE_TIMEOUT", 3600000),
 
-		SyslogDBEnabled:       v.boolean("SYSLOG_DB_ENABLED", false),
-		SyslogDBPath:          v.str("SYSLOG_DB_PATH", "/var/lib/phylax/syslog.db"),
-		SyslogDBFlushInterval: v.greaterThan("SYSLOG_DB_FLUSH_INTERVAL", 1000, 0),
-		SyslogDBRetentionDays: v.nonNegative("SYSLOG_DB_RETENTION_DAYS", 14),
+		SyslogDBEnabled:          v.boolean("SYSLOG_DB_ENABLED", false),
+		SyslogDBPath:             v.str("SYSLOG_DB_PATH", "/var/lib/phylax/syslog.db"),
+		SyslogDBFlushInterval:    v.greaterThan("SYSLOG_DB_FLUSH_INTERVAL", 1000, 0),
+		SyslogDBRetentionDays:    v.nonNegative("SYSLOG_DB_RETENTION_DAYS", 14),
+		SyslogStatsRetentionDays: v.nonNegative("SYSLOG_STATS_RETENTION_DAYS", 400),
 
 		HealthHost: v.str("HEALTH_HOST", "127.0.0.1"),
 		HealthPort: v.port("HEALTH_PORT", 8091),
@@ -93,6 +99,8 @@ func Load() (*Config, error) {
 		HeartbeatDestination: v.str("HEARTBEAT_DESTINATION", "127.0.0.1"),
 
 		SyslogLogRetentionDays: v.nonNegative("SYSLOG_LOG_RETENTION_DAYS", 30),
+
+		ServiceAPIToken: v.str("SERVICE_API_TOKEN", ""),
 
 		TZ: v.str("TZ", "UTC"),
 	}

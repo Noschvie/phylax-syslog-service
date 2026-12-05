@@ -6,7 +6,7 @@ package web
 templ ServicePage(meta PageMeta, view ServiceView) {
 	@Layout(meta) {
 		@pageHeading("SYSLOG", "Service", "Status and health checks of the syslog service.")
-		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="every 30s" hx-select="#service-content" hx-swap="outerHTML">
+		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" data-refresh="30">
 			<section class="status-grid" aria-label="Service status">
 				<article class="status-card">
 					<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
@@ -16,7 +16,7 @@ templ ServicePage(meta PageMeta, view ServiceView) {
 			</section>
 			<section class="info-panel panel">
 				<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
-				switch {
+				switch  {
 					case !view.Service.Configured:
 						<p class="empty-hint">Set SYSLOG_SERVICE_URL to show the health checks of the service.</p>
 					case !view.Service.Reachable:

@@ -329,7 +329,9 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .notice code { font-family: var(--font-mono); }
 
 /* Messages per hour */
-.chart { display: block; width: 100%; height: auto; margin-top: 12px; }
+/* The chart stretches to the panel width; its height follows the window
+   height, not the width, so a wide panel does not make the page tall. */
+.chart { display: block; width: 100%; height: clamp(96px, 17vh, 180px); margin-top: 12px; }
 .chart .bar { fill: var(--accent); opacity: .85; }
 .chart .bar-errors { fill: var(--bad); }
 .chart .bar-empty { fill: var(--line); }
@@ -340,10 +342,51 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .legend-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--accent); }
 .legend-swatch.errors { background: var(--bad); }
 
+/* Messages per day: stacked from the bottom errors, warnings, the rest; a
+   day before the start of the statistics is a faint full-height column, so
+   it is not mistaken for a day without messages (a line on the axis). */
+.chart .bar-other { fill: var(--subtle); opacity: .55; }
+.chart .bar-warnings { fill: var(--warn); }
+.chart .bar-nodata { fill: var(--line); opacity: .45; }
+.chart .bar-hit { fill: transparent; }
+.chart a.day-bar { cursor: pointer; }
+.chart a.day-bar:focus { outline: none; }
+.chart a.day-bar:hover .bar-hit, .chart a.day-bar:focus-visible .bar-hit { fill: var(--accent-soft); }
+.chart a.day-bar:focus-visible .bar-hit { stroke: var(--accent); stroke-width: 2; }
+.chart-axis.days { grid-template-columns: repeat(31, minmax(0, 1fr)); }
+/* day labels centred under their bar, overflowing to both sides */
+.chart-axis.days span { display: flex; justify-content: center; }
+.legend-swatch.warnings { background: var(--warn); }
+.legend-swatch.other { background: var(--subtle); opacity: .55; }
+.legend-swatch.nodata { background: var(--line); }
+.daily-table { margin-top: 10px; font-size: var(--fs-meta); }
+.daily-table > summary { width: fit-content; color: var(--muted); cursor: pointer; }
+.daily-table > summary:hover { color: var(--ink); }
+.daily-table > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.day-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.day-table th, .day-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
+.day-table thead th { color: var(--muted); font-size: var(--fs-small); font-weight: 500; }
+.day-table tbody th { font-family: var(--font-mono); }
+.day-table .num { text-align: right; font-family: var(--font-mono); }
+.day-table .muted { color: var(--subtle); }
+.day-table a { color: var(--ink); }
+.day-table a:hover { color: var(--accent); }
+
+/* Overview panels: both charts side by side, the most active hosts below;
+   on very wide screens the hosts as a third column. */
+.panel-grid.overview-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.overview-panels > .hosts-panel { grid-column: 1 / -1; }
+/* the open table makes the daily panel tall; the others keep their height */
+.overview-panels:has(.daily-table[open]) > .panel { align-self: start; }
+@media (min-width: 1600px) {
+	.panel-grid.overview-panels { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr); }
+	.overview-panels > .hosts-panel { grid-column: auto; }
+}
+
 .host-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
 .host-list li:last-child { border-bottom: 0; }
-.host-list a { overflow: hidden; color: var(--ink); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.host-list a { min-width: 0; overflow: hidden; color: var(--ink); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .host-list a:hover { color: var(--accent); }
 .host-label { display: flex; flex-direction: column; min-width: 0; }
 .host-device { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
@@ -398,6 +441,13 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .button.secondary:hover { border-color: var(--line-strong); color: var(--ink); }
 .button.disabled { border-color: var(--line); background: var(--surface-soft); color: var(--subtle); cursor: default; pointer-events: none; }
 
+/* Filter panel: <details> around the filter form. Above 1100 px it is always
+   open and the summary is hidden, so the layout stays as before; below it
+   collapses to the one-line summary (app.js remembers the state per page). */
+.filter-panel { margin-bottom: 13px; padding: 0; }
+.filter-panel > .filter-bar { margin-bottom: 0; }
+.filter-summary { display: none; }
+
 /* Message table */
 .table-panel { overflow: hidden; padding: 0; }
 .table-scroll { overflow-x: auto; }
@@ -448,8 +498,42 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 
 @media (max-width: 1100px) {
 	.filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.filter-summary {
+		display: flex;
+		min-height: 44px;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 9px 6px 15px;
+		color: var(--muted);
+		font-size: var(--fs-meta);
+		list-style: none;
+		cursor: pointer;
+	}
+	.filter-summary::-webkit-details-marker { display: none; }
+	.filter-summary::before { content: "▸"; color: var(--subtle); transition: transform .16s ease; }
+	.filter-panel[open] > .filter-summary::before { transform: rotate(90deg); }
+	.filter-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+	.filter-summary-text { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.filter-summary-text strong { color: var(--ink); font-weight: 600; }
+	.filter-clear {
+		display: grid;
+		width: 32px;
+		height: 32px;
+		flex: 0 0 auto;
+		place-items: center;
+		border-radius: 7px;
+		color: var(--muted);
+		font-size: var(--fs-icon);
+	}
+	.filter-clear:hover { background: var(--accent-soft); color: var(--accent); }
+	.filter-panel[open] > .filter-bar { border-top: 1px solid var(--line); }
+}
+/* Overview: four cards beside each other and the charts side by side down
+   to iPad landscape (1024 px); below that two by two and stacked, the
+   messages per day below the messages per hour. */
+@media (max-width: 900px) {
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.panel-grid { grid-template-columns: 1fr; }
+	.panel-grid, .panel-grid.overview-panels { grid-template-columns: 1fr; row-gap: 0; }
 }
 
 /* The device name (DEVICES_FILE) gives way first on narrow screens; the
@@ -489,10 +573,68 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .col-time a { color: inherit; }
 .col-time a:hover { color: var(--accent); }
 
+/* Whole row opens the detail page (data-href, app.js); the time stays the
+   real link for keyboard and screen reader users. */
+.message-table tbody tr[data-href] { cursor: pointer; }
+.message-table tbody tr[data-href]:focus-within td { background: var(--surface-soft); }
+.message-table tbody tr[data-href] .col-time a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* Older / newer on the detail page */
+.step-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+.step-scope { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.step-keys { color: var(--subtle); }
+@media (hover: none) { .step-keys { display: none; } }
+
+/* Message toolbar: Raw | Formatted and the copy buttons */
+.message-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.copy-status { color: var(--muted); font-size: var(--fs-small); }
+.segmented { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; }
+.segment {
+	min-height: 30px;
+	padding: 0 11px;
+	border: 0;
+	background: var(--surface);
+	color: var(--muted);
+	font: 500 var(--fs-small) var(--font-sans);
+	cursor: pointer;
+}
+.segment + .segment { border-left: 1px solid var(--line); }
+.segment:hover { color: var(--ink); }
+.segment[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.message-prefix { margin-bottom: 0; border-bottom-right-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
+.message-prefix + .message-json { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.message-json { white-space: pre; overflow-wrap: normal; }
+.message-full:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+/* off-screen text area for copying without the Clipboard API (plain HTTP) */
+.copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
+
 /* Hosts */
 .host-table .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
 .col-sender { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
 .host-table tr.quiet .col-host a { color: var(--muted); }
+/* sortable column headers (app.js); the arrow shows the sorted column */
+.sort-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.sort-btn::after { content: "▲"; visibility: hidden; font-size: var(--fs-badge); }
+.sort-btn:hover { color: var(--ink); }
+.sort-btn:hover::after { visibility: visible; color: var(--subtle); }
+.sort-btn:focus-visible { border-radius: 2px; outline: 2px solid var(--accent); outline-offset: 2px; }
+th[aria-sort] > .sort-btn { color: var(--ink); }
+th[aria-sort] > .sort-btn::after { visibility: visible; color: var(--accent); }
+th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .host-state { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-small); white-space: nowrap; }
 .host-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
 .host-state.quiet { color: var(--warn); }
@@ -562,6 +704,9 @@ a.status-segment:hover strong { color: var(--accent); }
 a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .status-version { padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
 .main-content:has(> .status-bar) .page-body { padding-bottom: 64px; }
+@media (max-width: 1000px) {
+	.status-zone { display: none; }
+}
 @media (max-width: 900px) {
 	.status-bar { left: 205px; }
 }
@@ -589,3 +734,78 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
    text off. Other tables (detail context) keep the ellipsis. */
 .fit-viewport .col-message { width: auto; max-width: none; }
 .fit-viewport .message-text { overflow: visible; text-overflow: clip; }
+
+/* Delete host: button in the hosts table, confirmation dialog, result toast */
+.delete-host-btn {
+	display: inline-flex;
+	min-width: 44px;
+	min-height: 44px;
+	align-items: center;
+	justify-content: center;
+	padding: 4px 8px;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+	transition: color 0.2s, background-color 0.2s;
+}
+.delete-host-btn:hover, .delete-host-btn:focus-visible { background-color: var(--bad-soft); color: var(--bad); }
+.delete-host-btn .icon { width: 20px; height: 20px; fill: currentColor; }
+.col-actions { width: 44px; padding: 0 !important; text-align: center; }
+
+dialog.delete-dialog {
+	width: min(520px, calc(100vw - 32px));
+	max-height: calc(100dvh - 32px);
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow);
+	color: var(--ink);
+}
+dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
+.delete-dialog .dialog-content { padding: 24px; font-size: var(--fs-body); line-height: var(--lh-body); }
+.delete-dialog h2 { margin: 0 0 12px; font-size: var(--fs-h2-lg); font-weight: 600; }
+.delete-host-facts { display: grid; gap: 4px; margin: 0 0 16px; }
+.delete-host-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.delete-host-facts dt { color: var(--muted); }
+.delete-host-facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.delete-dialog fieldset { margin: 16px 0; padding: 0; border: none; }
+.delete-dialog legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.delete-dialog fieldset label { display: flex; min-height: 44px; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.delete-dialog fieldset input[type="radio"] { margin: 4px 0 0; cursor: pointer; }
+.delete-dialog .warning-box { margin: 16px 0; padding: 12px 16px; border-left: 4px solid var(--bad); border-radius: 4px; background-color: var(--bad-soft); }
+.delete-dialog .warning-box strong { display: block; margin-bottom: 4px; color: var(--bad); }
+.delete-dialog .warning-box p { margin: 0; font-size: var(--fs-meta); }
+.delete-dialog .dialog-error { margin: 0 0 12px; color: var(--bad); font-weight: 500; }
+.delete-dialog .dialog-buttons { display: flex; margin-top: 20px; justify-content: flex-end; gap: 12px; }
+.delete-dialog .dialog-buttons button {
+	min-height: 44px;
+	padding: 8px 16px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	font-size: var(--fs-ui);
+	font-weight: 500;
+	cursor: pointer;
+}
+.delete-dialog button.secondary { background-color: var(--surface); color: var(--ink); }
+.delete-dialog button.secondary:hover { background-color: var(--surface-soft); }
+.delete-dialog button.danger { border-color: var(--bad); background-color: var(--bad); color: var(--surface); }
+.delete-dialog button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.toast {
+	position: fixed;
+	z-index: 30;
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	max-width: min(420px, calc(100vw - 32px));
+	padding: 12px 16px;
+	border: 1px solid var(--good);
+	border-radius: var(--radius);
+	background: var(--good-soft);
+	box-shadow: var(--shadow);
+	color: var(--ink);
+	font-size: var(--fs-meta);
+}
+

@@ -369,6 +369,61 @@ func (fw *FileWriter) Stop() error {
 	return nil
 }
 
+// DeleteHostFiles deletes all log files for a host (current and rotated/compressed).
+// It closes the HostLogger if it exists, ensuring the buffer is flushed.
+// Returns count of deleted files.
+func (fw *FileWriter) DeleteHostFiles(hostname string) (int, error) {
+	key := SanitizeName(hostname)
+
+	fw.loggersMutex.Lock()
+	hl := fw.loggers[key]
+	if hl != nil {
+		if err := hl.Close(); err != nil {
+			fw.logger.Warn("error closing logger before delete", logging.Any("hostname", key), logging.Any("error", err))
+		}
+		delete(fw.loggers, key)
+	}
+	fw.loggersMutex.Unlock()
+
+	// Delete files matching <key>.log, <key>.<date>.log, <key>.<date>.<n>.log,
+	// and their .zip archives. Prevent path traversal.
+	if strings.Contains(key, "..") || strings.Contains(key, "/") || strings.Contains(key, "\\") {
+		return 0, fmt.Errorf("invalid hostname: %s", hostname)
+	}
+
+	pattern := filepath.Join(fw.logDir, key+"*")
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return 0, fmt.Errorf("failed to glob log files: %w", err)
+	}
+
+	deleted := 0
+	for _, match := range matches {
+		// Only delete files that belong to this host
+		base := filepath.Base(match)
+		if !strings.HasPrefix(base, key) {
+			continue
+		}
+		if !strings.HasSuffix(match, ".log") &&
+			!strings.HasSuffix(match, ".zip") &&
+			!strings.HasSuffix(match, ".tmp") {
+			continue
+		}
+
+		if err := os.Remove(match); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fw.logger.Warn("failed to delete file", logging.Any("file", match), logging.Any("error", err))
+			continue
+		}
+		deleted++
+	}
+
+	fw.logger.Info("Deleted host files",
+		logging.Any("hostname", key),
+		logging.Any("deletedCount", deleted))
+
+	return deleted, nil
+}
+
 // getOrCreateHostLogger gets or creates the logger for a sanitized hostname,
 // or returns the shared overflow logger when SYSLOG_MAX_LOGGERS is reached.
 func (fw *FileWriter) getOrCreateHostLogger(key string) *HostLogger {

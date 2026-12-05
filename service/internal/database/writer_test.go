@@ -4,7 +4,9 @@
 package database
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -172,7 +174,17 @@ type statsKey struct {
 
 func hourlyStats(t *testing.T, db *sql.DB) map[statsKey]int64 {
 	t.Helper()
-	rows, err := db.Query("SELECT bucket, hostname, severity, count FROM message_stats_hourly")
+	return tableStats(t, db, "message_stats_hourly")
+}
+
+func historyStats(t *testing.T, db *sql.DB) map[statsKey]int64 {
+	t.Helper()
+	return tableStats(t, db, "message_stats_history")
+}
+
+func tableStats(t *testing.T, db *sql.DB, table string) map[statsKey]int64 {
+	t.Helper()
+	rows, err := db.Query("SELECT bucket, hostname, severity, count FROM " + table)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,5 +354,69 @@ func TestWriterMigratesVersion1ToCoveringIndexes(t *testing.T) {
 		if indexes[name] != want {
 			t.Errorf("index %s present=%v, want %v", name, indexes[name], want)
 		}
+	}
+}
+
+func TestWriterRetentionLogsEveryRunWithDuration(t *testing.T) {
+	// Started without retention, so no run at startup runs concurrently with
+	// the runs below; the logger is set before Start (no data race)
+	var buf bytes.Buffer
+	cfg := &config.Config{
+		SyslogDBEnabled:       true,
+		SyslogDBPath:          filepath.Join(t.TempDir(), "syslog.db"),
+		SyslogDBFlushInterval: 3600000,
+	}
+	w := New(cfg, &logging.Logger{Logger: slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))})
+	if err := w.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	w.retentionDays = 14
+
+	now := time.Now()
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: new", now, ""))
+	if _, err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cleanup(now); err != nil { // nothing expired
+		t.Fatalf("cleanup: %v", err)
+	}
+	w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: old", now.Add(-20*24*time.Hour), ""))
+	if _, err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cleanup(now); err != nil { // one expired
+		t.Fatalf("cleanup: %v", err)
+	}
+	if err := w.Stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	type run struct {
+		msg     string
+		deleted float64
+	}
+	var runs []run
+	for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+		var rec map[string]any
+		if err := json.Unmarshal(line, &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if rec["msg"] != "No expired messages" && rec["msg"] != "Deleted expired messages" {
+			continue
+		}
+		if rec["level"] != "INFO" {
+			t.Fatalf("level=%v, want INFO", rec["level"])
+		}
+		if d, ok := rec["durationMs"].(float64); !ok || d < 0 {
+			t.Fatalf("durationMs=%v, want a number >= 0", rec["durationMs"])
+		}
+		if _, ok := rec["olderThan"].(string); !ok {
+			t.Fatalf("olderThan=%v, want a time", rec["olderThan"])
+		}
+		runs = append(runs, run{rec["msg"].(string), rec["deleted"].(float64)})
+	}
+	want := []run{{"No expired messages", 0}, {"Deleted expired messages", 1}}
+	if len(runs) != len(want) || runs[0] != want[0] || runs[1] != want[1] {
+		t.Fatalf("retention log lines %v, want %v", runs, want)
 	}
 }

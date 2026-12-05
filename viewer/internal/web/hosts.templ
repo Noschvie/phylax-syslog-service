@@ -16,19 +16,22 @@ templ HostsPage(meta PageMeta, view HostsView) {
 		}
 		<section class="info-panel panel table-panel" aria-label="Hosts">
 			<div class="table-scroll">
-				<table class="message-table host-table">
+				<table class="message-table host-table" data-sortable>
 					<thead>
 						<tr>
-							<th>HOST</th>
+							<th data-sort-type="text"><button type="button" class="sort-btn">HOST</button></th>
 							if devicesEnabled(ctx) {
-								<th class="col-device">DEVICE</th>
+								<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE</button></th>
 							}
-							<th>STATUS</th>
-							<th>LAST SEEN <span class="zone">{ meta.ZoneAbbr }</span></th>
-							<th class="col-sender">SENDER</th>
-							<th class="col-facility">FIRST SEEN</th>
-							<th class="num">MESSAGES</th>
-							<th>LAST SEVERITY</th>
+							<th data-sort-type="text"><button type="button" class="sort-btn">STATUS</button></th>
+							<th data-sort-type="number" data-sort-first="descending" aria-sort="descending"><button type="button" class="sort-btn">LAST SEEN <span class="zone">{ meta.ZoneAbbr }</span></button></th>
+							<th class="col-sender" data-sort-type="text"><button type="button" class="sort-btn">SENDER</button></th>
+							<th class="col-facility" data-sort-type="number" data-sort-first="descending"><button type="button" class="sort-btn">FIRST SEEN</button></th>
+							<th class="num" data-sort-type="number" data-sort-first="descending"><button type="button" class="sort-btn">MESSAGES</button></th>
+							<th data-sort-type="number"><button type="button" class="sort-btn">LAST SEVERITY</button></th>
+							if view.CanDelete {
+								<th class="col-actions">ACTIONS</th>
+							}
 						</tr>
 					</thead>
 					<tbody>
@@ -45,11 +48,18 @@ templ HostsPage(meta PageMeta, view HostsView) {
 										<span class="host-state active">Active</span>
 									}
 								</td>
-								<td class="col-time"><time datetime={ host.LastSeen.Format(rfc3339Milli) } title={ view.FormatDate(host.LastSeen) }>{ host.Ago }</time></td>
+								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) } title={ view.FormatDate(host.LastSeen) }>{ host.Ago }</time></td>
 								<td class="col-sender">{ orDash(host.Sender) }</td>
-								<td class="col-facility"><time datetime={ host.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(host.FirstSeen) }</time></td>
-								<td class="num">{ formatCount(host.MessageCount) }</td>
-								<td><span class={ "severity", fmt.Sprintf("sev-%d", host.LastSeverity) }>{ severityName(host.LastSeverity) }</span></td>
+								<td class="col-facility" data-sort={ sortMillis(host.FirstSeen) }><time datetime={ host.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(host.FirstSeen) }</time></td>
+								<td class="num" data-sort={ sortCount(host.MessageCount) }>{ formatCount(host.MessageCount) }</td>
+								<td data-sort={ sortSeverity(host.LastSeverity) }><span class={ "severity", fmt.Sprintf("sev-%d", host.LastSeverity) }>{ severityName(host.LastSeverity) }</span></td>
+								if view.CanDelete {
+									<td class="col-actions">
+										<button type="button" class="delete-host-btn" data-hostname={ host.Hostname } data-device={ hostDeviceName(ctx, host.Hostname, host.Sender) } data-message-count={ formatCount(host.MessageCount) } data-first-seen={ view.FormatDate(host.FirstSeen) } data-last-seen={ view.FormatDate(host.LastSeen) } title="Delete host" aria-label={ fmt.Sprintf("Delete host %s", host.Hostname) }>
+											<svg class="icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-9l-1 1H5v2h14V4z"></path></svg>
+										</button>
+									</td>
+								}
 							</tr>
 						}
 					</tbody>
@@ -60,5 +70,8 @@ templ HostsPage(meta PageMeta, view HostsView) {
 			}
 			<div class="pager"><span>Message counts since first seen; retention does not reduce them.</span></div>
 		</section>
+		if view.CanDelete {
+			@deleteHostDialog(meta)
+		}
 	}
 }

@@ -81,7 +81,18 @@ func prepare(fixture, target string) error {
 			return err
 		}
 	}
-	return nil
+	// message_stats_history has no update trigger (it keeps the counts of
+	// deleted messages), so its buckets move separately: by whole hours, as
+	// a bucket starts at a full hour, chosen so the bucket of the newest
+	// message matches its moved reception time. Through negative values, so
+	// no bucket meets one that has not moved yet (primary key).
+	const hourMs = int64(time.Hour / time.Millisecond)
+	bucketShift := (newest+shift)/hourMs*hourMs - newest/hourMs*hourMs
+	if _, err := db.Exec("UPDATE message_stats_history SET bucket = -(bucket + ?)", bucketShift); err != nil {
+		return err
+	}
+	_, err = db.Exec("UPDATE message_stats_history SET bucket = -bucket")
+	return err
 }
 
 func insert(target, host string, severity int, text string) error {
