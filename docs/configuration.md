@@ -55,6 +55,7 @@ All values are validated at startup. An empty value means the default. An invali
 | `SYSLOG_DB_PATH` | `/var/lib/phylax/syslog.db` | Database file. In Docker inside the data volume (`./volumes/data`); locally e.g. `./data/syslog.db` |
 | `SYSLOG_DB_FLUSH_INTERVAL` | `1000` | Milliseconds between two database batches |
 | `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages older than this many days from the database (startup and daily at 00:45). Independent of `SYSLOG_LOG_RETENTION_DAYS`. `0` keeps everything. |
+| `SYSLOG_STATS_RETENTION_DAYS` | `400` | Delete hourly message counts (`message_stats_history`, data of the daily chart in the viewer) older than this many days, in the same run as `SYSLOG_DB_RETENTION_DAYS`. Independent of the message retention, so the counts can cover more days than the messages; keep it ≥ 31. Shortening later is possible, extending does not bring back deleted counts. `0` keeps everything. |
 
 Details: [database.md](database.md)
 
