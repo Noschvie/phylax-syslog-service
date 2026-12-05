@@ -205,3 +205,70 @@
 	setInterval(tick, 5000);
 	document.addEventListener("visibilitychange", tick);
 })();
+
+// Filter panel (messages, live): above 1100 px always open. Below, collapsed
+// by default; the last state is kept per page in localStorage. "Apply"
+// collapses it, so the messages are visible at once. A failed query
+// (data-filter-keep-open) keeps it open.
+(() => {
+	const narrow = window.matchMedia("(max-width: 1100px)");
+	const prefix = "phylax-syslog-filter-";
+	// State set by this script; toggle events with this state are not the user's.
+	const expected = new WeakMap();
+
+	const read = (name) => {
+		try {
+			return localStorage.getItem(prefix + name);
+		} catch {
+			return null;
+		}
+	};
+	const write = (name, state) => {
+		try {
+			localStorage.setItem(prefix + name, state);
+		} catch {
+			// storage unavailable: the default applies next time
+		}
+	};
+
+	const apply = (panel) => {
+		const open = !narrow.matches || panel.hasAttribute("data-filter-keep-open") || read(panel.dataset.filterPanel) === "open";
+		expected.set(panel, open);
+		panel.open = open;
+	};
+	const applyAll = () => document.querySelectorAll("[data-filter-panel]").forEach(apply);
+
+	document.addEventListener("toggle", (event) => {
+		const panel = event.target;
+		if (!(panel instanceof HTMLDetailsElement) || !panel.dataset.filterPanel) return;
+		if (!panel.isConnected || expected.get(panel) === panel.open) return;
+		// A panel inserted with "open" fires toggle by itself; it is new, not the user's.
+		if (!narrow.matches || !expected.has(panel)) {
+			apply(panel);
+			return;
+		}
+		expected.set(panel, panel.open);
+		write(panel.dataset.filterPanel, panel.open ? "open" : "closed");
+	}, true);
+
+	document.addEventListener("submit", (event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement)) return;
+		const panel = form.closest("[data-filter-panel]");
+		if (panel && narrow.matches) write(panel.dataset.filterPanel, "closed");
+	}, true);
+
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (!(root instanceof Element)) return;
+		if (root.matches("[data-filter-panel]")) apply(root);
+		root.querySelectorAll("[data-filter-panel]").forEach(apply);
+	});
+	document.addEventListener("htmx:historyRestore", applyAll);
+	narrow.addEventListener("change", applyAll);
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", applyAll);
+	} else {
+		applyAll();
+	}
+})();

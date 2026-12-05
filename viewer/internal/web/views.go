@@ -457,6 +457,51 @@ func (v MessagesView) PageInfo() string {
 	}
 }
 
+// FilterSummary is the one-line summary of the collapsed filter panel, e.g.
+// "Last 24 hours · poysbrunn · warning or worse · 100 messages".
+func (v MessagesView) FilterSummary() string {
+	var parts []string
+	for _, option := range timeRanges {
+		if option.Value == v.Form.Range && option.Duration > 0 {
+			parts = append(parts, option.Label)
+		}
+	}
+	parts = appendFilterParts(parts, v.Form.Host, v.Form.Severity)
+	if facility, err := strconv.Atoi(v.Form.Facility); err == nil {
+		parts = append(parts, facilityName(facility))
+	}
+	if v.Form.Tag != "" {
+		parts = append(parts, "tag "+v.Form.Tag)
+	}
+	if v.Form.Text != "" {
+		parts = append(parts, "“"+v.Form.Text+"”")
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "no filter")
+	}
+	if info := v.PageInfo(); info != "" && v.Error == "" {
+		parts = append(parts, info)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// KeepFilterOpen keeps the filter panel open on narrow screens when the
+// query failed, so the filter can be corrected at once.
+func (v MessagesView) KeepFilterOpen() bool {
+	return v.Error != ""
+}
+
+// appendFilterParts adds host and severity to a filter summary.
+func appendFilterParts(parts []string, host, severity string) []string {
+	if host != "" {
+		parts = append(parts, host)
+	}
+	if value, err := strconv.Atoi(severity); err == nil {
+		parts = append(parts, severityName(value)+" or worse")
+	}
+	return parts
+}
+
 func hostLink(host string) string {
 	return "/messages?" + url.Values{"range": {defaultRange}, "host": {host}}.Encode()
 }
@@ -738,6 +783,19 @@ func (v LiveView) Subtitle() string {
 		label += " from " + v.Form.Host
 	}
 	return label + fmt.Sprintf(", newest first; the page keeps the latest %d.", v.MaxRows)
+}
+
+// FilterSummary is the one-line summary of the collapsed filter panel. The
+// number of messages is shown in the live bar, so it is not repeated here.
+func (v LiveView) FilterSummary() string {
+	parts := appendFilterParts(nil, v.Form.Host, v.Form.Severity)
+	if v.Form.Text != "" {
+		parts = append(parts, "“"+v.Form.Text+"”")
+	}
+	if len(parts) == 0 {
+		return "no filter"
+	}
+	return strings.Join(parts, " · ")
 }
 
 func orDash(value string) string {
