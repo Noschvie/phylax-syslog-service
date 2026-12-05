@@ -43,9 +43,6 @@ func (m *MockDBWriter) DeleteHostMessages(ctx context.Context, hostname string, 
 func TestDeleteHostMessagesWithoutToken(t *testing.T) {
 	cfg := &config.Config{ServiceAPIToken: "secret"}
 	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	fileWriter := &MockFileWriter{deletedFiles: 2}
-	dbWriter := &MockDBWriter{deletedMessages: 100}
-
 	s := NewServer(cfg, log, func() health.Report { return health.Report{Status: health.StatusOK} },
 		prometheus.NewRegistry(), (*writer.FileWriter)(nil), (*database.Writer)(nil))
 

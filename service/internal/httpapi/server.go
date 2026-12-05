@@ -65,12 +65,14 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 // Other methods get 405, other paths 404.
 // Delete routes require SERVICE_API_TOKEN authorization.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Handle delete routes if token is configured
-	if s.config.ServiceAPIToken != "" && r.Method == http.MethodDelete {
-		if strings.HasPrefix(r.URL.Path, "/api/hosts/") {
-			s.handleDeleteHost(w, r)
+	// Delete routes are disabled (404) unless a token is configured
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/hosts/") {
+		if s.config.ServiceAPIToken == "" {
+			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
 			return
 		}
+		s.handleDeleteHost(w, r)
+		return
 	}
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
