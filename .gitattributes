@@ -8,6 +8,7 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.go text eol=lf
+*.templ text eol=lf
 *.mod text eol=lf
 *.sum text eol=lf
 .env* text eol=lf
