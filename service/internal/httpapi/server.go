@@ -23,13 +23,13 @@ type HealthFunc func() health.Report
 
 // Server handles HTTP endpoints
 type Server struct {
-	config       *config.Config
-	logger       *logging.Logger
-	health       HealthFunc
-	gatherer     prometheus.Gatherer
-	fileWriter   *writer.FileWriter
-	dbWriter     *database.Writer
-	httpServer   *http.Server
+	config     *config.Config
+	logger     *logging.Logger
+	health     HealthFunc
+	gatherer   prometheus.Gatherer
+	fileWriter *writer.FileWriter
+	dbWriter   *database.Writer
+	httpServer *http.Server
 }
 
 // NewServer creates a new HTTP API server; getHealth builds the report of
@@ -233,4 +233,3 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 
 	send(w, r, http.StatusOK, "application/json; charset=utf-8", append(body, '\n'))
 }
-

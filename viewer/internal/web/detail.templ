@@ -56,7 +56,7 @@ templ DetailPage(meta PageMeta, view DetailView) {
 					<div class="panel-heading"><div><div class="eyebrow">MORE</div><h2>Same host</h2></div></div>
 					<ul class="host-list">
 						<li><a href={ appURL(ctx, allOfHostLink(view.Message.Hostname)) }>All messages of { view.Message.Hostname }</a></li>
-						<li><a href={ appURL(ctx, "/live?" + liveHostQuery(view.Message.Hostname)) }>Live view of { view.Message.Hostname }</a></li>
+						<li><a href={ appURL(ctx, "/live?"+liveHostQuery(view.Message.Hostname)) }>Live view of { view.Message.Hostname }</a></li>
 						<li><a href={ appURL(ctx, "/hosts") }>All hosts</a></li>
 					</ul>
 				</section>
