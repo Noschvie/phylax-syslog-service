@@ -32,6 +32,8 @@ type Message struct {
 type Filter struct {
 	// Since limits to messages received within this duration before now; 0 = all.
 	Since time.Duration
+	// From and Until limit to messages received in [From, Until); zero = open.
+	From, Until time.Time
 	// Host is an exact hostname.
 	Host string
 	// MaxSeverity keeps messages with severity <= MaxSeverity (0 emergency .. 7 debug).
@@ -115,6 +117,14 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 	if filter.Since > 0 {
 		where = append(where, "received_at >= ?")
 		args = append(args, now.Add(-filter.Since).UnixMilli())
+	}
+	if !filter.From.IsZero() {
+		where = append(where, "received_at >= ?")
+		args = append(args, filter.From.UnixMilli())
+	}
+	if !filter.Until.IsZero() {
+		where = append(where, "received_at < ?")
+		args = append(args, filter.Until.UnixMilli())
 	}
 	if filter.Host != "" {
 		where = append(where, "hostname = ?")

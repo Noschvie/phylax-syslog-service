@@ -46,13 +46,32 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					</div>
 				</article>
 			</section>
-			<div class="panel-grid">
+			<div class="panel-grid overview-panels">
 				<section class="info-panel panel">
 					<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Messages per hour</h2></div><span class="chart-max">max { formatCount(view.Chart.Max) } / h</span></div>
 					@hourlyChart(view.Chart)
 					<div class="chart-legend"><span><span class="legend-swatch"></span>Messages</span><span><span class="legend-swatch errors"></span>Errors or worse</span></div>
 				</section>
-				<section class="info-panel panel">
+				<section class="info-panel panel daily-panel" aria-labelledby="daily-heading">
+					<div class="panel-heading"><div><div class="eyebrow">LAST 31 DAYS</div><h2 id="daily-heading">Messages per day</h2></div><span class="chart-max">max { formatCount(view.Daily.Max) } / day</span></div>
+					if view.DailyError != "" {
+						<p class="empty-hint">{ view.DailyError }</p>
+					} else {
+						@dailyChart(view.Daily)
+						<div class="chart-legend">
+							<span><span class="legend-swatch errors"></span>Errors or worse</span>
+							<span><span class="legend-swatch warnings"></span>Warnings</span>
+							<span><span class="legend-swatch other"></span>Other</span>
+							if view.Daily.HasNoData {
+								<span><span class="legend-swatch nodata"></span>No data</span>
+							}
+						</div>
+						if len(view.Daily.Bars) > 0 {
+							@dailyTable(view.Daily)
+						}
+					}
+				</section>
+				<section class="info-panel panel hosts-panel">
 					<div class="panel-heading"><div><div class="eyebrow">LAST 24 HOURS</div><h2>Most active hosts</h2></div></div>
 					if len(view.Overview.TopHosts) == 0 {
 						<p class="empty-hint">No messages in the last 24 hours.</p>
@@ -104,4 +123,85 @@ templ hourlyChart(chart Chart) {
 			<span>{ bar.Label }</span>
 		}
 	</div>
+}
+
+// dailyChart is the messages-per-day chart: one bar per local day, stacked
+// by severity. A bar with messages still in the database links to the
+// message list of that day.
+templ dailyChart(chart DailyChart) {
+	<svg class="chart daily-chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } preserveAspectRatio="none" role="group" aria-label="Messages per day in the last 31 days">
+		for _, bar := range chart.Bars {
+			if bar.Link != "" {
+				<a class="day-bar" href={ appURL(ctx, bar.Link) } aria-label={ bar.Title } data-day={ bar.Day.Format(dayLayout) }>
+					@dayBar(bar)
+				</a>
+			} else {
+				<g class="day-bar" role="img" aria-label={ bar.Title } data-day={ bar.Day.Format(dayLayout) }>
+					@dayBar(bar)
+				</g>
+			}
+		}
+		<line class="axis" vector-effect="non-scaling-stroke" x1="0" x2={ fmt.Sprint(chartWidth) } y1={ fmtFloat(chartBaseline) } y2={ fmtFloat(chartBaseline) }></line>
+	</svg>
+	<div class="chart-axis days" aria-hidden="true">
+		for _, bar := range chart.Bars {
+			<span>{ bar.Label }</span>
+		}
+	</div>
+}
+
+templ dayBar(bar DayBar) {
+	<title>{ bar.Title }</title>
+	<rect class="bar-hit" vector-effect="non-scaling-stroke" x={ fmtFloat(bar.X - 1) } y="0" width={ fmtFloat(bar.Width + 2) } height={ fmtFloat(chartBaseline) }></rect>
+	switch  {
+		case bar.NoData:
+			<rect class="bar-nodata" x={ fmtFloat(bar.X) } y={ fmtFloat(chartTop) } width={ fmtFloat(bar.Width) } height={ fmtFloat(chartBaseline - chartTop) }></rect>
+		case bar.Total == 0:
+			<rect class="bar-empty" x={ fmtFloat(bar.X) } y={ fmtFloat(chartBaseline - 1) } width={ fmtFloat(bar.Width) } height="1"></rect>
+		default:
+			if bar.OtherHeight > 0 {
+				<rect class="bar-other" x={ fmtFloat(bar.X) } y={ fmtFloat(bar.OtherY) } width={ fmtFloat(bar.Width) } height={ fmtFloat(bar.OtherHeight) }></rect>
+			}
+			if bar.WarningHeight > 0 {
+				<rect class="bar-warnings" x={ fmtFloat(bar.X) } y={ fmtFloat(bar.WarningY) } width={ fmtFloat(bar.Width) } height={ fmtFloat(bar.WarningHeight) }></rect>
+			}
+			if bar.ErrorHeight > 0 {
+				<rect class="bar-errors" x={ fmtFloat(bar.X) } y={ fmtFloat(bar.ErrorY) } width={ fmtFloat(bar.Width) } height={ fmtFloat(bar.ErrorHeight) }></rect>
+			}
+	}
+}
+
+// dailyTable shows the days of the chart as numbers, newest first; closed
+// by default (app.js keeps it open across the refresh of the overview).
+templ dailyTable(chart DailyChart) {
+	<details class="daily-table" data-remember-open="overview-daily-table">
+		<summary>Show as table</summary>
+		<div class="table-scroll">
+			<table class="day-table">
+				<thead>
+					<tr><th scope="col">Day</th><th scope="col" class="num">Total</th><th scope="col" class="num">Errors</th><th scope="col" class="num">Warnings</th></tr>
+				</thead>
+				<tbody>
+					for _, row := range chart.Rows() {
+						<tr>
+							<th scope="row">
+								if row.Link != "" {
+									<a href={ appURL(ctx, row.Link) }>{ row.Date }</a>
+								} else {
+									{ row.Date }
+								}
+							</th>
+							if row.NoData {
+								<td class="num muted" colspan="3">no data</td>
+							} else {
+								<td class="num">{ formatCount(row.Total) }</td>
+								<td class="num">{ formatCount(row.Errors) }</td>
+								<td class="num">{ formatCount(row.Warnings) }</td>
+							}
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</details>
 }
