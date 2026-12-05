@@ -598,3 +598,173 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
    text off. Other tables (detail context) keep the ellipsis. */
 .fit-viewport .col-message { width: auto; max-width: none; }
 .fit-viewport .message-text { overflow: visible; text-overflow: clip; }
+
+/* Delete host dialog and button styles */
+.delete-host-btn {
+	background: none;
+	border: none;
+	color: var(--muted);
+	cursor: pointer;
+	padding: 4px 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 4px;
+	min-width: 44px;
+	min-height: 44px;
+	transition: color 0.2s, background-color 0.2s;
+}
+
+.delete-host-btn:hover {
+	background-color: var(--accent-soft);
+	color: var(--accent);
+}
+
+.delete-host-btn .icon {
+	width: 20px;
+	height: 20px;
+	fill: currentColor;
+}
+
+dialog.delete-dialog {
+	border: none;
+	border-radius: var(--radius);
+	box-shadow: var(--shadow);
+	padding: 0;
+	max-width: 500px;
+	width: 90vw;
+}
+
+dialog.delete-dialog::backdrop {
+	background-color: rgb(0 0 0 / 50%);
+}
+
+.dialog-content {
+	padding: 24px;
+	font-size: var(--fs-body);
+	line-height: var(--lh-body);
+}
+
+.dialog-content h2 {
+	margin: 0 0 16px 0;
+	font-size: var(--fs-h2-lg);
+	font-weight: 600;
+}
+
+.dialog-content p {
+	margin: 8px 0;
+	color: var(--ink);
+}
+
+fieldset {
+	border: none;
+	padding: 0;
+	margin: 16px 0;
+}
+
+fieldset legend {
+	font-size: var(--fs-h2);
+	font-weight: 600;
+	margin-bottom: 12px;
+	padding: 0;
+}
+
+fieldset label {
+	display: flex;
+	align-items: center;
+	margin: 8px 0;
+	cursor: pointer;
+}
+
+fieldset input[type="radio"] {
+	margin-right: 8px;
+	cursor: pointer;
+}
+
+.warning-box {
+	background-color: var(--accent-soft);
+	border-left: 4px solid var(--accent);
+	padding: 12px 16px;
+	margin: 16px 0;
+	border-radius: 4px;
+}
+
+.warning-box strong {
+	color: var(--accent);
+	display: block;
+	margin-bottom: 8px;
+}
+
+.warning-box p {
+	margin: 0;
+	font-size: var(--fs-meta);
+}
+
+.confirm-box {
+	margin: 16px 0;
+}
+
+.confirm-box label {
+	display: flex;
+	flex-direction: column;
+	font-size: var(--fs-meta);
+	font-weight: 500;
+}
+
+.confirm-box input[type="text"] {
+	margin-top: 8px;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	font-family: var(--font-mono);
+	font-size: var(--fs-body);
+}
+
+.dialog-buttons {
+	display: flex;
+	gap: 12px;
+	justify-content: flex-end;
+	margin-top: 24px;
+}
+
+dialog button {
+	padding: 8px 16px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	font-size: var(--fs-ui);
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 0.2s, color 0.2s;
+}
+
+dialog button.secondary {
+	background-color: var(--surface);
+	color: var(--ink);
+	border: 1px solid var(--line);
+}
+
+dialog button.secondary:hover {
+	background-color: var(--surface-soft);
+}
+
+dialog button.danger {
+	background-color: #d32f2f;
+	color: white;
+	border: none;
+}
+
+dialog button.danger:hover:not(:disabled) {
+	background-color: #c62828;
+}
+
+dialog button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.col-actions {
+	text-align: center;
+	width: 44px;
+	padding: 0 !important;
+}
+

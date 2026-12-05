@@ -19,7 +19,7 @@ import (
 
 func newTestServer(report health.Report) *Server {
 	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	return NewServer(&config.Config{}, log, func() health.Report { return report }, prometheus.NewRegistry())
+	return NewServer(&config.Config{}, log, func() health.Report { return report }, prometheus.NewRegistry(), nil, nil)
 }
 
 func do(s *Server, method, path string) *httptest.ResponseRecorder {
@@ -81,10 +81,54 @@ func TestHeadHasNoBody(t *testing.T) {
 func TestMethodNotAllowedAndNotFound(t *testing.T) {
 	s := newTestServer(health.Report{Status: health.StatusOK})
 	rec := do(s, http.MethodPost, "/health")
-	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD, DELETE" {
 		t.Fatalf("POST: HTTP %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
 	}
 	if rec := do(s, http.MethodGet, "/nope"); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown path: HTTP %d", rec.Code)
+	}
+}
+
+func TestDeleteHostWithoutToken(t *testing.T) {
+	cfg := &config.Config{ServiceAPIToken: "secret"}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := NewServer(cfg, log, func() health.Report { return health.Report{Status: health.StatusOK} }, prometheus.NewRegistry(), nil, nil)
+	
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodDelete, "/api/hosts/testhost/messages", nil)
+	s.Handler().ServeHTTP(rec, req)
+	
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+}
+
+func TestDeleteHostWithWrongToken(t *testing.T) {
+	cfg := &config.Config{ServiceAPIToken: "secret"}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := NewServer(cfg, log, func() health.Report { return health.Report{Status: health.StatusOK} }, prometheus.NewRegistry(), nil, nil)
+	
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodDelete, "/api/hosts/testhost/messages", nil)
+	req.Header.Set("Authorization", "Bearer wrong")
+	s.Handler().ServeHTTP(rec, req)
+	
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+}
+
+func TestDeleteHostWithoutConfiguredToken(t *testing.T) {
+	cfg := &config.Config{ServiceAPIToken: ""}
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := NewServer(cfg, log, func() health.Report { return health.Report{Status: health.StatusOK} }, prometheus.NewRegistry(), nil, nil)
+	
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodDelete, "/api/hosts/testhost/messages", nil)
+	req.Header.Set("Authorization", "Bearer anything")
+	s.Handler().ServeHTTP(rec, req)
+	
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
 	}
 }

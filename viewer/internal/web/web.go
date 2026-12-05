@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -90,6 +91,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /messages", h.messages)
 	pages.HandleFunc("GET /messages/{id}", h.detail)
 	pages.HandleFunc("GET /hosts", h.hosts)
+	pages.HandleFunc("POST /api/delete-host", h.deleteHost)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
 	pages.HandleFunc("GET /service", h.service)
@@ -272,6 +274,70 @@ func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
 		view.Error = "The hosts could not be loaded."
 	}
 	h.render(w, r, HostsPage(h.meta(r, "Hosts", "hosts"), view))
+}
+
+// deleteHost handles POST /api/delete-host to delete messages/host from the service.
+func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
+	// Check session and authorization
+	session := sessionFrom(r)
+	if session == nil || !session.Authorized {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Parse form with size limit
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+
+	// Verify CSRF token
+	csrfToken := r.PostForm.Get("csrf_token")
+	if csrfToken != session.CSRFToken {
+		http.Error(w, "CSRF token mismatch", http.StatusForbidden)
+		return
+	}
+
+	hostname := r.PostForm.Get("hostname")
+	deleteHost := r.PostForm.Get("variant") == "removeHost"
+
+	if hostname == "" {
+		http.Error(w, "hostname is required", http.StatusBadRequest)
+		return
+	}
+
+	if !h.Service.Configured() {
+		http.Error(w, "Service not configured", http.StatusServiceUnavailable)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	resp, err := h.Service.DeleteHostMessages(ctx, hostname, h.getServiceAPIToken(), deleteHost)
+	if err != nil {
+		h.Logger.Error("delete host failed", "hostname", hostname, "error", err)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprintf(w, `{"error":"Delete failed: %s"}`, err.Error())
+		return
+	}
+
+	// Log the deletion
+	h.Logger.Info("host deleted", "hostname", hostname, "deletedMessages", resp.DeletedMessages,
+		"deletedFiles", resp.DeletedFiles, "user", session.Username)
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(resp)
+}
+
+// getServiceAPIToken returns the token from environment (TODO: load from config)
+func (h *handler) getServiceAPIToken() string {
+	// In production, this comes from SERVICE_API_TOKEN environment variable
+	// For now, we return empty and expect it to be passed through config
+	return os.Getenv("SERVICE_API_TOKEN")
 }
 
 func (h *handler) live(w http.ResponseWriter, r *http.Request) {

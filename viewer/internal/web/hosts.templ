@@ -29,6 +29,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 							<th class="col-facility">FIRST SEEN</th>
 							<th class="num">MESSAGES</th>
 							<th>LAST SEVERITY</th>
+							<th class="col-actions">ACTIONS</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -50,6 +51,11 @@ templ HostsPage(meta PageMeta, view HostsView) {
 								<td class="col-facility"><time datetime={ host.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(host.FirstSeen) }</time></td>
 								<td class="num">{ formatCount(host.MessageCount) }</td>
 								<td><span class={ "severity", fmt.Sprintf("sev-%d", host.LastSeverity) }>{ severityName(host.LastSeverity) }</span></td>
+								<td class="col-actions">
+									<button class="delete-host-btn" data-hostname={ host.Hostname } data-message-count={ formatCount(host.MessageCount) } data-first-seen={ view.FormatDate(host.FirstSeen) } data-last-seen={ view.FormatDate(host.LastSeen) } title="Delete host" aria-label={ fmt.Sprintf("Delete host %s", host.Hostname) }>
+										<svg class="icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-9l-1 1H5v2h14V4z"/></svg>
+									</button>
+								</td>
 							</tr>
 						}
 					</tbody>

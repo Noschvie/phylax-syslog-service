@@ -202,7 +202,7 @@ Unreleased
 - Documentation restructured: `README.md` is a short overview, details moved to `docs/` (`architecture.md`, `configuration.md`, `deployment.md`, `development.md`, `roadmap.md`) and were checked against the current code.
 
 ### Removed
-- Outdated or duplicate documents: `README_NODEJS.md`, `ARCHITECTURE.md`, `ENV_CONFIGURATION.md`, `DOCKER_TIMEZONE.md`, `IMPLEMENTATION_ROADMAP.md`, `IMPLEMENTATION_SUMMARY.md`, `SETUP_SUMMARY.md` (content merged into `docs/` where still accurate).
+- Outdated or duplicate documents: `README_NODEJS.md`, `ARCHITECTURE.md`, `ENV_CONFIGURATION.md`, `DOCKER_TIMEZONE.md`, `IMPLEMENTATION_ROADMAP.md`, `docs/IMPLEMENTATION_SUMMARY.md`, `SETUP_SUMMARY.md` (content merged into `docs/` where still accurate).
 
 ### Fixed
 - Messages arriving while a flush was writing to disk were silently dropped (the buffer was cleared after the asynchronous write). The buffer is now swapped out before writing, and all file operations of a logger (append, rotate) are serialized, so a rotation can no longer rename a file that is still being written.

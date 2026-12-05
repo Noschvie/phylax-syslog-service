@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+templ DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstSeen, lastSeen string) {
+	<dialog id="delete-host-dialog" class="delete-dialog">
+		<div class="dialog-content">
+			<h2>Delete Host</h2>
+			<p><strong>Hostname:</strong> { hostname }</p>
+			if deviceName != "" && deviceName != "-" {
+				<p><strong>Device:</strong> { deviceName }</p>
+			}
+			<p><strong>Messages:</strong> { messageCount }</p>
+			<p><strong>First seen:</strong> { firstSeen }</p>
+			<p><strong>Last seen:</strong> { lastSeen }</p>
+
+			<form id="delete-host-form" method="POST" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) }>
+				<input type="hidden" name="csrf_token" value={ meta.CSRFToken } />
+				<input type="hidden" name="hostname" id="form-hostname" value="" />
+
+				<fieldset>
+					<legend>What do you want to do?</legend>
+					<label>
+						<input type="radio" name="variant" value="deleteMessages" checked />
+						Delete messages (host stays in list with 0 messages)
+					</label>
+					<label>
+						<input type="radio" name="variant" value="removeHost" />
+						Remove host completely (and all its messages)
+					</label>
+				</fieldset>
+
+				<div class="warning-box" role="alert" aria-describedby="delete-warning">
+					<strong>Warning:</strong>
+					<p id="delete-warning">
+						This action cannot be undone. All log files on disk (current and rotated/compressed) will be deleted.
+						The host will reappear automatically if it continues to send messages.
+					</p>
+				</div>
+
+				<div class="confirm-box">
+					<label for="confirm-hostname">
+						Type the hostname to confirm:
+						<input type="text" id="confirm-hostname" placeholder={ hostname } autocomplete="off" />
+					</label>
+				</div>
+
+				<div class="dialog-buttons">
+					<button type="button" class="secondary" onclick="document.getElementById('delete-host-dialog').close()">Cancel</button>
+					<button type="submit" id="delete-confirm-btn" disabled class="danger">Delete</button>
+				</div>
+			</form>
+		</div>
+	</dialog>
+
+	<script>
+		(function() {
+			const dialog = document.getElementById('delete-host-dialog');
+			const form = document.getElementById('delete-host-form');
+			const hostnameInput = document.getElementById('form-hostname');
+			const confirmInput = document.getElementById('confirm-hostname');
+			const confirmBtn = document.getElementById('delete-confirm-btn');
+
+			function updateConfirmButton() {
+				const expectedHostname = hostnameInput.value.trim();
+				const enteredHostname = confirmInput.value.trim();
+				confirmBtn.disabled = expectedHostname === '' || enteredHostname !== expectedHostname;
+			}
+
+			confirmInput.addEventListener('input', updateConfirmButton);
+
+			form.addEventListener('submit', async function(e) {
+				e.preventDefault();
+
+				const formData = new FormData(form);
+				confirmBtn.disabled = true;
+				const originalText = confirmBtn.textContent;
+				confirmBtn.textContent = 'Deleting...';
+
+				try {
+					const response = await fetch(form.action, {
+						method: 'POST',
+						body: formData
+					});
+
+					if (!response.ok) {
+						const error = await response.text();
+						alert('Delete failed: ' + error);
+						confirmBtn.disabled = false;
+						confirmBtn.textContent = originalText;
+						return;
+					}
+
+					const result = await response.json();
+					alert(`Deleted ${result.deletedMessages} messages and ${result.deletedFiles} files.`);
+					dialog.close();
+					location.reload();
+				} catch (error) {
+					alert('Delete failed: ' + error.message);
+					confirmBtn.disabled = false;
+					confirmBtn.textContent = originalText;
+				}
+			});
+
+			// Make confirm input focus trap and handle Escape
+			dialog.addEventListener('keydown', function(e) {
+				if (e.key === 'Escape') {
+					dialog.close();
+				}
+			});
+		})();
+	</script>
+}

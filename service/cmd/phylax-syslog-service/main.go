@@ -137,7 +137,7 @@ func main() {
 		},
 		Version: Version,
 	})
-	httpServer := httpapi.NewServer(cfg, logger, getHealth, metrics.Registry)
+	httpServer := httpapi.NewServer(cfg, logger, getHealth, metrics.Registry, fileWriter, dbWriter)
 
 	// Start file writer
 	if err := fileWriter.Start(); err != nil {

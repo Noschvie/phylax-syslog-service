@@ -46,6 +46,9 @@ type Config struct {
 	// Log Retention
 	SyslogLogRetentionDays int
 
+	// API
+	ServiceAPIToken string // shared secret for delete endpoints; empty disables them
+
 	// Timezone
 	TZ string
 }
@@ -93,6 +96,8 @@ func Load() (*Config, error) {
 		HeartbeatDestination: v.str("HEARTBEAT_DESTINATION", "127.0.0.1"),
 
 		SyslogLogRetentionDays: v.nonNegative("SYSLOG_LOG_RETENTION_DAYS", 30),
+
+		ServiceAPIToken: v.str("SERVICE_API_TOKEN", ""),
 
 		TZ: v.str("TZ", "UTC"),
 	}

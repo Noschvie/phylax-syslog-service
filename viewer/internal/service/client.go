@@ -63,3 +63,48 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 	}
 	return health, nil
 }
+
+// DeleteHostResponse is the response from the service DELETE endpoints.
+type DeleteHostResponse struct {
+	DeletedMessages int   `json:"deletedMessages"`
+	DeletedFiles    int   `json:"deletedFiles"`
+	DurationMs      int64 `json:"durationMs"`
+}
+
+// DeleteHostMessages deletes all messages for a host (and optionally the host entry)
+// by calling the service's DELETE endpoint with the shared secret token.
+func (c *Client) DeleteHostMessages(ctx context.Context, hostname, token string, deleteHostEntry bool) (DeleteHostResponse, error) {
+	var resp DeleteHostResponse
+	if !c.Configured() {
+		return resp, fmt.Errorf("service not configured")
+	}
+
+	path := fmt.Sprintf("/api/hosts/%s/messages", hostname)
+	if deleteHostEntry {
+		path = fmt.Sprintf("/api/hosts/%s", hostname)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.BaseURL+path, nil)
+	if err != nil {
+		return resp, err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	httpResp, err := c.HTTP.Do(req)
+	if err != nil {
+		return resp, err
+	}
+	defer httpResp.Body.Close()
+
+	if httpResp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(httpResp.Body, 1024))
+		return resp, fmt.Errorf("service error: %s, body: %s", httpResp.Status, string(body))
+	}
+
+	if err := json.NewDecoder(io.LimitReader(httpResp.Body, 1<<20)).Decode(&resp); err != nil {
+		return resp, fmt.Errorf("invalid response: %w", err)
+	}
+
+	return resp, nil
+}

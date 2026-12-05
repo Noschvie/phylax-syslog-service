@@ -750,6 +750,67 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 	}
 }
 
+// DeleteHostMessages deletes all messages for a host in batches, returning count and duration.
+// If variant is true, also deletes the host entry.
+func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, error) {
+	w.mu.Lock()
+	db := w.db
+	w.mu.Unlock()
+	if db == nil {
+		return 0, fmt.Errorf("database not available")
+	}
+
+	start := time.Now()
+	deleted := 0
+
+	for {
+		result, err := db.ExecContext(ctx,
+			fmt.Sprintf(`DELETE FROM messages WHERE id IN (
+				SELECT id FROM messages WHERE hostname = ? ORDER BY id LIMIT %d
+			)`, RetentionBatchSize),
+			hostname)
+
+		if err != nil {
+			w.logger.Error("Failed to delete messages for host",
+				"hostname", hostname,
+				"err", err,
+				"deleted", deleted)
+			return 0, err
+		}
+
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+
+		if changes < int64(RetentionBatchSize) {
+			break
+		}
+	}
+
+	if deleteHostEntry {
+		if _, err := db.ExecContext(ctx, "DELETE FROM hosts WHERE hostname = ?", hostname); err != nil {
+			w.logger.Error("Failed to delete host entry",
+				"hostname", hostname,
+				"err", err)
+			return deleted, err
+		}
+	}
+
+	if deleted > 0 {
+		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
+			w.logger.Warn("Incremental vacuum failed after delete", "err", err)
+		}
+	}
+
+	metrics.DBRowsDeleted.Add(float64(deleted))
+	w.logger.Info("Deleted host messages",
+		"hostname", hostname,
+		"count", deleted,
+		"deleteHost", deleteHostEntry,
+		"durationMs", durationMs(time.Since(start)))
+
+	return deleted, nil
+}
+
 // recordError records an error with timestamp
 func (w *Writer) recordError(errRecord **ErrorRecord, err error) {
 	w.mu.Lock()

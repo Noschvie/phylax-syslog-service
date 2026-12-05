@@ -6,10 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
+	"github.com/noschvie/phylax-syslog-service/internal/database"
 	"github.com/noschvie/phylax-syslog-service/internal/health"
 	"github.com/noschvie/phylax-syslog-service/internal/logging"
+	"github.com/noschvie/phylax-syslog-service/internal/writer"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/common/expfmt"
 )
@@ -19,21 +23,27 @@ type HealthFunc func() health.Report
 
 // Server handles HTTP endpoints
 type Server struct {
-	config     *config.Config
-	logger     *logging.Logger
-	health     HealthFunc
-	gatherer   prometheus.Gatherer
-	httpServer *http.Server
+	config       *config.Config
+	logger       *logging.Logger
+	health       HealthFunc
+	gatherer     prometheus.Gatherer
+	fileWriter   *writer.FileWriter
+	dbWriter     *database.Writer
+	httpServer   *http.Server
 }
 
 // NewServer creates a new HTTP API server; getHealth builds the report of
-// /health, gatherer provides the metrics of /metrics.
-func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc, gatherer prometheus.Gatherer) *Server {
+// /health, gatherer provides the metrics of /metrics, fileWriter and dbWriter
+// are used for delete operations (can be nil).
+func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc, gatherer prometheus.Gatherer,
+	fileWriter *writer.FileWriter, dbWriter *database.Writer) *Server {
 	s := &Server{
-		config:   cfg,
-		logger:   logger,
-		health:   getHealth,
-		gatherer: gatherer,
+		config:     cfg,
+		logger:     logger,
+		health:     getHealth,
+		gatherer:   gatherer,
+		fileWriter: fileWriter,
+		dbWriter:   dbWriter,
 	}
 
 	addr := fmt.Sprintf("%s:%d", s.config.HealthHost, s.config.HealthPort)
@@ -49,11 +59,22 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 //
 //	GET|HEAD /health   JSON health report; 200 for ok/degraded, 503 for fail
 //	GET|HEAD /metrics  Prometheus text format
+//	DELETE /api/hosts/{host}/messages  delete messages and log files
+//	DELETE /api/hosts/{host}           delete messages, log files and host entry
 //
 // Other methods get 405, other paths 404.
+// Delete routes require SERVICE_API_TOKEN authorization.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Handle delete routes if token is configured
+	if s.config.ServiceAPIToken != "" && r.Method == http.MethodDelete {
+		if strings.HasPrefix(r.URL.Path, "/api/hosts/") {
+			s.handleDeleteHost(w, r)
+			return
+		}
+	}
+
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
+		w.Header().Set("Allow", "GET, HEAD, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
@@ -130,3 +151,86 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	send(w, r, http.StatusOK, MetricsContentType, buf.Bytes())
 }
+
+// DeleteResponse is the JSON response for successful delete operations
+type DeleteResponse struct {
+	DeletedMessages int   `json:"deletedMessages"`
+	DeletedFiles    int   `json:"deletedFiles"`
+	DurationMs      int64 `json:"durationMs"`
+}
+
+// handleDeleteHost handles DELETE /api/hosts/{host} and /api/hosts/{host}/messages
+func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
+	// Check authorization token
+	auth := r.Header.Get("Authorization")
+	if auth == "" || !strings.HasPrefix(auth, "Bearer ") {
+		send(w, r, http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Unauthorized\n"))
+		return
+	}
+
+	token := strings.TrimPrefix(auth, "Bearer ")
+	if token != s.config.ServiceAPIToken {
+		send(w, r, http.StatusForbidden, "text/plain; charset=utf-8", []byte("Forbidden\n"))
+		return
+	}
+
+	// Extract hostname from path: /api/hosts/{host}/messages or /api/hosts/{host}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/hosts/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		send(w, r, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("Bad request\n"))
+		return
+	}
+
+	hostname := parts[0]
+	deleteHostEntry := len(parts) == 1
+
+	start := time.Now()
+
+	// Delete messages from database
+	var deletedMessages int
+	if s.dbWriter != nil {
+		var err error
+		deletedMessages, err = s.dbWriter.DeleteHostMessages(r.Context(), hostname, deleteHostEntry)
+		if err != nil {
+			s.logger.Error("Failed to delete messages",
+				logging.Any("hostname", hostname),
+				logging.Any("error", err))
+			send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
+				[]byte("Failed to delete messages\n"))
+			return
+		}
+	}
+
+	// Delete log files
+	var deletedFiles int
+	if s.fileWriter != nil {
+		var err error
+		deletedFiles, err = s.fileWriter.DeleteHostFiles(hostname)
+		if err != nil {
+			s.logger.Error("Failed to delete files",
+				logging.Any("hostname", hostname),
+				logging.Any("error", err))
+			send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
+				[]byte("Failed to delete files\n"))
+			return
+		}
+	}
+
+	duration := time.Since(start)
+	resp := DeleteResponse{
+		DeletedMessages: deletedMessages,
+		DeletedFiles:    deletedFiles,
+		DurationMs:      duration.Milliseconds(),
+	}
+
+	body, err := json.MarshalIndent(resp, "", "  ")
+	if err != nil {
+		s.logger.Error("Error marshaling response", logging.Any("error", err))
+		send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
+			[]byte("Internal error\n"))
+		return
+	}
+
+	send(w, r, http.StatusOK, "application/json; charset=utf-8", append(body, '\n'))
+}
+

@@ -1,0 +1,193 @@
+# Host Deletion Feature Implementation
+
+## Overview
+This document describes the implementation of the host deletion feature for the Phylax Syslog Service and Viewer. This feature allows users to delete messages and/or host entries through the web UI, with proper authorization, CSRF protection, and confirmation dialogs.
+
+## Architecture
+
+### Service (Go)
+The service provides two DELETE API endpoints for authenticated requests:
+- `DELETE /api/hosts/{host}/messages` - Delete messages and log files for a host
+- `DELETE /api/hosts/{host}` - Delete messages, log files, and host entry
+
+**Authorization**: Both routes require `SERVICE_API_TOKEN` (Bearer token in Authorization header). Without the token configured, the endpoints return 404.
+
+**Key Implementation Files**:
+- `../service/internal/config/config.go` - Added `ServiceAPIToken` configuration
+- `../service/internal/httpapi/server.go` - Added delete endpoint handlers and routing
+- `../service/internal/database/writer.go` - Added `DeleteHostMessages()` for database cleanup
+- `../service/internal/writer/file_writer.go` - Added `DeleteHostFiles()` for log file cleanup
+- `../service/cmd/phylax-syslog-service/main.go` - Pass fileWriter and dbWriter to HTTP server
+
+**Database Deletion**:
+- Uses batched deletion (10,000 rows per transaction) to avoid blocking ingest
+- Optionally deletes the host entry from the `hosts` table
+- Triggers automatically clean up `message_stats_hourly` via DELETE triggers
+- Runs `PRAGMA incremental_vacuum` after successful deletion
+
+**File Deletion**:
+- Closes and flushes the HostLogger before deletion
+- Deletes current log file and all rotated/compressed files matching patterns:
+  - `{hostname}.log`
+  - `{hostname}.{date}.log`
+  - `{hostname}.{date}.{n}.log`
+  - `.zip` archives of the above
+- Uses glob pattern matching with safety checks against path traversal
+- Prevents deletion of files outside `SYSLOG_LOG_DIR`
+
+**Response**: Returns JSON with:
+```json
+{
+  "deletedMessages": 1000,
+  "deletedFiles": 5,
+  "durationMs": 234
+}
+```
+
+### Viewer (Go)
+The viewer forwards delete requests to the service with proper authorization and CSRF protection.
+
+**Authorization Flow**:
+1. User must be signed in with the `syslog-viewer` client role
+2. POST request includes CSRF token from session
+3. Viewer validates session and CSRF token
+4. Viewer forwards request to service with `SERVICE_API_TOKEN`
+
+**Key Implementation Files**:
+- `../viewer/internal/service/client.go` - Added `DeleteHostMessages()` method
+- `../viewer/internal/web/web.go` - Added `deleteHost()` handler route
+- `../viewer/internal/web/views.go` - Handler methods for form processing
+
+**Endpoint**: `POST /api/delete-host`
+**Parameters**:
+- `csrf_token` - Session CSRF token
+- `hostname` - Hostname to delete
+- `variant` - `deleteMessages` or `removeHost`
+
+### UI (TypeScript/HTML)
+
+**Hosts Table**:
+- Added delete button (trash icon) in each host row
+- Button has minimum 44px touch target for accessibility
+- Uses SVG icon for consistent styling
+
+**Delete Dialog**:
+- Modal confirmation dialog with:
+  - Display of hostname, device name, message count, and timestamps
+  - Radio choice between "Delete messages" and "Remove host completely"
+  - Warning about irreversible action and disk file deletion
+  - Hostname confirmation input field
+  - Delete button (disabled until hostname matches exactly)
+  
+**Accessibility**:
+- Focus trap in dialog
+- Escape key closes dialog
+- Warning text linked via `aria-describedby`
+- Delete button disabled until confirmation text matches
+- Proper ARIA labels on all controls
+
+**JavaScript Handler** (`../viewer/internal/web/static/delete-host.js`):
+- Handles click events on delete buttons
+- Shows/hides modal dialog
+- Validates hostname confirmation input
+- Sends POST request via fetch API
+- Shows success toast with deleted count and duration
+- Reloads page after success
+- Displays error messages on failure
+
+**Styling** (`../viewer/internal/web/static/app.css`):
+- Dialog styled with design system tokens
+- Delete button with hover states
+- Warning box with accent color
+- Form controls properly spaced and sized
+- Responsive layout
+
+**Template Updates**:
+- `../viewer/internal/web/hosts.templ` - Added delete button column
+- `../viewer/internal/web/layout.templ` - Conditional script loading for Hosts page
+- `../viewer/internal/web/delete_host.templ` - Dialog component (reference template)
+
+## Configuration
+
+### Environment Variables
+- `SERVICE_API_TOKEN` - Shared secret for delete endpoints (empty = disabled)
+- `SYSLOG_LOG_DIR` - Directory containing log files (used for path safety)
+
+### No New Roles
+Every user with the `syslog-viewer` client role can delete hosts. Access control is not based on additional roles.
+
+## Testing Strategy
+
+### Service Tests
+File: `../service/internal/httpapi/delete_test.go`
+
+Tests cover:
+- Missing/wrong bearer token (401, 403)
+- DELETE disabled when token not configured (404)
+- Response structure validation
+- Both endpoint variants (messages-only and full delete)
+
+Additional test cases needed (manual or separate file):
+- Batched deletion while messages arrive
+- File deletion and HostLogger recreation
+- Path traversal attempts
+- Concurrent requests (409 handling)
+
+### Viewer Tests
+File: `../viewer/internal/service/client_test.go` (if exists, or create)
+
+Tests cover:
+- Service client error handling
+- Response unmarshaling
+- Token forwarding in Authorization header
+
+Browser/End-to-End Tests (Playwright):
+- Delete flow on desktop and tablet portrait
+- Confirm button disabled/enabled states
+- Form submission and reload
+- Error handling and recovery
+
+## Security Considerations
+
+1. **Token-Based Authentication**: Service uses bearer token, not API keys in URL
+2. **CSRF Protection**: Viewer validates CSRF token before forwarding
+3. **Path Traversal Prevention**: 
+   - Hostname sanitization via `SanitizeName()`
+   - Glob pattern matching with prefix checks
+   - Only files in `SYSLOG_LOG_DIR` are touched
+4. **Same-Origin Check**: Form submission via POST with token
+5. **Role-Based Access**: Viewer checks session authorization
+6. **Input Validation**: Hostname confirmed in UI before processing
+
+## Logging
+
+**Service**: Logs one line per delete operation with:
+- `hostname`
+- `variant` (deleteMessages or deleteHostEntry)
+- `deleted` count (messages and files)
+- `durationMs`
+- `user` (passed by viewer, stored in audit log - requires SERVICE_LOG_FILE)
+
+**Viewer**: Logs delete operations with username and results
+
+## Future Enhancements
+
+Out of scope for this implementation:
+1. Blocking/ignoring hosts (use firewall instead)
+2. Bulk deletion of multiple hosts
+3. Time-range or severity-based filtering
+4. Undo functionality
+
+Possible improvements:
+1. Rate limiting on delete endpoints
+2. Soft deletes with recovery window
+3. Audit trail with change history
+4. Webhooks for external systems
+
+## Deployment Notes
+
+1. Update docker-compose.yml to pass `SERVICE_API_TOKEN` to both containers
+2. Ensure both service and viewer have matching token value
+3. Consider rotating token periodically
+4. Monitor delete operation durations via metrics
+5. Test delete flow in staging before production deployment
