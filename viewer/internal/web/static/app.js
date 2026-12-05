@@ -309,6 +309,14 @@
 		const root = event.detail && event.detail.elt;
 		if (root instanceof Element) applyIn(root);
 	});
+	// The toggle event is dispatched asynchronously; leaving the page right
+	// after a click (reload, link) can drop it. The open property is already
+	// set at that point, so store the state once more when the page is hidden.
+	window.addEventListener("pagehide", () => {
+		document.querySelectorAll("details[data-remember-open]").forEach((el) => {
+			write(el.dataset.rememberOpen, el.open ? "open" : "closed");
+		});
+	});
 	if (document.readyState === "loading") {
 		document.addEventListener("DOMContentLoaded", () => applyIn(document.documentElement));
 	} else {

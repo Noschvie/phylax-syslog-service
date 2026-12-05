@@ -182,7 +182,16 @@ test('messages per day: next to the 24 h chart, a bar opens the day', async ({ p
   const table = daily.locator('details.daily-table');
   await expect(table).not.toHaveAttribute('open');
   await table.locator('summary').click();
+  await expect(table).toHaveAttribute('open');
   await expect(table.locator('tbody tr')).toHaveCount(31);
+  await expect(table.locator('tbody tr').first()).toBeVisible();
+  // The toggle event that stores the state is dispatched asynchronously; wait
+  // for it before reloading, or the reload can discard it.
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('phylax-syslog-open-overview-daily-table')),
+    )
+    .toBe('open');
   await page.reload();
   await expect(page.locator('.daily-panel details.daily-table')).toHaveAttribute('open');
 
