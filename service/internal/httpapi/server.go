@@ -23,13 +23,13 @@ type HealthFunc func() health.Report
 
 // Server handles HTTP endpoints
 type Server struct {
-	config       *config.Config
-	logger       *logging.Logger
-	health       HealthFunc
-	gatherer     prometheus.Gatherer
-	fileWriter   *writer.FileWriter
-	dbWriter     *database.Writer
-	httpServer   *http.Server
+	config     *config.Config
+	logger     *logging.Logger
+	health     HealthFunc
+	gatherer   prometheus.Gatherer
+	fileWriter *writer.FileWriter
+	dbWriter   *database.Writer
+	httpServer *http.Server
 }
 
 // NewServer creates a new HTTP API server; getHealth builds the report of
@@ -65,16 +65,18 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 // Other methods get 405, other paths 404.
 // Delete routes require SERVICE_API_TOKEN authorization.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Handle delete routes if token is configured
-	if s.config.ServiceAPIToken != "" && r.Method == http.MethodDelete {
-		if strings.HasPrefix(r.URL.Path, "/api/hosts/") {
-			s.handleDeleteHost(w, r)
+	// Delete routes are disabled (404) unless a token is configured
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/hosts/") {
+		if s.config.ServiceAPIToken == "" {
+			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
 			return
 		}
+		s.handleDeleteHost(w, r)
+		return
 	}
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD, DELETE")
+		w.Header().Set("Allow", "GET, HEAD")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
@@ -233,4 +235,3 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 
 	send(w, r, http.StatusOK, "application/json; charset=utf-8", append(body, '\n'))
 }
-
