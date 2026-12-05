@@ -614,6 +614,27 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .host-table .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
 .col-sender { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
 .host-table tr.quiet .col-host a { color: var(--muted); }
+/* sortable column headers (app.js); the arrow shows the sorted column */
+.sort-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.sort-btn::after { content: "▲"; visibility: hidden; font-size: var(--fs-badge); }
+.sort-btn:hover { color: var(--ink); }
+.sort-btn:hover::after { visibility: visible; color: var(--subtle); }
+.sort-btn:focus-visible { border-radius: 2px; outline: 2px solid var(--accent); outline-offset: 2px; }
+th[aria-sort] > .sort-btn { color: var(--ink); }
+th[aria-sort] > .sort-btn::after { visibility: visible; color: var(--accent); }
+th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .host-state { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-small); white-space: nowrap; }
 .host-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
 .host-state.quiet { color: var(--warn); }

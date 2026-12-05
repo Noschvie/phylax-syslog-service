@@ -92,7 +92,31 @@ func TestHostsPage(t *testing.T) {
 		`href="/messages?host=tasmota-9FBF00&amp;range=all"`,
 		"192.168.1.22",
 		"Active",
+		// sortable columns (#134): the server order is marked, cells carry raw sort keys
+		`<table class="message-table host-table" data-sortable>`,
+		`<th data-sort-type="number" data-sort-first="descending" aria-sort="descending"><button type="button" class="sort-btn">LAST SEEN`,
+		`<th class="num" data-sort-type="number" data-sort-first="descending"><button type="button" class="sort-btn">MESSAGES</button></th>`,
+		`<td class="num" data-sort="`,
 	)
+	if strings.Count(body, `class="sort-btn"`) != 7 {
+		t.Errorf("sort buttons = %d, want 7 (no Device column, no Actions)", strings.Count(body, `class="sort-btn"`))
+	}
+}
+
+func TestHostSortKeys(t *testing.T) {
+	when := time.Date(2026, 12, 1, 10, 0, 0, 500_000_000, time.UTC)
+	if got := sortMillis(when); got != "1796119200500" {
+		t.Errorf("sortMillis = %q", got)
+	}
+	if got := sortCount(12480); got != "12480" {
+		t.Errorf("sortCount = %q", got)
+	}
+	if got := sortSeverity(3); got != "3" {
+		t.Errorf("sortSeverity(3) = %q", got)
+	}
+	if got := sortSeverity(-1); got != "" {
+		t.Errorf("sortSeverity(-1) = %q, want empty (unknown sorts last)", got)
+	}
 }
 
 func TestHostsPageMarksQuietHosts(t *testing.T) {

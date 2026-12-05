@@ -944,6 +944,25 @@ func (v HostsView) Subtitle() string {
 	}
 }
 
+// Sort keys of the host table (data-sort): the browser sorts the rows by
+// these raw values instead of the displayed text ("5 min ago", "12,480").
+// An empty key sorts last in both directions.
+
+// sortMillis is a time as Unix milliseconds.
+func sortMillis(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
+
+// sortCount is a count without thousands separators.
+func sortCount(n int64) string { return strconv.FormatInt(n, 10) }
+
+// sortSeverity is the numeric severity (0 = emergency first in ascending
+// order), empty if unknown.
+func sortSeverity(severity int) string {
+	if severity < 0 {
+		return ""
+	}
+	return strconv.Itoa(severity)
+}
+
 // formatAgo formats the age of a time stamp: just now, 5 min ago, 3 h ago, 2 days ago.
 func formatAgo(d time.Duration) string {
 	switch {

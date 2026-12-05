@@ -306,6 +306,62 @@ test('the theme choice is kept across pages', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+test('hosts: sort the list by clicking a column header', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  // Boosted navigation (hx-boost): the sort handler must work on a swapped-in page.
+  await nav(page, 'Hosts').click();
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+
+  const table = page.locator('.host-table');
+  const header = (name) => table.locator('thead th').filter({ hasText: name });
+  const column = (name) =>
+    header(name).evaluate((th) =>
+      Array.from(th.closest('table').tBodies[0].rows, (row) => {
+        const cell = row.cells[th.cellIndex];
+        return cell.dataset.sort ?? cell.textContent.trim();
+      }),
+    );
+  const sorted = (values, numeric, descending) => {
+    const order = [...values].sort((a, b) =>
+      numeric
+        ? Number(a) - Number(b)
+        : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    return descending ? order.reverse() : order;
+  };
+
+  // The server order is marked: last seen, newest first.
+  await expect(header('LAST SEEN')).toHaveAttribute('aria-sort', 'descending');
+  const lastSeen = await column('LAST SEEN');
+  expect(lastSeen).toEqual(sorted(lastSeen, true, true));
+
+  // Counts start with the largest, a second click reverses.
+  await header('MESSAGES').getByRole('button').click();
+  await expect(header('MESSAGES')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header('LAST SEEN')).not.toHaveAttribute('aria-sort');
+  const messages = await column('MESSAGES');
+  expect(messages).toEqual(sorted(messages, true, true));
+  await header('MESSAGES').getByRole('button').click();
+  await expect(header('MESSAGES')).toHaveAttribute('aria-sort', 'ascending');
+  expect(await column('MESSAGES')).toEqual(sorted(messages, true, false));
+
+  // Text columns start ascending.
+  await header('HOST').getByRole('button').click();
+  await expect(header('HOST')).toHaveAttribute('aria-sort', 'ascending');
+  const hosts = await column('HOST');
+  expect(hosts).toEqual(sorted(hosts, false, false));
+  await header('HOST').getByRole('button').click();
+  expect(await column('HOST')).toEqual(sorted(hosts, false, true));
+
+  // Reloading restores the server order.
+  await page.reload();
+  await expect(header('LAST SEEN')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header('HOST')).not.toHaveAttribute('aria-sort');
+  expect(problems).toEqual([]);
+});
+
 test('hosts: delete a host after navigating there through the sidebar', async ({
   page,
   request,

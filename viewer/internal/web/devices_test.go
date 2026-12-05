@@ -115,7 +115,7 @@ func TestPagesShowDeviceNames(t *testing.T) {
 
 	_, body = get(t, h, "/hosts")
 	assertContains(t, body,
-		`<th class="col-device">DEVICE</th>`,
+		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE</button></th>`,
 		`<td class="col-device">Garden Control</td>`,
 		`<td class="col-device">Old Display</td>`,
 	)

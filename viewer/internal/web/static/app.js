@@ -613,3 +613,60 @@
 		}
 	}, true);
 })();
+
+// Hosts page: sortable columns. A click on a header button sorts the rows in
+// the browser (the page has no paging, every host is in the table). Cells
+// sort by their data-sort value (Unix ms, plain counts, numeric severity),
+// else by their text; empty values ("", "-", "–") stay last in both
+// directions, ties are ordered by hostname. The first click sorts in the
+// header's data-sort-first direction (default ascending), the next one
+// reverses it. The order lasts until the page is loaded again. Delegated, so
+// it works after boosted navigation and after the list is swapped.
+(() => {
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+	const valueOf = (row, index) => {
+		const cell = row.cells[index];
+		if (!cell) return "";
+		const value = (cell.dataset.sort ?? cell.textContent).trim();
+		return value === "-" || value === "–" ? "" : value;
+	};
+
+	const sortBy = (header, direction) => {
+		const table = header.closest("table");
+		const body = table.tBodies[0];
+		if (!body) return;
+		const index = header.cellIndex;
+		const numeric = header.dataset.sortType === "number";
+		const sign = direction === "descending" ? -1 : 1;
+		const rows = Array.from(body.rows);
+		rows.sort((a, b) => {
+			const va = valueOf(a, index);
+			const vb = valueOf(b, index);
+			if (va === "" || vb === "") {
+				if (va !== vb) return va === "" ? 1 : -1;
+			} else {
+				const order = numeric ? Number(va) - Number(vb) : collator.compare(va, vb);
+				if (order !== 0) return sign * order;
+			}
+			return collator.compare(valueOf(a, 0), valueOf(b, 0));
+		});
+		body.append(...rows);
+		for (const cell of header.parentElement.cells) {
+			if (cell !== header) cell.removeAttribute("aria-sort");
+		}
+		header.setAttribute("aria-sort", direction);
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest("table[data-sortable] th > .sort-btn");
+		if (!button) return;
+		const header = button.parentElement;
+		const current = header.getAttribute("aria-sort");
+		const first = header.dataset.sortFirst === "descending" ? "descending" : "ascending";
+		const next = current === "ascending" ? "descending" : current === "descending" ? "ascending" : first;
+		sortBy(header, next);
+	});
+})();
