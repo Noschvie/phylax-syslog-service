@@ -71,7 +71,10 @@ test('navigation, filters, detail and assets below /syslog', async ({ page }) =>
   await page.locator('.message-table tbody tr').first().locator('.col-time a').click();
   await expect(page).toHaveURL(new RegExp(`^${app}/messages/\\d+\\?.*q=panic`));
   await expect(page.locator('.message-full')).toHaveText('Kernel panic - not syncing');
-  await expect(page.locator('[data-copy-url]')).toHaveAttribute('data-copy-url', new RegExp(`^/syslog/messages/\\d+$`));
+  await expect(page.locator('[data-copy-url]')).toHaveAttribute(
+    'data-copy-url',
+    new RegExp(`^/syslog/messages/\\d+$`),
+  );
 
   await nav(page, 'Hosts').click();
   await expect(page).toHaveURL(`${app}/hosts`);

@@ -70,7 +70,9 @@ test('message detail: whole row, older and newer, JSON and copy', async ({ page,
   await expect(page).toHaveURL(/\/messages\/8\?host=nas&range=all$/);
   // Wait for the boosted swap to settle before selecting, or the selection is lost.
   await expect(page.locator('a[rel="next"]')).toHaveAttribute('href', /\/messages\/9\?/);
-  await page.waitForFunction(() => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling'));
+  await page.waitForFunction(
+    () => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling'),
+  );
   await page.evaluate(() => {
     const range = document.createRange();
     range.selectNodeContents(document.querySelector('[data-message-raw]'));
@@ -97,7 +99,10 @@ test('message detail: whole row, older and newer, JSON and copy', async ({ page,
   await page.getByRole('button', { name: 'Raw', exact: true }).click();
   await expect(page.locator('[data-message-raw]')).toBeVisible();
   await expect(page.locator('.message-json')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 
   // Copy text and permalink (127.0.0.1 is a secure context).
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -108,10 +113,14 @@ test('message detail: whole row, older and newer, JSON and copy', async ({ page,
   );
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.locator('[data-copy-status]')).toHaveText('Link copied');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://127.0.0.1:4173/messages/3');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'http://127.0.0.1:4173/messages/3',
+  );
 
   // Similar messages: same host and tag in the last 24 hours.
-  await expect(page.getByRole('link', { name: /messages with tag tasmota in the last 24 h/ })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: /messages with tag tasmota in the last 24 h/ }),
+  ).toBeVisible();
   expect(problems).toEqual([]);
 });
 
