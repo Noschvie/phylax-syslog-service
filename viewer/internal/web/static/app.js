@@ -525,7 +525,8 @@
 		error.hidden = true;
 		error.textContent = "";
 		dialog.showModal();
-		dialog.querySelector('button[type="submit"]').focus();
+		// Focus on Cancel: an Enter right after opening must not delete.
+		dialog.querySelector("[data-dialog-close]").focus();
 	};
 
 	// Reloads the content of the hosts page without a full page load.
