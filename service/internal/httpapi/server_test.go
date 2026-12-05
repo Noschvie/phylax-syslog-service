@@ -81,7 +81,7 @@ func TestHeadHasNoBody(t *testing.T) {
 func TestMethodNotAllowedAndNotFound(t *testing.T) {
 	s := newTestServer(health.Report{Status: health.StatusOK})
 	rec := do(s, http.MethodPost, "/health")
-	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD, DELETE" {
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
 		t.Fatalf("POST: HTTP %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
 	}
 	if rec := do(s, http.MethodGet, "/nope"); rec.Code != http.StatusNotFound {
