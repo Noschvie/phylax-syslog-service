@@ -16,7 +16,7 @@ templ ServicePage(meta PageMeta, view ServiceView) {
 			</section>
 			<section class="info-panel panel">
 				<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
-				switch {
+				switch  {
 					case !view.Service.Configured:
 						<p class="empty-hint">Set SYSLOG_SERVICE_URL to show the health checks of the service.</p>
 					case !view.Service.Reachable:

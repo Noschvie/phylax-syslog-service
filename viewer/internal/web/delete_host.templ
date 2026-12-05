@@ -14,23 +14,20 @@ templ DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstS
 			<p><strong>Messages:</strong> { messageCount }</p>
 			<p><strong>First seen:</strong> { firstSeen }</p>
 			<p><strong>Last seen:</strong> { lastSeen }</p>
-
 			<form id="delete-host-form" method="POST" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) }>
-				<input type="hidden" name="csrf_token" value={ meta.CSRFToken } />
-				<input type="hidden" name="hostname" id="form-hostname" value="" />
-
+				<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+				<input type="hidden" name="hostname" id="form-hostname" value=""/>
 				<fieldset>
 					<legend>What do you want to do?</legend>
 					<label>
-						<input type="radio" name="variant" value="deleteMessages" checked />
+						<input type="radio" name="variant" value="deleteMessages" checked/>
 						Delete messages (host stays in list with 0 messages)
 					</label>
 					<label>
-						<input type="radio" name="variant" value="removeHost" />
+						<input type="radio" name="variant" value="removeHost"/>
 						Remove host completely (and all its messages)
 					</label>
 				</fieldset>
-
 				<div class="warning-box" role="alert" aria-describedby="delete-warning">
 					<strong>Warning:</strong>
 					<p id="delete-warning">
@@ -38,14 +35,12 @@ templ DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstS
 						The host will reappear automatically if it continues to send messages.
 					</p>
 				</div>
-
 				<div class="confirm-box">
 					<label for="confirm-hostname">
 						Type the hostname to confirm:
-						<input type="text" id="confirm-hostname" placeholder={ hostname } autocomplete="off" />
+						<input type="text" id="confirm-hostname" placeholder={ hostname } autocomplete="off"/>
 					</label>
 				</div>
-
 				<div class="dialog-buttons">
 					<button type="button" class="secondary" onclick="document.getElementById('delete-host-dialog').close()">Cancel</button>
 					<button type="submit" id="delete-confirm-btn" disabled class="danger">Delete</button>
@@ -53,7 +48,6 @@ templ DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstS
 			</form>
 		</div>
 	</dialog>
-
 	<script>
 		(function() {
 			const dialog = document.getElementById('delete-host-dialog');
