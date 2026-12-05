@@ -79,22 +79,20 @@ The answer is JSON (`deletedMessages`, `deletedFiles`, `deletedHistoryRows`, `du
 **Delete Dialog**:
 - Modal confirmation dialog with:
   - Display of hostname, device name, message count, and timestamps
-  - Radio choice between "Delete messages" and "Remove host completely"
+  - Radio choice between "Delete messages" and "Remove host completely" (preselected)
   - Warning about irreversible action and disk file deletion
-  - Hostname confirmation input field
-  - Delete button (disabled until hostname matches exactly)
+  - Delete button
   
 **Accessibility**:
 - Focus trap in dialog
 - Escape key closes dialog
 - Warning text linked via `aria-describedby`
-- Delete button disabled until confirmation text matches
 - Proper ARIA labels on all controls
 
 **JavaScript Handler** (in `../viewer/internal/web/static/app.js`, #132):
 - One delegated click handler on `document`, so the buttons work after the boosted navigation of the sidebar (`hx-boost`) and after the list was swapped
 - Fills the server-rendered dialog from the button's `data-*` attributes and opens it
-- Enables the Delete button only when the typed hostname matches
+- Preselects *Remove host completely*; no hostname confirmation field (#132 follow-up)
 - Sends the form via fetch (form `action` already contains `BASE_PATH`)
 - Shows a toast with the deleted messages, files and history rows
 - Reloads the hosts page content via htmx instead of a full page reload

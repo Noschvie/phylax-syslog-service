@@ -128,7 +128,7 @@ func TestDeleteHostDialogAndForwarding(t *testing.T) {
 				`class="delete-host-btn" data-hostname="nas"`,
 				`<dialog id="delete-host-dialog"`,
 				`action="`+basePath+`/api/delete-host"`,
-				`value="deleteMessages"`, `value="removeHost"`,
+				`value="deleteMessages"`, `value="removeHost" checked`,
 			)
 			if token == "" {
 				t.Fatal("no CSRF token on the page")
