@@ -119,10 +119,13 @@ Columns, primary key and `-1` for "no severity" as in `message_stats_hourly`; `c
 
 The migration fills the table from `message_stats_hourly`, so the history starts with the messages still in the database at that time (at most `SYSLOG_DB_RETENTION_DAYS`) and grows from then on. It is not filled from the log files.
 
-Buckets are UTC hours; readers group them into local days themselves. Messages per local day of the last 31 days, as the viewer will read them (one extra day for the time zone offset, grouped in Go):
+Buckets are UTC hours; readers group them into local days themselves. The viewer's messages per local day of the last 31 days (one extra day for the time zone offset, grouped in Go by the local date of each bucket, so the 23- and 25-hour days of the DST changes need no special case; days before `min(bucket)` are shown as "no data"):
 
 ```sql
-SELECT bucket, sum(count) FROM message_stats_history
+SELECT bucket, sum(count),
+       sum(CASE WHEN severity BETWEEN 0 AND 3 THEN count ELSE 0 END),
+       sum(CASE WHEN severity = 4 THEN count ELSE 0 END)
+  FROM message_stats_history
  WHERE bucket >= :start_of_first_day_utc_minus_one_day
  GROUP BY bucket;
 ```

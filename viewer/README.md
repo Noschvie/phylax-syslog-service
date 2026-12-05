@@ -4,7 +4,7 @@ Read-only web GUI for the message database of the Phylax Syslog Service, in the 
 
 Status: phase 4 (version 1 complete). Pages:
 
-- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, most active hosts, database size; refreshes every 60 seconds while the tab is visible.
+- **Overview:** service status, messages and errors of the last 24 hours, hourly chart, messages per day of the last 31 days (stacked by errors, warnings and the rest; a click on a day opens its messages; also as a table), most active hosts, database size; refreshes every 60 seconds while the tab is visible.
 - **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
 - **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows.
@@ -98,7 +98,7 @@ All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overvi
 | Path | Description |
 | --- | --- |
 | `/` | Overview |
-| `/messages` | Message list. Query: `range` (`15m`, `1h`, `24h`, `7d`, `all`), `host`, `sev` (0-7, this severity or worse), `fac`, `tag`, `q` (full text, every word as prefix), `before`/`after` (paging) |
+| `/messages` | Message list. Query: `range` (`15m`, `1h`, `24h`, `7d`, `all`, or a day `YYYY-MM-DD` in `TZ`, as linked from the messages per day), `host`, `sev` (0-7, this severity or worse), `fac`, `tag`, `q` (full text, every word as prefix), `before`/`after` (paging) |
 | `/messages/{id}` | Message detail with context; 404 when retention has deleted the message |
 | `/hosts` | Host list |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
