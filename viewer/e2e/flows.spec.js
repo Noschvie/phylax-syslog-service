@@ -145,6 +145,79 @@ test('status bar and service page', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+// Count in the accessible name of a day bar: "Sat 5 Dec 2026: 12 messages, …".
+function dayTotal(label) {
+  return Number(/: ([\d,]+) messages?,/.exec(label)[1].replace(/,/g, ''));
+}
+
+test('messages per day: next to the 24 h chart, a bar opens the day', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  const hourly = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Messages per hour' }),
+  });
+  const daily = page.locator('.daily-panel');
+  await expect(daily.getByRole('heading', { name: 'Messages per day' })).toBeVisible();
+  await expect(daily.locator('.day-bar')).toHaveCount(31);
+
+  // Desktop: side by side.
+  const hourlyBox = await hourly.boundingBox();
+  const dailyBox = await daily.boundingBox();
+  expect(Math.abs(dailyBox.y - hourlyBox.y)).toBeLessThan(2);
+  expect(dailyBox.x).toBeGreaterThanOrEqual(hourlyBox.x + hourlyBox.width);
+
+  // The last bar is today; the fixture history starts yesterday, so older
+  // days are "no data" and not links.
+  const today = daily.locator('.day-bar').last();
+  await expect(today).toHaveAttribute('href', /\/messages\?range=\d{4}-\d{2}-\d{2}$/);
+  await expect(daily.locator('g.day-bar').first()).toHaveAttribute('aria-label', /no data/);
+  const label = await today.getAttribute('aria-label');
+  expect(label).toMatch(/\(today so far\)$/);
+  const day = await today.getAttribute('data-day');
+  const total = dayTotal(label);
+  expect(total).toBeGreaterThan(0);
+
+  // The table below the chart is closed by default and stays open once opened.
+  const table = daily.locator('details.daily-table');
+  await expect(table).not.toHaveAttribute('open');
+  await table.locator('summary').click();
+  await expect(table.locator('tbody tr')).toHaveCount(31);
+  await page.reload();
+  await expect(page.locator('.daily-panel details.daily-table')).toHaveAttribute('open');
+
+  // A click on a bar opens the messages of that day, as many as the bar counts.
+  await page.locator('.daily-panel .day-bar').last().click();
+  await expect(page).toHaveURL(new RegExp(`/messages\\?range=${day}$`));
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(total);
+  await expect(page.getByLabel('Time range')).toHaveValue(day);
+  expect(problems).toEqual([]);
+});
+
+test('messages per day on iPad portrait: below the 24 h chart', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  await signIn(page);
+  const hourly = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Messages per hour' }),
+  });
+  const daily = page.locator('.daily-panel');
+  await expect(daily.locator('.daily-chart')).toBeVisible();
+  const hourlyBox = await hourly.boundingBox();
+  const dailyBox = await daily.boundingBox();
+  expect(dailyBox.y).toBeGreaterThanOrEqual(hourlyBox.y + hourlyBox.height);
+  expect(Math.abs(dailyBox.width - hourlyBox.width)).toBeLessThan(2);
+
+  const today = daily.locator('a.day-bar').last();
+  const total = dayTotal(await today.getAttribute('aria-label'));
+  await today.click();
+  await expect(page).toHaveURL(/\/messages\?range=\d{4}-\d{2}-\d{2}$/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(total);
+  expect(problems).toEqual([]);
+});
+
 test('live view shows new messages and pauses', async ({ page, request }) => {
   const problems = watchConsole(page);
   await page.goto('/live');

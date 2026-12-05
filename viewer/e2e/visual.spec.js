@@ -51,6 +51,12 @@ for (const theme of ['light', 'dark']) {
       await screenshot(page, `overview-${theme}.png`);
     });
 
+    // iPad portrait: the messages per day below the messages per hour.
+    test('overview on iPad portrait', async ({ page }) => {
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await screenshot(page, `overview-ipad-${theme}.png`, { fullPage: true });
+    });
+
     test('messages', async ({ page }) => {
       await nav(page, 'Messages').click();
       await expect(page.locator('.message-table tbody tr')).toHaveCount(12); // last 24 hours
