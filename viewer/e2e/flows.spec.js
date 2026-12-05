@@ -49,6 +49,81 @@ test('navigation, filters and message detail', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('message detail: whole row, older and newer, JSON and copy', async ({ page, context }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages?host=nas&range=all');
+  await signIn(page);
+  const rows = page.locator('.message-table tbody tr');
+  await expect(rows).toHaveCount(4);
+
+  // A click on the message text opens the detail page; the filter goes along.
+  await rows.first().locator('.col-message').click();
+  await expect(page).toHaveURL(/\/messages\/10\?host=nas&range=all$/);
+  await expect(page.locator('.step-scope')).toContainText('within the filtered list');
+  await expect(page.locator('.step-nav')).toContainText('Newer ›');
+  await expect(page.locator('a[rel="next"]')).toHaveCount(0);
+
+  // ← older, → newer; not while text is selected.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/\/messages\/9\?host=nas&range=all$/);
+  await page.locator('a[rel="prev"]').click();
+  await expect(page).toHaveURL(/\/messages\/8\?host=nas&range=all$/);
+  // Wait for the boosted swap to settle before selecting, or the selection is lost.
+  await expect(page.locator('a[rel="next"]')).toHaveAttribute('href', /\/messages\/9\?/);
+  await page.waitForFunction(
+    () => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling'),
+  );
+  await page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('[data-message-raw]'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await expect.poll(() => page.evaluate(() => window.getSelection().toString())).not.toBe('');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/\/messages\/8\?host=nas&range=all$/);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/\/messages\/9\?host=nas&range=all$/);
+
+  // The host link in a row keeps its own target.
+  await page.goto('/messages?range=all&host=tasmota-9FBF00');
+  await page.locator('.message-table tbody tr').last().locator('.col-host a').click();
+  await expect(page).toHaveURL(/\/messages\?.*host=tasmota-9FBF00/);
+
+  // Tasmota JSON: formatted by default, the raw text one click away.
+  await page.goto('/messages/3');
+  await expect(page.locator('.message-prefix')).toHaveText('MQT: tele/tasmota_9FBF00/STATE =');
+  await expect(page.locator('.message-json')).toHaveText('{\n  "POWER": "ON"\n}');
+  await expect(page.locator('[data-message-raw]')).toBeHidden();
+  await page.getByRole('button', { name: 'Raw', exact: true }).click();
+  await expect(page.locator('[data-message-raw]')).toBeVisible();
+  await expect(page.locator('.message-json')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Copy text and permalink (127.0.0.1 is a secure context).
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy text' }).click();
+  await expect(page.locator('[data-copy-status]')).toHaveText('Text copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'MQT: tele/tasmota_9FBF00/STATE = {"POWER":"ON"}',
+  );
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('[data-copy-status]')).toHaveText('Link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'http://127.0.0.1:4173/messages/3',
+  );
+
+  // Similar messages: same host and tag in the last 24 hours.
+  await expect(
+    page.getByRole('link', { name: /messages with tag tasmota in the last 24 h/ }),
+  ).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test('status bar and service page', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/');

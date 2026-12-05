@@ -53,7 +53,7 @@ func TestAppURL(t *testing.T) {
 }
 
 // internalURL finds URLs in attributes that point into the viewer.
-var internalURL = regexp.MustCompile(`(?:href|src|action|hx-get|data-live-stream)="(/[^"]*)"`)
+var internalURL = regexp.MustCompile(`(?:href|src|action|hx-get|data-live-stream|data-href|data-copy-url)="(/[^"]*)"`)
 
 func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	h := newBasePathHandler(t, "/syslog")
@@ -77,7 +77,9 @@ func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	assertContains(t, body, `href="/syslog/static/app.css?v=`, `src="/syslog/static/htmx.min.js?v=`,
 		`href="/syslog/"`, `href="/syslog/messages"`, `href="/syslog/live"`, `href="/syslog/hosts"`)
 	_, body = get(t, h, "/syslog/messages?range=all")
-	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`)
+	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`, `data-href="/syslog/messages/`)
+	_, body = get(t, h, "/syslog/messages/1")
+	assertContains(t, body, `data-copy-url="/syslog/messages/1"`)
 	_, body = get(t, h, "/syslog/live?host=nas")
 	assertContains(t, body, `action="/syslog/live"`, `data-live-stream="/syslog/live/stream?host=nas"`)
 	_, body = get(t, h, "/syslog/service")

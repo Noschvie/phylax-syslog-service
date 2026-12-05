@@ -37,7 +37,7 @@ func TestDetailPage(t *testing.T) {
 		"192.168.1.10",
 		`href="/messages?host=nas&amp;range=all"`,
 		// context: nas messages 1, 8, 9 before, current 10 highlighted
-		`data-id="1"`, `data-id="9"`, `<tr data-id="10" class="current">`,
+		`data-id="1"`, `data-id="9"`, `<tr data-id="10" data-href="/messages/10" class="current">`,
 		`href="/live?host=nas"`,
 	)
 	if strings.Contains(body, `data-id="7"`) {

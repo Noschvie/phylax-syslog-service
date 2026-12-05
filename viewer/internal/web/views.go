@@ -431,6 +431,12 @@ func (v MessagesView) WithHost(host string) string {
 	return v.link(func(values url.Values) { values.Set("host", host) })
 }
 
+// DetailLink opens a message and passes the filter on, so Older / Newer on
+// the detail page step within this list.
+func (v MessagesView) DetailLink(id int64) string {
+	return detailLink(id) + "?" + v.Form.values().Encode()
+}
+
 // Subtitle describes the active filter.
 func (v MessagesView) Subtitle() string {
 	label := "All messages"
@@ -587,12 +593,86 @@ func fmtFloat(value float64) string {
 // contextSize is the number of messages of the same host shown before and after.
 const contextSize = 25
 
+// similarWindow is the time range of the similar messages on the detail page.
+const similarWindow = 24 * time.Hour
+
+// listFilterParams are the query parameters of the message list that the
+// detail page takes over (paging cursors excluded).
+var listFilterParams = []string{"range", "host", "sev", "fac", "tag", "q"}
+
+// hasListFilter reports whether the detail page was opened from the message
+// list, which passes its filter in the query string.
+func hasListFilter(query url.Values) bool {
+	for _, name := range listFilterParams {
+		if query.Has(name) {
+			return true
+		}
+	}
+	return false
+}
+
 // DetailView is the detail page of one message.
 type DetailView struct {
 	Unavailable string
 	Message     store.Message
 	Context     store.Context
-	location    *time.Location
+	// JSON is the formatted JSON of the message text, if HasJSON.
+	JSON    FormattedJSON
+	HasJSON bool
+	// ListQuery is the filter of the list the page was opened from (encoded
+	// query string); "" for a permalink or the live view. Older and Newer
+	// step within it, otherwise within the messages of the same host.
+	ListQuery string
+	// OlderID and NewerID are the neighbours; 0 if there is none.
+	OlderID int64
+	NewerID int64
+	// Similar is the number of messages of the same host and tag within
+	// similarWindow; -1 if it could not be counted.
+	Similar  int64
+	location *time.Location
+}
+
+// StepLink is the detail link of a neighbour, with the filter of the list.
+func (v DetailView) StepLink(id int64) string {
+	if v.ListQuery == "" {
+		return detailLink(id)
+	}
+	return detailLink(id) + "?" + v.ListQuery
+}
+
+// StepScope describes what Older / Newer step through.
+func (v DetailView) StepScope() string {
+	if v.ListQuery != "" {
+		return "within the filtered list"
+	}
+	return "within " + v.Message.Hostname
+}
+
+// ListLink is the list the page was opened from.
+func (v DetailView) ListLink() string {
+	return "/messages?" + v.ListQuery
+}
+
+// SimilarLink is the message list of the similar messages.
+func (v DetailView) SimilarLink() string {
+	values := url.Values{"range": {defaultRange}, "host": {v.Message.Hostname}}
+	if v.Message.Tag != "" {
+		values.Set("tag", v.Message.Tag)
+	}
+	return "/messages?" + values.Encode()
+}
+
+// SimilarText describes the similar messages, e.g. "3 messages with tag
+// tasmota in the last 24 h".
+func (v DetailView) SimilarText() string {
+	count := "1 message"
+	if v.Similar != 1 {
+		count = formatCount(v.Similar) + " messages"
+	}
+	if v.Message.Tag == "" {
+		return count + " in the last 24 h"
+	}
+	return count + " with tag " + v.Message.Tag + " in the last 24 h"
 }
 
 // FormatTime formats a time with milliseconds in the configured zone.

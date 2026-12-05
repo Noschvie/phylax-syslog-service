@@ -27,11 +27,12 @@ templ messageHead(zoneAbbr string) {
 
 // messageRow is one row of the message list, the context of the detail page
 // and the live view (sent as HTML over server-sent events). The time links to
-// the detail page; hostHref is the target of the host link. With a device
+// the detail page (detailHref); a click anywhere else in the row opens it too
+// (data-href, app.js). hostHref is the target of the host link. With a device
 // file (DEVICES_FILE) the device name follows the hostname.
-templ messageRow(message store.Message, location *time.Location, hostHref string, current bool) {
-	<tr data-id={ fmt.Sprint(message.ID) } class={ templ.KV("current", current) }>
-		<td class="col-time"><a href={ appURL(ctx, detailLink(message.ID)) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
+templ messageRow(message store.Message, location *time.Location, detailHref, hostHref string, current bool) {
+	<tr data-id={ fmt.Sprint(message.ID) } data-href={ string(appURL(ctx, detailHref)) } class={ templ.KV("current", current) }>
+		<td class="col-time"><a href={ appURL(ctx, detailHref) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
 		<td class="col-host"><a href={ appURL(ctx, hostHref) } title={ message.Sender }>{ message.Hostname }</a></td>
 		if devicesEnabled(ctx) {
 			<td class="col-device">{ deviceName(ctx, message) }</td>

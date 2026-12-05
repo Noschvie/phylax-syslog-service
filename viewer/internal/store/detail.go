@@ -74,6 +74,27 @@ func (s *Store) MessageContext(ctx context.Context, m Message, n int) (Context, 
 	return Context{Before: before, After: after}, nil
 }
 
+// SimilarCount returns the number of messages of host received at or after
+// since with the same tag; an empty tag counts all messages of the host
+// (index messages_hostname_received_at_severity).
+func (s *Store) SimilarCount(ctx context.Context, host, tag string, since time.Time) (int64, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return 0, err
+	}
+	query := "SELECT count(*) FROM messages WHERE hostname = ? AND received_at >= ?"
+	args := []any{host, since.UnixMilli()}
+	if tag != "" {
+		query += " AND tag = ?"
+		args = append(args, tag)
+	}
+	var n int64
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // Host is one row of the hosts table.
 type Host struct {
 	Hostname     string

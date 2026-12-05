@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func ids(messages []Message) []int64 {
@@ -56,6 +57,32 @@ func TestMessageContext(t *testing.T) {
 	}
 	if !slices.Equal(ids(c.Before), []int64{1}) || !slices.Equal(ids(c.After), []int64{9}) {
 		t.Errorf("limit 1: before %v after %v", ids(c.Before), ids(c.After))
+	}
+}
+
+func TestSimilarCount(t *testing.T) {
+	s := openFixture(t)
+	ctx := context.Background()
+	day := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		host, tag string
+		since     time.Time
+		want      int64
+	}{
+		{"tasmota-9FBF00", "tasmota", day, 3},
+		{"nas", "systemd", day, 1},
+		{"nas", "", day, 4},                                           // no tag: all messages of the host
+		{"nas", "", time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC), 3}, // since is inclusive
+		{"nas", "tasmota", day, 0},
+	}
+	for _, tc := range cases {
+		got, err := s.SimilarCount(ctx, tc.host, tc.tag, tc.since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("SimilarCount(%s, %q, %s) = %d, want %d", tc.host, tc.tag, tc.since, got, tc.want)
+		}
 	}
 }
 
