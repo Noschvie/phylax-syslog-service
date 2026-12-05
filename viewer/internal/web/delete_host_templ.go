@@ -15,7 +15,7 @@ import templruntime "github.com/a-h/templ/runtime"
 
 // deleteHostDialog is the confirmation dialog of the hosts page, rendered
 // once; app.js fills it with the host of the clicked button and sends the
-// form with fetch. Only rendered with sign-in, service and SERVICE_API_TOKEN
+// form with fetch. "Remove host completely" is preselected. Only rendered with sign-in, service and SERVICE_API_TOKEN
 // (HostsView.CanDelete).
 func deleteHostDialog(meta PageMeta) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -60,7 +60,7 @@ func deleteHostDialog(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"> <input type=\"hidden\" name=\"hostname\" value=\"\"><fieldset><legend>What do you want to delete?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\" checked> <span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span></label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\"> <span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span></label></fieldset><div class=\"warning-box\"><strong>This cannot be undone.</strong><p id=\"delete-warning\">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p></div><div class=\"confirm-box\"><label for=\"confirm-hostname\">Type the host name to confirm</label> <input type=\"text\" id=\"confirm-hostname\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"></div><p class=\"dialog-error\" role=\"alert\" hidden></p><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" data-dialog-close>Cancel</button> <button type=\"submit\" class=\"danger\" disabled>Delete</button></div></form></div></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"> <input type=\"hidden\" name=\"hostname\" value=\"\"><fieldset><legend>What do you want to delete?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\"> <span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span></label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\" checked> <span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span></label></fieldset><div class=\"warning-box\"><strong>This cannot be undone.</strong><p id=\"delete-warning\">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p></div><p class=\"dialog-error\" role=\"alert\" hidden></p><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" data-dialog-close>Cancel</button> <button type=\"submit\" class=\"danger\">Delete</button></div></form></div></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

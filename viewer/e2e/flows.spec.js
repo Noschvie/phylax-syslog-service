@@ -381,6 +381,8 @@ test('hosts: delete a host after navigating there through the sidebar', async ({
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-field="messageCount"]')).not.toBeEmpty();
   await expect(dialog.locator('[data-field="lastSeen"]')).not.toBeEmpty();
+  await expect(dialog.getByRole('radio', { name: 'Remove host completely' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 

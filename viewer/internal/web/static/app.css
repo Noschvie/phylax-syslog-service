@@ -778,17 +778,6 @@ dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
 .delete-dialog .warning-box { margin: 16px 0; padding: 12px 16px; border-left: 4px solid var(--bad); border-radius: 4px; background-color: var(--bad-soft); }
 .delete-dialog .warning-box strong { display: block; margin-bottom: 4px; color: var(--bad); }
 .delete-dialog .warning-box p { margin: 0; font-size: var(--fs-meta); }
-.delete-dialog .confirm-box { display: flex; margin: 16px 0; flex-direction: column; gap: 8px; }
-.delete-dialog .confirm-box label { font-size: var(--fs-meta); font-weight: 500; }
-.delete-dialog .confirm-box input {
-	min-height: 44px;
-	padding: 8px 12px;
-	border: 1px solid var(--line-strong);
-	border-radius: 4px;
-	background: var(--surface);
-	color: var(--ink);
-	font: 400 var(--fs-body) var(--font-mono);
-}
 .delete-dialog .dialog-error { margin: 0 0 12px; color: var(--bad); font-weight: 500; }
 .delete-dialog .dialog-buttons { display: flex; margin-top: 20px; justify-content: flex-end; gap: 12px; }
 .delete-dialog .dialog-buttons button {

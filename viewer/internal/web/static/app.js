@@ -506,13 +506,6 @@
 
 	const plural = (count, word) => `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
 
-	const updateConfirm = (dialog) => {
-		const form = dialog.querySelector("form");
-		const expected = form.elements.hostname.value;
-		const typed = dialog.querySelector("#confirm-hostname").value.trim();
-		form.querySelector('button[type="submit"]').disabled = form.dataset.busy === "true" || expected === "" || typed !== expected;
-	};
-
 	const open = (button) => {
 		const dialog = dialogOf();
 		if (!dialog) return;
@@ -531,9 +524,9 @@
 		const error = dialog.querySelector(".dialog-error");
 		error.hidden = true;
 		error.textContent = "";
-		updateConfirm(dialog);
 		dialog.showModal();
-		dialog.querySelector("#confirm-hostname").focus();
+		// Focus on Cancel: an Enter right after opening must not delete.
+		dialog.querySelector("[data-dialog-close]").focus();
 	};
 
 	// Reloads the content of the hosts page without a full page load.
@@ -583,7 +576,7 @@
 		} finally {
 			form.dataset.busy = "false";
 			button.textContent = label;
-			updateConfirm(dialog);
+			button.disabled = false;
 		}
 	};
 
@@ -603,20 +596,12 @@
 		}
 	});
 
-	document.addEventListener("input", (event) => {
-		const target = event.target;
-		if (target instanceof Element && target.id === "confirm-hostname") {
-			const dialog = target.closest("dialog");
-			if (dialog) updateConfirm(dialog);
-		}
-	});
-
 	document.addEventListener("submit", (event) => {
 		const form = event.target;
 		if (!(form instanceof HTMLFormElement) || form.id !== "delete-host-form") return;
 		event.preventDefault();
 		const dialog = form.closest("dialog");
-		if (form.dataset.busy === "true" || form.querySelector('button[type="submit"]').disabled) return;
+		if (form.dataset.busy === "true") return;
 		submit(dialog, form);
 	});
 

@@ -68,13 +68,7 @@ async function deleteHost(page, host, variant) {
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-field="hostname"]')).toHaveText(host);
   await dialog.getByRole('radio', { name: variant }).check();
-  const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
-  await expect(confirm).toBeDisabled();
-  await dialog.getByLabel('Type the host name to confirm').fill(host.slice(0, -1));
-  await expect(confirm).toBeDisabled();
-  await dialog.getByLabel('Type the host name to confirm').fill(host);
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(dialog).toBeHidden();
   return dialog;
 }
