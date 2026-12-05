@@ -13,7 +13,11 @@ package web
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-func DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstSeen, lastSeen string) templ.Component {
+// deleteHostDialog is the confirmation dialog of the hosts page, rendered
+// once; app.js fills it with the host of the clicked button and sends the
+// form with fetch. Only rendered with sign-in, service and SERVICE_API_TOKEN
+// (HostsView.CanDelete).
+func deleteHostDialog(meta PageMeta) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -30,121 +34,33 @@ func DeleteHostDialog(meta PageMeta, hostname, deviceName, messageCount, firstSe
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<dialog id=\"delete-host-dialog\" class=\"delete-dialog\"><div class=\"dialog-content\"><h2>Delete Host</h2><p><strong>Hostname:</strong> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<dialog id=\"delete-host-dialog\" class=\"delete-dialog\" aria-labelledby=\"delete-host-title\" aria-describedby=\"delete-warning\"><div class=\"dialog-content\"><h2 id=\"delete-host-title\">Delete host</h2><dl class=\"delete-host-facts\"><div><dt>Host</dt><dd data-field=\"hostname\"></dd></div><div data-row=\"device\"><dt>Device</dt><dd data-field=\"device\"></dd></div><div><dt>Messages</dt><dd data-field=\"messageCount\"></dd></div><div><dt>First seen</dt><dd data-field=\"firstSeen\"></dd></div><div><dt>Last seen</dt><dd data-field=\"lastSeen\"></dd></div></dl><form id=\"delete-host-form\" method=\"post\" action=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var2 string
-		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(hostname)
+		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(appURL(ctx, "/api/delete-host"))).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 10, Col: 43}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 21, Col: 100}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</p>")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if deviceName != "" && deviceName != "-" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p><strong>Device:</strong> ")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(deviceName)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 12, Col: 44}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<p><strong>Messages:</strong> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hx-boost=\"false\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var4 string
-		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(messageCount)
+		var templ_7745c5c3_Var3 string
+		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.CSRFToken).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 14, Col: 47}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 22, Col: 65}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</p><p><strong>First seen:</strong> ")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var5 string
-		templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(firstSeen)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 15, Col: 46}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</p><p><strong>Last seen:</strong> ")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var6 string
-		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(lastSeen)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 16, Col: 44}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</p><form id=\"delete-host-form\" method=\"POST\" action=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var7 string
-		templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(appURL(ctx, "/api/delete-host"))).ResolveURL(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 17, Col: 100}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var8 string
-		templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.CSRFToken).Resolve(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 18, Col: 65}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\"> <input type=\"hidden\" name=\"hostname\" id=\"form-hostname\" value=\"\"><fieldset><legend>What do you want to do?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\" checked> Delete messages (host stays in list with 0 messages; its counts in the daily chart are kept)</label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\"> Remove host completely (and all its messages; its counts are also removed from the daily chart history)</label></fieldset><div class=\"warning-box\" role=\"alert\" aria-describedby=\"delete-warning\"><strong>Warning:</strong><p id=\"delete-warning\">This action cannot be undone. All log files on disk (current and rotated/compressed) will be deleted. The host will reappear automatically if it continues to send messages.</p></div><div class=\"confirm-box\"><label for=\"confirm-hostname\">Type the hostname to confirm: <input type=\"text\" id=\"confirm-hostname\" placeholder=\"")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		var templ_7745c5c3_Var9 string
-		templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(hostname).Resolve(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 41, Col: 69}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" autocomplete=\"off\"></label></div><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" onclick=\"document.getElementById('delete-host-dialog').close()\">Cancel</button> <button type=\"submit\" id=\"delete-confirm-btn\" disabled class=\"danger\">Delete</button></div></form></div></dialog><script>\n\t\t(function() {\n\t\t\tconst dialog = document.getElementById('delete-host-dialog');\n\t\t\tconst form = document.getElementById('delete-host-form');\n\t\t\tconst hostnameInput = document.getElementById('form-hostname');\n\t\t\tconst confirmInput = document.getElementById('confirm-hostname');\n\t\t\tconst confirmBtn = document.getElementById('delete-confirm-btn');\n\n\t\t\tfunction updateConfirmButton() {\n\t\t\t\tconst expectedHostname = hostnameInput.value.trim();\n\t\t\t\tconst enteredHostname = confirmInput.value.trim();\n\t\t\t\tconfirmBtn.disabled = expectedHostname === '' || enteredHostname !== expectedHostname;\n\t\t\t}\n\n\t\t\tconfirmInput.addEventListener('input', updateConfirmButton);\n\n\t\t\tform.addEventListener('submit', async function(e) {\n\t\t\t\te.preventDefault();\n\n\t\t\t\tconst formData = new FormData(form);\n\t\t\t\tconfirmBtn.disabled = true;\n\t\t\t\tconst originalText = confirmBtn.textContent;\n\t\t\t\tconfirmBtn.textContent = 'Deleting...';\n\n\t\t\t\ttry {\n\t\t\t\t\tconst response = await fetch(form.action, {\n\t\t\t\t\t\tmethod: 'POST',\n\t\t\t\t\t\tbody: formData\n\t\t\t\t\t});\n\n\t\t\t\t\tif (!response.ok) {\n\t\t\t\t\t\tconst error = await response.text();\n\t\t\t\t\t\talert('Delete failed: ' + error);\n\t\t\t\t\t\tconfirmBtn.disabled = false;\n\t\t\t\t\t\tconfirmBtn.textContent = originalText;\n\t\t\t\t\t\treturn;\n\t\t\t\t\t}\n\n\t\t\t\t\tconst result = await response.json();\n\t\t\t\t\talert(`Deleted ${result.deletedMessages} messages, ${result.deletedFiles} files and ${result.deletedHistoryRows || 0} history rows.`);\n\t\t\t\t\tdialog.close();\n\t\t\t\t\tlocation.reload();\n\t\t\t\t} catch (error) {\n\t\t\t\t\talert('Delete failed: ' + error.message);\n\t\t\t\t\tconfirmBtn.disabled = false;\n\t\t\t\t\tconfirmBtn.textContent = originalText;\n\t\t\t\t}\n\t\t\t});\n\n\t\t\t// Make confirm input focus trap and handle Escape\n\t\t\tdialog.addEventListener('keydown', function(e) {\n\t\t\t\tif (e.key === 'Escape') {\n\t\t\t\t\tdialog.close();\n\t\t\t\t}\n\t\t\t});\n\t\t})();\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"> <input type=\"hidden\" name=\"hostname\" value=\"\"><fieldset><legend>What do you want to delete?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\" checked> <span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span></label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\"> <span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span></label></fieldset><div class=\"warning-box\"><strong>This cannot be undone.</strong><p id=\"delete-warning\">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p></div><div class=\"confirm-box\"><label for=\"confirm-hostname\">Type the host name to confirm</label> <input type=\"text\" id=\"confirm-hostname\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"></div><p class=\"dialog-error\" role=\"alert\" hidden></p><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" data-dialog-close>Cancel</button> <button type=\"submit\" class=\"danger\" disabled>Delete</button></div></form></div></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

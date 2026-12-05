@@ -42,6 +42,8 @@ services:
       - SYSLOG_STATS_RETENTION_DAYS=${SYSLOG_STATS_RETENTION_DAYS:-400}
       - HEALTH_HOST=${HEALTH_HOST:-127.0.0.1}
       - HEALTH_PORT=${HEALTH_PORT:-8091}
+      # Shared secret of the delete routes (Hosts page of the viewer); empty = off
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN:-}
       - HEARTBEAT_ENABLED=${HEARTBEAT_ENABLED:-false}
       - HEARTBEAT_PORT=${HEARTBEAT_PORT:-11514}
       - HEARTBEAT_INTERVAL=${HEARTBEAT_INTERVAL:-5000}
@@ -93,6 +95,9 @@ services:
     environment:
       - DB_PATH=/var/lib/phylax/syslog.db
       - SYSLOG_SERVICE_URL=http://phylax-syslog:${HEALTH_PORT:-8091}
+      # Deleting hosts: same token as the service, needs sign-in and
+      # HEALTH_HOST=0.0.0.0 (viewer/README.md, "Deleting hosts")
+      - SERVICE_API_TOKEN=${SERVICE_API_TOKEN:-}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
       - BASE_PATH=${BASE_PATH:-}
       # Optional device list (viewer/README.md, "Device names"); put the file

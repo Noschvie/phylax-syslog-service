@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"time"
 
@@ -37,9 +36,12 @@ const queryTimeout = 5 * time.Second
 
 // Dependencies of the handler.
 type Dependencies struct {
-	Store    *store.Store
-	Service  *service.Client
-	Location *time.Location
+	Store   *store.Store
+	Service *service.Client
+	// ServiceToken is the shared secret of the service's delete routes
+	// (SERVICE_API_TOKEN); empty disables deleting hosts.
+	ServiceToken string
+	Location     *time.Location
 	// Live distributes new messages to the live view; its Run loop is started by the caller.
 	Live *live.Broker
 	// Auth signs users in with Keycloak; nil or disabled means no sign-in
@@ -326,72 +328,100 @@ func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("host query failed", "error", err)
 		view.Error = "The hosts could not be loaded."
 	}
+	view.CanDelete = h.canDeleteHosts()
 	h.render(w, r, HostsPage(h.meta(r, "Hosts", "hosts"), view))
 }
 
-// deleteHost handles POST /api/delete-host to delete messages/host from the service.
-func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
-	// Check session and authorization
-	session := sessionFrom(r)
-	if session == nil || !session.Authorized {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	// Parse form with size limit
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Bad request", http.StatusBadRequest)
-		return
-	}
-
-	// Verify CSRF token
-	csrfToken := r.PostForm.Get("csrf_token")
-	if csrfToken != session.CSRFToken {
-		http.Error(w, "CSRF token mismatch", http.StatusForbidden)
-		return
-	}
-
-	hostname := r.PostForm.Get("hostname")
-	deleteHost := r.PostForm.Get("variant") == "removeHost"
-
-	if hostname == "" {
-		http.Error(w, "hostname is required", http.StatusBadRequest)
-		return
-	}
-
-	if !h.Service.Configured() {
-		http.Error(w, "Service not configured", http.StatusServiceUnavailable)
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-
-	resp, err := h.Service.DeleteHostMessages(ctx, hostname, h.getServiceAPIToken(), deleteHost)
-	if err != nil {
-		h.Logger.Error("delete host failed", "hostname", hostname, "error", err)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, `{"error":"Delete failed: %s"}`, err.Error())
-		return
-	}
-
-	// Log the deletion
-	h.Logger.Info("host deleted", "hostname", hostname, "removeHost", deleteHost,
-		"deletedMessages", resp.DeletedMessages, "deletedFiles", resp.DeletedFiles,
-		"deletedHistoryRows", resp.DeletedHistoryRows, "user", session.Username)
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(resp)
+// canDeleteHosts reports whether the hosts page offers deleting a host: only
+// with sign-in (the request needs a session and its CSRF token), a configured
+// service and the shared secret of its delete routes.
+func (h *handler) canDeleteHosts() bool {
+	return h.authEnabled() && h.Service.Configured() && h.ServiceToken != ""
 }
 
-// getServiceAPIToken returns the token from environment (TODO: load from config)
-func (h *handler) getServiceAPIToken() string {
-	// In production, this comes from SERVICE_API_TOKEN environment variable
-	// For now, we return empty and expect it to be passed through config
-	return os.Getenv("SERVICE_API_TOKEN")
+// deleteHostResult is the JSON answer of POST /api/delete-host.
+type deleteHostResult struct {
+	service.DeleteHostResponse
+	Error string `json:"error,omitempty"`
+}
+
+// deleteHost handles POST /api/delete-host (form: csrf_token, hostname,
+// variant deleteMessages|removeHost): it checks the session's CSRF token and
+// forwards the request to the service. Without sign-in, service or token the
+// route does not exist (404), like the button on the hosts page.
+func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
+	if !h.canDeleteHosts() {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	session := sessionFrom(r)
+	if session == nil || !session.Authorized {
+		writeDeleteResult(w, http.StatusUnauthorized, deleteHostResult{Error: "Sign in again to delete hosts."})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "Invalid request."})
+		return
+	}
+	if r.PostForm.Get("csrf_token") != session.CSRFToken {
+		writeDeleteResult(w, http.StatusForbidden, deleteHostResult{Error: "The page has expired; reload it and try again."})
+		return
+	}
+	hostname := r.PostForm.Get("hostname")
+	if hostname == "" {
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "No host given."})
+		return
+	}
+	removeHost := false
+	switch r.PostForm.Get("variant") {
+	case "deleteMessages":
+	case "removeHost":
+		removeHost = true
+	default:
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "Choose what to delete."})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	resp, err := h.Service.DeleteHostMessages(ctx, hostname, h.ServiceToken, removeHost)
+	if err != nil {
+		h.Logger.Error("host deletion failed", "hostname", hostname, "removeHost", removeHost,
+			"user", session.Username, "error", err)
+		writeDeleteResult(w, http.StatusBadGateway, deleteHostResult{Error: deleteErrorText(err)})
+		return
+	}
+	h.Logger.Info("host deleted", "hostname", hostname, "removeHost", removeHost,
+		"deletedMessages", resp.DeletedMessages, "deletedFiles", resp.DeletedFiles,
+		"deletedHistoryRows", resp.DeletedHistoryRows, "durationMs", resp.DurationMs, "user", session.Username)
+	writeDeleteResult(w, http.StatusOK, deleteHostResult{DeleteHostResponse: resp})
+}
+
+// deleteErrorText is the message shown in the dialog for a failed deletion;
+// details stay in the log.
+func deleteErrorText(err error) string {
+	var status *service.StatusError
+	if errors.As(err, &status) {
+		switch status.Code {
+		case http.StatusNotFound:
+			return "The service does not know this host, or deleting is disabled there (SERVICE_API_TOKEN)."
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return "The service rejected the request: SERVICE_API_TOKEN differs between viewer and service."
+		case http.StatusConflict:
+			return "A deletion of this host is already running."
+		}
+		return fmt.Sprintf("The service answered %d.", status.Code)
+	}
+	return "The service could not be reached."
+}
+
+func writeDeleteResult(w http.ResponseWriter, status int, result deleteHostResult) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func (h *handler) live(w http.ResponseWriter, r *http.Request) {

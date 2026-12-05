@@ -48,6 +48,7 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `OIDC_CALLBACK_URL` | `http://localhost:8090` + `BASE_PATH` + `/auth/callback` | Public URL of the viewer (including `BASE_PATH`) + `/auth/callback`. The viewer refuses to start when it does not end in `BASE_PATH/auth/callback` |
 | `OIDC_COOKIE_SECURE` | `true` | Session cookie only over HTTPS; `false` only for plain-HTTP tests |
 | `OIDC_REQUIRED_ROLE` | `syslog-viewer` | Client role of `OIDC_CLIENT_ID` that grants access |
+| `SERVICE_API_TOKEN` | (empty) | Shared secret of the service's delete routes, the same value as in the service. Together with sign-in and `SYSLOG_SERVICE_URL` it enables deleting hosts, see [Deleting hosts](#deleting-hosts). Empty: no delete button |
 
 The container must run with the same UID/GID as the service (Compose: `USER_ID`/`GROUP_ID`): SQLite readers of a WAL database need write access to the `-shm` file. The database itself is opened with `mode=ro` and `query_only`; the viewer never writes.
 
@@ -91,6 +92,16 @@ cp tasmota-devices.json volumes/data/
 DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
 ```
 
+## Deleting hosts
+
+The *Hosts* page has a delete button per host when all of these hold; otherwise neither the button nor the dialog is shown and `POST /api/delete-host` answers 404:
+
+- sign-in is enabled (`OIDC_ISSUER_URL`): the request needs the session and its CSRF token, so without sign-in nobody can delete;
+- `SYSLOG_SERVICE_URL` is set and the service is reachable (`HEALTH_HOST=0.0.0.0` in the service);
+- `SERVICE_API_TOKEN` is set in viewer **and** service to the same value (e.g. `openssl rand -hex 32` in `.env`; both Compose files pass it to both containers).
+
+The dialog shows the host's details and offers *Delete messages* (messages and log files; the host and its counts in the daily chart stay) or *Remove host completely* (also the host entry and its counts in the daily chart). Delete is enabled after the host name has been typed in. The result appears as a notice in the lower right corner, and the list reloads. Every user with the `syslog-viewer` role may delete; the viewer logs each deletion with the user.
+
 ## Endpoints
 
 All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overview is `/syslog/` and the message list `/syslog/messages`. Requests outside the base path get 404; `/syslog` redirects to `/syslog/`.
@@ -101,6 +112,7 @@ All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overvi
 | `/messages` | Message list. Query: `range` (`15m`, `1h`, `24h`, `7d`, `all`, or a day `YYYY-MM-DD` in `TZ`, as linked from the messages per day), `host`, `sev` (0-7, this severity or worse), `fac`, `tag`, `q` (full text, every word as prefix), `before`/`after` (paging) |
 | `/messages/{id}` | Message detail with context; 404 when retention has deleted the message |
 | `/hosts` | Host list |
+| `/api/delete-host` | POST (form `csrf_token`, `hostname`, `variant` = `deleteMessages` or `removeHost`): forwards a deletion to the service and answers JSON; 404 when deleting is not enabled, see [Deleting hosts](#deleting-hosts) |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
 | `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |

@@ -94,6 +94,9 @@ This comprehensive implementation adds host deletion functionality to the Phylax
   - Minimum 44px touch target
 
 ### 11. JavaScript Handler (`../viewer/internal/web/static/delete-host.js`)
+
+> **Replaced in #132:** the handler is now a delegated handler in `app.js` and the dialog is rendered by the server; `delete-host.js` was removed.
+
 - ✅ Created complete delete flow handler
 - ✅ Click handler on delete buttons
 - ✅ Shows modal dialog with host information
@@ -141,6 +144,9 @@ This comprehensive implementation adds host deletion functionality to the Phylax
 - ✅ Actions column styling
 
 ### 14. Layout Integration (`../viewer/internal/web/layout.templ`)
+
+> **Removed in #132:** the separate script did not load after the boosted navigation of the sidebar; the layout no longer includes it.
+
 - ✅ Conditional loading of `delete-host.js` on Hosts page only
 - ✅ Script loaded via `assetURL()` for cache busting
 - ✅ Loaded with `defer` attribute
@@ -191,7 +197,7 @@ This comprehensive implementation adds host deletion functionality to the Phylax
 ### Created Files (5)
 - `../service/internal/httpapi/delete_test.go` - API endpoint tests
 - `../viewer/internal/web/delete_host.templ` - Dialog template
-- `../viewer/internal/web/static/delete-host.js` - JavaScript handler
+- `../viewer/internal/web/static/delete-host.js` - JavaScript handler (removed in #132)
 - `IMPLEMENTATION.md` - Detailed implementation documentation
 - (This file) - Implementation summary
 

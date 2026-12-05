@@ -21,6 +21,10 @@ type Config struct {
 	DBPath string
 	// ServiceURL is the base URL of the syslog service for /health; empty disables the status card.
 	ServiceURL string
+	// ServiceAPIToken is the shared secret for the service's delete routes
+	// (SERVICE_API_TOKEN); with sign-in and ServiceURL it enables deleting
+	// hosts on the hosts page. Empty disables it.
+	ServiceAPIToken string
 	// Location is the time zone for displayed times and time-range filters (TZ).
 	Location *time.Location
 	// LivePollInterval is how often the live view reads new messages, default 1s.
@@ -72,10 +76,11 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	cfg := Config{
-		HTTPAddr:    get("HTTP_ADDR", ":8090"),
-		DBPath:      get("DB_PATH", "/var/lib/phylax/syslog.db"),
-		ServiceURL:  strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
-		DevicesFile: get("DEVICES_FILE", ""),
+		HTTPAddr:        get("HTTP_ADDR", ":8090"),
+		DBPath:          get("DB_PATH", "/var/lib/phylax/syslog.db"),
+		ServiceURL:      strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
+		DevicesFile:     get("DEVICES_FILE", ""),
+		ServiceAPIToken: get("SERVICE_API_TOKEN", ""),
 	}
 
 	basePath, err := NormalizeBasePath(get("BASE_PATH", ""))

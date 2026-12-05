@@ -6,7 +6,16 @@
 // Every flow fails when the browser requests anything outside /syslog/ on
 // the proxy host, or on console errors (failed assets included).
 const { test, expect } = require('@playwright/test');
-const { watchConsole, signIn, addMessage, providerLogouts, nav } = require('./helpers');
+const {
+  watchConsole,
+  signIn,
+  addMessage,
+  providerLogouts,
+  serviceDeletions,
+  clearServiceDeletions,
+  deleteHost,
+  nav,
+} = require('./helpers');
 
 const host = 'http://127.0.0.1:4176';
 const app = `${host}/syslog`;
@@ -136,5 +145,24 @@ test('sign-out returns to the start page below /syslog', async ({ page, request 
 
   await page.goto(`${app}/hosts`);
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(outside).toEqual([]);
+});
+
+test('deleting a host below /syslog', async ({ page, request }) => {
+  const problems = watchConsole(page);
+  const outside = watchOutside(page);
+  await clearServiceDeletions(request);
+  await page.goto(`${app}/`);
+  await signIn(page);
+  await nav(page, 'Hosts').click();
+  await expect(page).toHaveURL(`${app}/hosts`);
+  await expect(page.locator('#delete-host-form')).toHaveAttribute(
+    'action',
+    '/syslog/api/delete-host',
+  );
+  await deleteHost(page, 'router', 'Delete messages');
+  await expect(page.locator('.toast').last()).toContainText('Deleted the messages of router');
+  expect(await serviceDeletions(request)).toEqual([{ host: 'router', removeHost: false }]);
+  expect(problems).toEqual([]);
   expect(outside).toEqual([]);
 });
