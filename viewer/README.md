@@ -100,7 +100,7 @@ The *Hosts* page has a delete button per host when all of these hold; otherwise 
 - `SYSLOG_SERVICE_URL` is set and the service is reachable (`HEALTH_HOST=0.0.0.0` in the service);
 - `SERVICE_API_TOKEN` is set in viewer **and** service to the same value (e.g. `openssl rand -hex 32` in `.env`; both Compose files pass it to both containers).
 
-The dialog shows the host's details and offers *Delete messages* (messages and log files; the host and its counts in the daily chart stay) or *Remove host completely* (also the host entry and its counts in the daily chart). Delete is enabled after the host name has been typed in. The result appears as a notice in the lower right corner, and the list reloads. Every user with the `syslog-viewer` role may delete; the viewer logs each deletion with the user.
+The dialog shows the host's details and offers *Delete messages* (messages and log files; the host and its counts in the daily chart stay) or *Remove host completely* (also the host entry and its counts in the daily chart, preselected). The result appears as a notice in the lower right corner, and the list reloads. Every user with the `syslog-viewer` role may delete; the viewer logs each deletion with the user.
 
 ## Endpoints
 
