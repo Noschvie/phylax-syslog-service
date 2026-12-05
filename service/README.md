@@ -39,6 +39,8 @@ All configuration through environment variables; `service/.env` is loaded automa
 | `SYSLOG_ROTATE_DAILY` | `true` | Rotate files daily at midnight |
 | `SYSLOG_RETENTION_DAYS` | `30` | Delete files after this many days |
 | `SYSLOG_DB_ENABLED` | `false` | Write all messages to SQLite (optional) |
+| `SYSLOG_DB_RETENTION_DAYS` | `14` | Delete messages from the database after this many days |
+| `SYSLOG_STATS_RETENTION_DAYS` | `400` | Delete hourly message counts (`message_stats_history`) after this many days, independent of the messages |
 | `LOG_FORMAT` | `json` | Log format: `json` (production) or `text` (development) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 | `SERVICE_LOG_FILE` | empty | Service logs also to this file (rotated by size, compressed); `SERVICE_LOG_MAX_SIZE`, `SERVICE_LOG_MAX_BACKUPS`, `SERVICE_LOG_MAX_AGE` |

@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `3` | Schema version = number of applied migrations |
+| `user_version` | `4` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 3)
+## Schema (version 4)
 
 ### `messages`
 
@@ -111,11 +111,28 @@ SELECT hostname, sum(c) FROM (
 ) GROUP BY hostname;
 ```
 
+### `message_stats_history`
+
+Message counts per hour, host and severity like `message_stats_hourly` (version 4), but **independent of the message retention**: only the insert trigger `messages_stats_history_insert` writes it; there is deliberately no delete or update trigger, so deleting messages (retention, host deletion) does not change it. Its own retention `SYSLOG_STATS_RETENTION_DAYS` removes old buckets. It is the data source for counts over longer ranges than the messages cover, e.g. the messages per day of the last 31 days.
+
+Columns, primary key and `-1` for "no severity" as in `message_stats_hourly`; `count` is the number of messages received in this hour, also when they have been deleted since.
+
+The migration fills the table from `message_stats_hourly`, so the history starts with the messages still in the database at that time (at most `SYSLOG_DB_RETENTION_DAYS`) and grows from then on. It is not filled from the log files.
+
+Buckets are UTC hours; readers group them into local days themselves. Messages per local day of the last 31 days, as the viewer will read them (one extra day for the time zone offset, grouped in Go):
+
+```sql
+SELECT bucket, sum(count) FROM message_stats_history
+ WHERE bucket >= :start_of_first_day_utc_minus_one_day
+ GROUP BY bucket;
+```
+
 ## Retention and Size
 
 - `SYSLOG_DB_RETENTION_DAYS` (default 14, `0` = keep everything) deletes messages by `received_at`, at startup and daily at 00:45 local time, in batches of 5,000 rows so the receiver keeps running in between.
+- `SYSLOG_STATS_RETENTION_DAYS` (default 400, `0` = keep everything) deletes `message_stats_history` buckets whose hour ended before the cutoff, in the same run and also in batches of 5,000 rows. It runs also when the message retention is off. Shortening it later is possible, extending it does not bring back deleted counts. Size: at most hosts × severities × 24 × days rows, e.g. ≈ 1.9 million rows (60–80 MB) with 50 hosts sending 4 severities every hour for 400 days; in practice much less.
 - Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
-- Every run logs one info line, also when nothing expired (`No expired messages` or `Deleted expired messages`), with `deleted`, `olderThan` and `durationMs` (including the vacuum).
+- Every run logs one info line, also when nothing expired (`No expired messages` or `Deleted expired messages`, by the number of deleted messages), with `deleted`, `olderThan` (message retention on), `statsDeleted` and `statsOlderThan` (statistics retention on) and `durationMs` (including the vacuum).
 - `hosts` keeps all hosts and their total counts.
 - Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
 - Measurements on a Raspberry Pi 4 (overview queries, retention rate, load profile) and notes for a later PostgreSQL / TimescaleDB discussion: [analysis/database-performance-2026-12.md](analysis/database-performance-2026-12.md).
