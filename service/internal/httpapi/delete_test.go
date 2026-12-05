@@ -32,12 +32,13 @@ func (m *MockFileWriter) DeleteHostFiles(hostname string) (int, error) {
 
 // MockDBWriter for testing
 type MockDBWriter struct {
-	deletedMessages int
-	deleteError     error
+	deletedMessages    int
+	deletedHistoryRows int
+	deleteError        error
 }
 
-func (m *MockDBWriter) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, error) {
-	return m.deletedMessages, m.deleteError
+func (m *MockDBWriter) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, int, error) {
+	return m.deletedMessages, m.deletedHistoryRows, m.deleteError
 }
 
 func TestDeleteHostMessagesWithoutToken(t *testing.T) {

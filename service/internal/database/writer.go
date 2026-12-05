@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -817,18 +818,22 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 	}
 }
 
-// DeleteHostMessages deletes all messages for a host in batches, returning count and duration.
-// If variant is true, also deletes the host entry.
-func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, error) {
+// DeleteHostMessages deletes all messages for a host in batches and returns
+// the number of deleted messages and message_stats_history rows. If
+// deleteHostEntry is true (Remove host), it also deletes the host's
+// message_stats_history rows and its hosts entry; otherwise the history is
+// kept, as it records what was received.
+func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, int, error) {
 	w.mu.Lock()
 	db := w.db
 	w.mu.Unlock()
 	if db == nil {
-		return 0, fmt.Errorf("database not available")
+		return 0, 0, fmt.Errorf("database not available")
 	}
 
 	start := time.Now()
 	deleted := 0
+	historyDeleted := 0
 
 	for {
 		result, err := db.ExecContext(ctx,
@@ -842,7 +847,7 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 				"hostname", hostname,
 				"err", err,
 				"deleted", deleted)
-			return 0, err
+			return 0, 0, err
 		}
 
 		changes, _ := result.RowsAffected()
@@ -854,15 +859,20 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 	}
 
 	if deleteHostEntry {
-		if _, err := db.ExecContext(ctx, "DELETE FROM hosts WHERE hostname = ?", hostname); err != nil {
-			w.logger.Error("Failed to delete host entry",
+		n, err := w.deleteHostHistoryAndEntry(ctx, db, hostname)
+		historyDeleted = n
+		if err != nil {
+			w.logger.Error("Failed to delete host entry and history",
 				"hostname", hostname,
-				"err", err)
-			return deleted, err
+				"err", err,
+				"deleted", deleted,
+				"deletedHistoryRows", historyDeleted)
+			metrics.DBRowsDeleted.Add(float64(deleted))
+			return deleted, historyDeleted, err
 		}
 	}
 
-	if deleted > 0 {
+	if deleted > 0 || historyDeleted > 0 {
 		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed after delete", "err", err)
 		}
@@ -873,9 +883,67 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 		"hostname", hostname,
 		"count", deleted,
 		"deleteHost", deleteHostEntry,
+		"deletedHistoryRows", historyDeleted,
 		"durationMs", durationMs(time.Since(start)))
 
-	return deleted, nil
+	return deleted, historyDeleted, nil
+}
+
+// deleteHostHistoryAndEntry deletes the message_stats_history rows of a host
+// and its hosts entry. The history is deleted in batches of about
+// RetentionBatchSize rows along the primary key (bucket first), so each batch
+// continues after the previous one instead of scanning the table again. The
+// rows of messages arriving meanwhile are deleted in the last step, in one
+// transaction with the hosts entry; a message after that starts a new history.
+func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string) (int, error) {
+	deleted := 0
+	var from int64 = math.MinInt64
+	for {
+		var last sql.NullInt64
+		err := db.QueryRowContext(ctx,
+			fmt.Sprintf(`SELECT max(bucket) FROM (
+				SELECT bucket FROM message_stats_history
+				 WHERE bucket >= ? AND hostname = ? ORDER BY bucket LIMIT %d
+			)`, RetentionBatchSize),
+			from, hostname).Scan(&last)
+		if err != nil {
+			return deleted, err
+		}
+		if !last.Valid {
+			break
+		}
+		result, err := db.ExecContext(ctx,
+			`DELETE FROM message_stats_history WHERE hostname = ? AND bucket BETWEEN ? AND ?`,
+			hostname, from, last.Int64)
+		if err != nil {
+			return deleted, err
+		}
+		changes, _ := result.RowsAffected()
+		deleted += int(changes)
+		if last.Int64 == math.MaxInt64 {
+			break
+		}
+		from = last.Int64 + 1
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return deleted, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx,
+		`DELETE FROM message_stats_history WHERE hostname = ? AND bucket >= ?`, hostname, from)
+	if err != nil {
+		return deleted, err
+	}
+	changes, _ := result.RowsAffected()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM hosts WHERE hostname = ?", hostname); err != nil {
+		return deleted, err
+	}
+	if err := tx.Commit(); err != nil {
+		return deleted, err
+	}
+	return deleted + int(changes), nil
 }
 
 // recordError records an error with timestamp

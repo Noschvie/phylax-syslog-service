@@ -156,9 +156,10 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 // DeleteResponse is the JSON response for successful delete operations
 type DeleteResponse struct {
-	DeletedMessages int   `json:"deletedMessages"`
-	DeletedFiles    int   `json:"deletedFiles"`
-	DurationMs      int64 `json:"durationMs"`
+	DeletedMessages    int   `json:"deletedMessages"`
+	DeletedFiles       int   `json:"deletedFiles"`
+	DeletedHistoryRows int   `json:"deletedHistoryRows"`
+	DurationMs         int64 `json:"durationMs"`
 }
 
 // handleDeleteHost handles DELETE /api/hosts/{host} and /api/hosts/{host}/messages
@@ -189,10 +190,10 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 
 	// Delete messages from database
-	var deletedMessages int
+	var deletedMessages, deletedHistoryRows int
 	if s.dbWriter != nil {
 		var err error
-		deletedMessages, err = s.dbWriter.DeleteHostMessages(r.Context(), hostname, deleteHostEntry)
+		deletedMessages, deletedHistoryRows, err = s.dbWriter.DeleteHostMessages(r.Context(), hostname, deleteHostEntry)
 		if err != nil {
 			s.logger.Error("Failed to delete messages",
 				logging.Any("hostname", hostname),
@@ -220,9 +221,10 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 
 	duration := time.Since(start)
 	resp := DeleteResponse{
-		DeletedMessages: deletedMessages,
-		DeletedFiles:    deletedFiles,
-		DurationMs:      duration.Milliseconds(),
+		DeletedMessages:    deletedMessages,
+		DeletedFiles:       deletedFiles,
+		DeletedHistoryRows: deletedHistoryRows,
+		DurationMs:         duration.Milliseconds(),
 	}
 
 	body, err := json.MarshalIndent(resp, "", "  ")
