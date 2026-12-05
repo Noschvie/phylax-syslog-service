@@ -55,6 +55,19 @@ The service reads `.env` from its working directory; environment variables win.
 | `GET /health` | Detailed health checks (JSON), 200 or 503; for Docker health check and Uptime Kuma |
 | `GET /metrics` | Prometheus metrics: messages, errors, bytes, files, database writes |
 | `POST /health/heartbeat` | UDP heartbeat endpoint (optional, see configuration) |
+| `DELETE /api/hosts/{host}/messages` | *Delete messages* of a host (see below); needs `SERVICE_API_TOKEN` |
+| `DELETE /api/hosts/{host}` | *Remove host* (see below); needs `SERVICE_API_TOKEN` |
+
+### Deleting a host
+
+Both endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
+
+| Variant | Messages | Log files | `hosts` entry | `message_stats_history` |
+| --- | --- | --- | --- | --- |
+| *Delete messages* | deleted | deleted | kept (0 messages) | kept – the history records what was received |
+| *Remove host* | deleted | deleted | deleted | deleted |
+
+*Remove host* also removes the host's hourly counts, so a test or junk host does not stay in the daily chart for `SYSLOG_STATS_RETENTION_DAYS`. A message arriving afterwards creates the host again and starts a new history. Messages and history rows are deleted in batches; the response is `{"deletedMessages": …, "deletedFiles": …, "deletedHistoryRows": …, "durationMs": …}` (`deletedHistoryRows` is 0 for *Delete messages*), and the service logs one line `Deleted host messages` with `count`, `deleteHost`, `deletedHistoryRows` and `durationMs`.
 
 ## Binaries
 

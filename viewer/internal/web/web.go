@@ -370,8 +370,9 @@ func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Log the deletion
-	h.Logger.Info("host deleted", "hostname", hostname, "deletedMessages", resp.DeletedMessages,
-		"deletedFiles", resp.DeletedFiles, "user", session.Username)
+	h.Logger.Info("host deleted", "hostname", hostname, "removeHost", deleteHost,
+		"deletedMessages", resp.DeletedMessages, "deletedFiles", resp.DeletedFiles,
+		"deletedHistoryRows", resp.DeletedHistoryRows, "user", session.Username)
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

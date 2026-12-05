@@ -20,9 +20,10 @@ The service provides two DELETE API endpoints for authenticated requests:
 - `../service/cmd/phylax-syslog-service/main.go` - Pass fileWriter and dbWriter to HTTP server
 
 **Database Deletion**:
-- Uses batched deletion (10,000 rows per transaction) to avoid blocking ingest
+- Uses batched deletion (5,000 rows per batch) to avoid blocking ingest
 - Optionally deletes the host entry from the `hosts` table
 - Triggers automatically clean up `message_stats_hourly` via DELETE triggers
+- `message_stats_history` is kept for *Delete messages*; *Remove host* deletes the host's rows in batches, the last ones in one transaction with the `hosts` entry
 - Runs `PRAGMA incremental_vacuum` after successful deletion
 
 **File Deletion**:
@@ -40,6 +41,7 @@ The service provides two DELETE API endpoints for authenticated requests:
 {
   "deletedMessages": 1000,
   "deletedFiles": 5,
+  "deletedHistoryRows": 120,
   "durationMs": 234
 }
 ```
