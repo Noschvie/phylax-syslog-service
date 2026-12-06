@@ -190,3 +190,82 @@ for (const scheme of ['light', 'dark']) {
     expect(problems).toEqual([]);
   });
 }
+
+test.describe('phone header, drawer and account sheet (S-6a)', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test('the drawer lists the pages and closes', async ({ page }) => {
+    const problems = watchConsole(page);
+    await page.goto('/messages');
+    await signIn(page);
+    await expect(page.locator('.tb')).toBeHidden();
+    await expect(page.locator('.ph-title')).toHaveText('Messages');
+
+    const burger = page.getByRole('button', { name: 'Open navigation' });
+    const drawer = page.getByRole('dialog', { name: 'Navigation' });
+    await burger.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Messages' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Escape closes it and gives the focus back to the menu button.
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(burger).toBeFocused();
+
+    // The close button and the backdrop close it too.
+    await burger.click();
+    await drawer.getByRole('button', { name: 'Close navigation' }).click();
+    await expect(drawer).toBeHidden();
+    await burger.click();
+    await page.mouse.click(360, 400); // beside the 300 px drawer
+    await expect(drawer).toBeHidden();
+
+    // A page from the drawer: boosted navigation, the drawer is gone.
+    await burger.click();
+    await drawer.getByRole('link', { name: 'Hosts' }).click();
+    await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+    await expect(page.locator('.ph-title')).toHaveText('Hosts');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test('the account sheet and the drawer share the theme and sign out', async ({ page }) => {
+    await page.goto('/');
+    await signIn(page);
+    await page.getByRole('button', { name: 'Account: alice' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Account' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('syslog-viewer')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Dark' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Navigation' });
+    await expect(drawer.getByRole('button', { name: 'Dark' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await drawer.getByRole('button', { name: 'Auto' }).click();
+    await drawer.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('phone without JavaScript (S-6)', () => {
+  test.use({ viewport: { width: 375, height: 812 }, javaScriptEnabled: false });
+
+  test('the pages stay in the row that scrolls sideways', async ({ page }) => {
+    await page.goto('/hosts');
+    await signIn(page);
+    await expect(page.locator('.ph')).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Live' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Live' })).toBeVisible();
+  });
+});

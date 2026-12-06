@@ -173,3 +173,57 @@ func TestAccessDeniedPageHasNoNavigation(t *testing.T) {
 		t.Error("the access-denied page lists the pages")
 	}
 }
+
+// Below 45rem the phone header opens a navigation drawer and an account
+// sheet (S-6a); both are dialogs in every page that lists the pages.
+func TestPhoneHeaderDrawerAndSheet(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	for path, area := range map[string]string{"/": "Overview", "/live": "Live", "/messages/10": "Messages"} {
+		_, body := get(t, h, path)
+		assertContains(t, body,
+			`<button class="ph-btn ph-menu" type="button" data-dialog="nav-drawer" aria-label="Open navigation" aria-haspopup="dialog">`,
+			`<span class="ph-title">`+area+`</span>`,
+			`data-dialog="account-sheet" aria-haspopup="dialog" aria-label="No sign-in"`,
+			`<dialog id="nav-drawer" class="drawer" aria-label="Navigation">`,
+			`<button class="dr-close" type="button" data-close aria-label="Close navigation">×</button>`,
+			`<dialog id="account-sheet" class="sheet" aria-label="Account">`,
+		)
+		drawer := body[strings.Index(body, `<dialog id="nav-drawer"`):strings.Index(body, `<dialog id="account-sheet"`)]
+		items := regexp.MustCompile(`<a class="dr-item" href="([^"]*)"( aria-current="page")?>([^<]+)</a>`).FindAllStringSubmatch(drawer, -1)
+		if len(items) != 5 {
+			t.Fatalf("%s: %d drawer links, want 5", path, len(items))
+		}
+		current := ""
+		for _, item := range items {
+			if item[2] != "" {
+				current += item[3]
+			}
+		}
+		if current != area {
+			t.Errorf("%s: current drawer entry %q, want %q", path, current, area)
+		}
+		if strings.Count(body, `data-theme-choice="auto"`) != 3 {
+			t.Errorf("%s: theme control not in menu, drawer and sheet", path)
+		}
+	}
+}
+
+func TestPhoneSheetSignedIn(t *testing.T) {
+	viewer, provider := authServer(t)
+	client := browser(t)
+	signInAs(t, client, viewer, provider, authtest.User{Username: "alice", Roles: []string{"syslog-viewer"}}, "/")
+	_, body := fetch(t, client, http.MethodGet, viewer.URL+"/", nil, nil)
+	assertContains(t, body,
+		`aria-label="Account: alice"><span class="avatar" aria-hidden="true">A</span></button>`,
+		`<button class="dr-item" type="submit">Sign out</button>`,
+	)
+	if n := strings.Count(body, `<button class="um-item" type="submit">Sign out</button>`); n != 2 {
+		t.Errorf("Sign out in %d user menus, want 2 (menu and sheet)", n)
+	}
+	// The sign-in and access-denied pages have no phone navigation.
+	viewer, _ = authServer(t)
+	_, body = fetch(t, browser(t), http.MethodGet, viewer.URL+"/", nil, nil)
+	if strings.Contains(body, `class="ph"`) || strings.Contains(body, "nav-drawer") {
+		t.Error("the sign-in page has the phone navigation")
+	}
+}

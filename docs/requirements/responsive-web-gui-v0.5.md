@@ -327,7 +327,7 @@ The refinement is complete when:
 | 1 | Verify section 2 against the code at the start of the work | ✅ done 6 December 2026: section 2 updated |
 | 2 | Mockups or screenshots for 375, 820, 1180 and 1920 px (top bar, user menu, drawer, message list, live view), next to TasmoFleet | ✅ mockups in `docs/design/mockups/responsive-v0.5/`, approved 6 December 2026 |
 | 3a | Base path (section 4.6) with Go and e2e tests | ✅ merged before v0.5 |
-| 3b | Live view robustness (section 4.3) | merged PR |
+| 3b | Live view robustness (section 4.3) | ✅ merged (#141) |
 | 3c | App shell and navigation (section 4.1, without S-6a) | ✅ merged (#139) |
 | 3e | Phone shell S-6a (optional, after 3c) | merged PR |
 | 3d | Tables, touch, themes (sections 4.2, 4.4, 4.5) | ✅ merged (#140) |

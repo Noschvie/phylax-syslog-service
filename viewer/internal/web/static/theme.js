@@ -16,4 +16,6 @@
 		choice = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 	}
 	document.documentElement.dataset.theme = choice;
+	// Scripts run: the phone header with its drawer replaces the page row (S-6a).
+	document.documentElement.classList.add("js");
 })();
