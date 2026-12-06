@@ -449,11 +449,11 @@ dialog.sheet {
 }
 
 .page-body { width: 100%; max-width: var(--container); margin: 0 auto; padding: 16px var(--page-pad) 20px; }
-.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
 .eyebrow { margin-bottom: 7px; color: var(--accent); }
 h1, h2, p { margin-top: 0; }
-h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-spacing: -.015em; }
-.subtitle { margin-bottom: 0; color: var(--muted); font-size: var(--fs-body); }
+h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-spacing: -.015em; }
+.subtitle { margin-bottom: 0; color: var(--muted); font-size: var(--fs-ui); }
 .readonly-badge {
 	display: inline-flex;
 	align-items: center;
@@ -497,7 +497,7 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .card-note a { color: var(--accent); }
 
 @media (max-width: 44.99rem) {
-	.page-heading { align-items: flex-start; margin-bottom: 18px; }
+	.page-heading { align-items: flex-start; margin-bottom: 16px; }
 	.status-grid { grid-template-columns: 1fr; gap: 8px; }
 	.status-card { min-height: auto; padding: 12px 14px; }
 	.card-value { margin-top: 4px; }

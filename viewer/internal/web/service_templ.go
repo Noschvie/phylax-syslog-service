@@ -42,7 +42,7 @@ func ServicePage(meta PageMeta, view ServiceView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Service", "Status and health checks of the syslog service.").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Service", "Status and health checks of the syslog service.").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -10,7 +10,7 @@ import "fmt"
 // a lookup only (M-7, D-15). A host without a device name shows a dash.
 templ HostsPage(meta PageMeta, view HostsView) {
 	@Layout(meta.Fitted()) {
-		@pageHeading("SYSLOG", "Hosts", view.Subtitle())
+		@pageHeading("", "Hosts", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
