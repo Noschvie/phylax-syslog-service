@@ -510,6 +510,52 @@ test('hosts: sort the list by clicking a column header', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+// M-7 (v0.6, #144): with a device file the device name is a second way into
+// a host. It sorts by its text, hosts without a name stay last, and it stays
+// visible on the iPad in portrait.
+test('hosts: the device name opens the messages of its host', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  await nav(page, 'Hosts').click();
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+
+  const table = page.locator('.host-table');
+  const header = table.locator('thead th').filter({ hasText: 'DEVICE NAME' });
+  await header.getByRole('button').click();
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  const names = await header.evaluate((th) =>
+    Array.from(th.closest('table').tBodies[0].rows, (row) =>
+      row.cells[th.cellIndex].textContent.trim(),
+    ),
+  );
+  expect(names.slice(0, 2)).toEqual(['Garden Control', 'Old Display']);
+  expect(names.slice(2).every((name) => name === '–')).toBe(true);
+  await expect(table.locator('td.col-device', { hasText: '–' }).locator('a')).toHaveCount(0);
+
+  const link = table.getByRole('link', { name: 'Garden Control' });
+  await expect(link).toHaveAttribute(
+    'href',
+    await table.getByRole('link', { name: 'tasmota-A1B2C3', exact: true }).getAttribute('href'),
+  );
+  await link.click();
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=all$/);
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  const rows = page.locator('.message-table tbody tr');
+  await expect(rows.first()).toBeVisible();
+  for (const host of await rows.locator('.col-host').allTextContents()) {
+    expect(host.trim()).toBe('tasmota-A1B2C3');
+  }
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto('/hosts');
+  await expect(
+    page.locator('.host-table').getByRole('link', { name: 'Garden Control' }),
+  ).toBeVisible();
+  await expect(page.locator('.host-table thead th.col-sender')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
 test('hosts: delete a host after navigating there through the top bar', async ({
   page,
   request,

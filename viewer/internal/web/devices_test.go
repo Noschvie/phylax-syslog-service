@@ -77,7 +77,7 @@ func TestMessageRowDeviceColumn(t *testing.T) {
 
 	ctx := contextWithDevices(testDirectory(t))
 	head, row = renderRow(t, ctx, message)
-	if !strings.Contains(head, `<th>HOST</th><th class="col-device">DEVICE</th><th>SEVERITY</th>`) {
+	if !strings.Contains(head, `<th>HOST</th><th class="col-device">DEVICE NAME</th><th>SEVERITY</th>`) {
 		t.Errorf("device header missing or misplaced: %s", head)
 	}
 	if !strings.Contains(row, `</a></td><td class="col-device">Garden Control</td><td class="col-severity">`) {
@@ -103,7 +103,7 @@ func TestPagesShowDeviceNames(t *testing.T) {
 
 	_, body := get(t, h, "/messages")
 	assertContains(t, body,
-		`<th class="col-device">DEVICE</th>`,
+		`<th class="col-device">DEVICE NAME</th>`,
 		`<td class="col-device">Garden Control</td>`,
 		`<td class="col-device">Old Display</td>`, // unparsed message, found by address
 	)
@@ -115,9 +115,12 @@ func TestPagesShowDeviceNames(t *testing.T) {
 
 	_, body = get(t, h, "/hosts")
 	assertContains(t, body,
-		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE</button></th>`,
-		`<td class="col-device">Garden Control</td>`,
-		`<td class="col-device">Old Display</td>`,
+		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE NAME</button></th>`,
+		// The device name links to the same messages as the hostname (M-7).
+		`<td class="col-host"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">tasmota-A1B2C3</a></td><td class="col-device"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">Garden Control</a></td>`,
+		`<td class="col-device"><a href="/messages?host=192.168.1.30&amp;range=all">Old Display</a></td>`,
+		// A host without a device name: a dash, no link.
+		`<td class="col-host"><a href="/messages?host=router&amp;range=all">router</a></td><td class="col-device">–</td>`,
 	)
 
 	_, body = get(t, h, "/messages?host=tasmota-A1B2C3")

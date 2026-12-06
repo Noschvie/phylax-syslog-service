@@ -5,6 +5,7 @@
 // the Keycloak test double: at the root and below /syslog. Never inherits real
 // endpoint or OIDC settings.
 const { execFileSync, spawn } = require('node:child_process');
+const path = require('node:path');
 const paths = require('./paths');
 
 const go = (args) => execFileSync('go', args, { cwd: paths.viewer, stdio: 'inherit' });
@@ -31,6 +32,8 @@ const common = {
   SYSLOG_SERVICE_URL: 'http://127.0.0.1:4174/test/service',
   // delete routes of the test double (mock-oidc.js): enables deleting hosts
   SERVICE_API_TOKEN: 'e2e-service-token',
+  // device names of two fixture hosts (DEVICES_FILE, M-7)
+  DEVICES_FILE: path.join(__dirname, 'devices.json'),
   BASE_PATH: '',
   TZ: 'UTC',
   NO_PROXY: '127.0.0.1,localhost',

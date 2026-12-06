@@ -3,7 +3,8 @@
 
 // Phase 3d of docs/requirements/responsive-web-gui-v0.5.md: tables on narrow
 // screens (M-4, M-4a, M-7), inline expansion in the live view (M-5),
-// touch targets (T-1), theme before the first paint (A-2) and contrast (A-3).
+// touch targets (T-1), theme before the first paint (A-2) and contrast (A-3);
+// v0.6: sign-in and access denied centred (S-12).
 // Runs after flows.spec.js (the expansion test adds messages).
 
 const { test, expect } = require('@playwright/test');
@@ -152,6 +153,57 @@ for (const viewport of [
       });
       if (small.length) problems.push(`${path}: ${small.join(' | ')}`);
     }
+    expect(problems).toEqual([]);
+  });
+}
+
+// S-12: heading and card of the sign-in and access denied pages form one
+// block in the middle of the space under the header (and above the status
+// bar, where a page has one); a block
+// taller than that space starts at the top and the page scrolls.
+async function authBlockPlacement(page) {
+  return page.evaluate(() => {
+    const block = document.querySelector('.auth-center');
+    const first = block.firstElementChild.getBoundingClientRect();
+    const last = block.lastElementChild.getBoundingClientRect();
+    const main = document.querySelector('main').getBoundingClientRect();
+    const top = document.querySelector('header.top').getBoundingClientRect().bottom;
+    const bar = document.querySelector('.status-bar');
+    const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    return {
+      dx: Math.abs((first.left + first.right) / 2 - (main.left + main.right) / 2),
+      dy: Math.abs((first.top + last.bottom) / 2 - (top + bottom) / 2),
+      fits: last.bottom - first.top <= bottom - top - 36,
+      gap: first.top - top,
+      sides: first.left >= main.left && first.right <= main.right,
+    };
+  });
+}
+
+for (const viewport of [
+  { width: 1920, height: 1080 },
+  { width: 1180, height: 820 },
+  { width: 820, height: 1180 },
+  { width: 375, height: 812 },
+]) {
+  test(`sign-in and access denied are centred at ${viewport.width} px`, async ({ page }) => {
+    const problems = watchConsole(page);
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+    let place = await authBlockPlacement(page);
+    expect(place.dx).toBeLessThan(2);
+    expect(place.sides).toBe(true);
+    if (place.fits) expect(place.dy).toBeLessThan(8);
+    else expect(place.gap).toBeGreaterThanOrEqual(0);
+
+    await signIn(page, 'bob');
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    place = await authBlockPlacement(page);
+    expect(place.dx).toBeLessThan(2);
+    expect(place.sides).toBe(true);
+    if (place.fits) expect(place.dy).toBeLessThan(8);
+    else expect(place.gap).toBeGreaterThanOrEqual(0);
     expect(problems).toEqual([]);
   });
 }
