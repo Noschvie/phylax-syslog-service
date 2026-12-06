@@ -412,7 +412,7 @@ dialog.sheet {
 	/* table rows 44 px high; the links and the expand button in them take
 	   the full row height */
 	.message-table td { padding-top: 13px; padding-bottom: 13px; }
-	.message-table .col-time a, .message-table .col-host a { display: inline-block; min-width: 44px; margin: -13px 0; padding: 13px 0; }
+	.message-table .col-time a, .message-table .col-host a, .message-table .col-device a { display: inline-block; min-width: 44px; margin: -13px 0; padding: 13px 0; }
 	.message-table .msg-toggle { margin: -13px 0; padding: 13px 0; }
 	.message-table .msg-toggle[aria-expanded="true"] { margin-bottom: 0; padding-bottom: 4px; }
 	.brand { margin: -11px 0; padding: 11px 0; }
@@ -697,8 +697,8 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .message-table tr:last-child td { border-bottom: 0; }
 @media (hover: hover) { .message-table tbody tr:hover { background: var(--surface-soft); } }
 .col-time, .col-host, .col-tag, .col-facility { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
-.col-host a { color: var(--ink); }
-@media (hover: hover) { .col-host a:hover { color: var(--accent); } }
+.col-host a, .col-device a { color: var(--ink); }
+@media (hover: hover) { .col-host a:hover, .col-device a:hover { color: var(--accent); } }
 .col-device { color: var(--ink); white-space: nowrap; }
 .col-message { width: 100%; max-width: 0; font-family: var(--font-mono); }
 .message-text { display: block; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
@@ -768,10 +768,11 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	.panel-grid, .panel-grid.overview-panels { grid-template-columns: 1fr; row-gap: 0; }
 }
 
-/* The device name (DEVICES_FILE) gives way first on narrow screens; the
-   hostname stays and the detail page shows the device. */
+/* The device name (DEVICES_FILE) gives way first in the message tables on
+   narrow screens; the hostname stays and the detail page shows the device.
+   The hosts table keeps it: there it is a second way into a host (M-7). */
 @media (max-width: 56.25rem) {
-	.col-device { display: none; }
+	.message-table:not(.host-table) .col-device { display: none; }
 }
 
 @media (max-width: 44.99rem) {
@@ -891,7 +892,7 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .host-table .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
 .cell-sub { display: block; color: var(--subtle); font-size: var(--fs-small); }
 .col-sender { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
-.host-table tr.quiet .col-host a { color: var(--muted); }
+.host-table tr.quiet .col-host a, .host-table tr.quiet .col-device a { color: var(--muted); }
 /* sortable column headers (app.js); the arrow shows the sorted column */
 .sort-btn {
 	display: inline-flex;

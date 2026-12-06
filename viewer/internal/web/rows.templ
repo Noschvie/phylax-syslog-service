@@ -16,7 +16,7 @@ templ messageHead(zoneAbbr string) {
 		<th>RECEIVED <span class="zone">{ zoneAbbr }</span></th>
 		<th>HOST</th>
 		if devicesEnabled(ctx) {
-			<th class="col-device">DEVICE</th>
+			<th class="col-device">DEVICE NAME</th>
 		}
 		<th>SEVERITY</th>
 		<th class="col-facility">FACILITY</th>
