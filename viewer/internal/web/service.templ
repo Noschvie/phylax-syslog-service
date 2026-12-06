@@ -5,7 +5,7 @@ package web
 
 templ ServicePage(meta PageMeta, view ServiceView) {
 	@Layout(meta) {
-		@pageHeading("SYSLOG", "Service", "Status and health checks of the syslog service.")
+		@pageHeading("", "Service", "Status and health checks of the syslog service.")
 		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="30">
 			<section class="status-grid" aria-label="Service status">
 				<article class="status-card">

@@ -44,7 +44,7 @@ func LivePage(meta PageMeta, view LiveView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Live", view.Subtitle()).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Live", view.Subtitle()).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

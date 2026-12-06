@@ -155,6 +155,23 @@ func TestCrumbsOnlyBelowTheTopLevel(t *testing.T) {
 	assertContains(t, body, `<a href="/messages?host=nas&amp;range=all">Messages</a>`)
 }
 
+// The top-level pages carry no eyebrow above the title, as in TasmoFleet: the
+// brand and the active tab already name the app and the page (#154). The
+// message detail page keeps its "MESSAGE #id" eyebrow.
+func TestEyebrowOnlyOnTheDetailPage(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	for _, path := range []string{"/", "/messages", "/live", "/hosts", "/service"} {
+		_, body := get(t, h, path)
+		heading := body[strings.Index(body, `class="page-heading"`):]
+		heading = heading[:strings.Index(heading, "</h1>")]
+		if strings.Contains(heading, `class="eyebrow"`) {
+			t.Errorf("%s draws an eyebrow above the title", path)
+		}
+	}
+	_, body := get(t, h, "/messages/10")
+	assertContains(t, body, `<div class="eyebrow">MESSAGE #10</div>`)
+}
+
 // Media queries use the rem breakpoints of section 3.1, never px (G-12).
 func TestMediaQueriesUseTheBreakpointList(t *testing.T) {
 	css, err := os.ReadFile("static/app.css")

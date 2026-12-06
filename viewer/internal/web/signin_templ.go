@@ -48,7 +48,7 @@ func SignInPage(meta PageMeta, view SignInView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Sign in", "The Phylax Syslog Viewer shows the messages of your syslog service to signed-in users.").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Sign in", "The Phylax Syslog Viewer shows the messages of your syslog service to signed-in users.").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -131,7 +131,7 @@ func ForbiddenPage(meta PageMeta, view ForbiddenView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Access denied", "You are signed in, but your account may not read the syslog messages.").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Access denied", "You are signed in, but your account may not read the syslog messages.").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -8,7 +8,7 @@ package web
 templ SignInPage(meta PageMeta, view SignInView) {
 	@Layout(meta) {
 		<div class="auth-center">
-			@pageHeading("SYSLOG", "Sign in", "The Phylax Syslog Viewer shows the messages of your syslog service to signed-in users.")
+			@pageHeading("", "Sign in", "The Phylax Syslog Viewer shows the messages of your syslog service to signed-in users.")
 			if view.Error != "" {
 				<div class="notice" role="alert"><strong>Sign-in failed</strong>{ view.Error }</div>
 			}
@@ -25,7 +25,7 @@ templ SignInPage(meta PageMeta, view SignInView) {
 templ ForbiddenPage(meta PageMeta, view ForbiddenView) {
 	@Layout(meta) {
 		<div class="auth-center">
-			@pageHeading("SYSLOG", "Access denied", "You are signed in, but your account may not read the syslog messages.")
+			@pageHeading("", "Access denied", "You are signed in, but your account may not read the syslog messages.")
 			<section class="info-panel panel auth-panel" aria-label="Access denied">
 				<div class="eyebrow">MISSING ROLE</div>
 				<h2>{ view.Username } has no access</h2>

@@ -47,7 +47,7 @@ func HostsPage(meta PageMeta, view HostsView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Hosts", view.Subtitle()).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Hosts", view.Subtitle()).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

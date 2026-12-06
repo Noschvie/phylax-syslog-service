@@ -240,10 +240,16 @@ templ crumbs(trail []Crumb) {
 	</nav>
 }
 
+// pageHeading draws the title of a page. The eyebrow above it is optional:
+// the top-level pages pass none, because the brand and the active tab of the
+// top bar already name the app and the page (#154); a detail page passes one
+// when it carries information, such as "MESSAGE #42".
 templ pageHeading(eyebrow, title, subtitle string) {
 	<div class="page-heading">
 		<div>
-			<div class="eyebrow">{ eyebrow }</div>
+			if eyebrow != "" {
+				<div class="eyebrow">{ eyebrow }</div>
+			}
 			<h1>{ title }</h1>
 			<p class="subtitle">{ subtitle }</p>
 		</div>
