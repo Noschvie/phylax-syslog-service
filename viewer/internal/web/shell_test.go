@@ -4,6 +4,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"regexp"
@@ -225,5 +226,22 @@ func TestPhoneSheetSignedIn(t *testing.T) {
 	_, body = fetch(t, browser(t), http.MethodGet, viewer.URL+"/", nil, nil)
 	if strings.Contains(body, `class="ph"`) || strings.Contains(body, "nav-drawer") {
 		t.Error("the sign-in page has the phone navigation")
+	}
+}
+
+// A database error is reachable without hover (T-2): the segment links to
+// /healthz, which names the error.
+func TestStatusBarDatabaseErrorIsALink(t *testing.T) {
+	var b strings.Builder
+	view := StatusBarView{DatabaseError: "database is locked"}
+	if err := statusBarLive(view).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, b.String(),
+		`<a class="status-segment status-db" href="/healthz" hx-boost="false" aria-label="Database not available: database is locked">`,
+		`not available · details`,
+	)
+	if strings.Contains(b.String(), `title="database is locked"`) {
+		t.Error("the database error is still a tooltip")
 	}
 }

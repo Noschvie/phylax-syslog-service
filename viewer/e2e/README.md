@@ -6,11 +6,13 @@ Playwright tests as in the PMSS API Tester: the viewer runs against a **Keycloak
 | --- | --- |
 | `flows.spec.js` | Sign-in and return to the requested page, navigation (htmx), filters, detail, hosts (sorting by column), status bar and service page, messages per day (beside the 24 h chart on desktop, below it on iPad portrait; table; a click on a bar opens the day with as many messages as the bar counts), live view (new messages, pause, filter), user without the client role, sign-out including the Keycloak session, theme; every flow fails on console errors or CSP violations |
 | `base-path.spec.js` | The viewer with `BASE_PATH=/syslog` behind `base-path-proxy.js`: sign-in and return, cookie path, navigation, filters, detail, assets and fonts, live view with filter, sign-out; fails on any request outside `/syslog/` and on console errors |
-| `visual.spec.js` | Screenshots of overview (also iPad portrait), messages, detail, live, service and hosts in light and dark, and of the sign-in page; they wait until the status bar has loaded |
-| `mock-oidc.js` | Keycloak test double on `127.0.0.1:4174`: users `alice` (role `syslog-viewer`) and `bob` (no role), password `test-password`; `/test/messages` adds a message for the live view; `/test/service/health` stands in for the health report of the syslog service (`SYSLOG_SERVICE_URL`, degraded with four checks) |
+| `responsive.spec.js` | Responsive web GUI v0.5: secondary line on the iPad in portrait, stacked messages on a phone, inline expansion in the live view, touch targets of at least 44 px (375, 820, 1180 px), theme before the first paint, colour contrast with axe-core in both themes, phone header with drawer and account sheet, phone without JavaScript |
+| `live-recovery.spec.js` | Live view recovery: refused stream with *Reconnect*, tab visible again, navigation away and back, back/forward cache, paused counter at its cap, burst of 1,000 messages in 10 s (no long task over 200 ms, F-2) |
+| `visual.spec.js` | Screenshots of overview, messages, detail, live, service, hosts and the open menu in light and dark, and of the sign-in page, in the seven `visual-*` projects (see below); they wait until the status bar has loaded |
+| `mock-oidc.js` | Keycloak test double on `127.0.0.1:4174`: users `alice` (role `syslog-viewer`) and `bob` (no role), password `test-password`; `/test/messages` adds a message for the live view, `/test/burst` many over some seconds; `/test/service/health` stands in for the health report of the syslog service (`SYSLOG_SERVICE_URL`, degraded with four checks) |
 | `start-app.js` | Prepares the database, builds the viewer once and starts it twice with sign-in: at the root on `127.0.0.1:4173` and with `BASE_PATH=/syslog` on `127.0.0.1:4175` |
 | `base-path-proxy.js` | Reverse proxy on `127.0.0.1:4176` like a Nginx Proxy Manager location `/syslog/`: forwards `/syslog/…` unchanged to `4175`, answers everything else itself (404), streams the live view, and sends misleading `X-Forwarded-*` headers the viewer must ignore |
-| `seed/` | Go tool: `prepare` copies the fixture and moves its times (the buckets of `message_stats_history`, which has no update trigger, by whole hours to the hour of the moved newest message), `insert` adds a message |
+| `seed/` | Go tool: `prepare` copies the fixture and moves its times (the buckets of `message_stats_history`, which has no update trigger, by whole hours to the hour of the moved newest message), `insert` adds a message, `burst` many over some seconds |
 | `Dockerfile` | Pinned environment for the visual tests |
 
 ## Flows
@@ -33,24 +35,25 @@ CI runs the flows in the job `viewer-e2e` (`.github/workflows/test.yml`) in the 
 
 `visual.spec.js` takes screenshots of every page and compares them with committed baselines, so an unintended change of the look shows up as a failing test.
 
-Fonts and anti-aliasing differ between systems, so the screenshots are only taken and compared in the **pinned container** (`Dockerfile`: Playwright 1.56.1, Go 1.26, Node.js 26, viewport 1440 × 900, time zone UTC). Outside the container the project `visual` is skipped (`E2E_VISUAL_CONTAINER`), and CI does not run it; CI runs only the flows.
+Fonts and anti-aliasing differ between systems, so the screenshots are only taken and compared in the **pinned container** (`Dockerfile`: Playwright 1.56.1 with Chromium and WebKit, Go 1.26, Node.js 26, time zone UTC). Outside the container the `visual-*` projects stop at once (`E2E_VISUAL_CONTAINER`), and CI does not run them; CI runs only the flows.
 
 The screenshots are stable by construction: the test database is the contract fixture, the service health report comes from the test double (degraded, four checks), animations are off, every screenshot waits until the status bar has loaded, and values that change with every run (times, chart, status bar details, versions) are hidden by `visual.css`.
 
-### Baselines
+### Projects and baselines
 
-The baselines live in `visual.spec.js-snapshots/` and are committed. File names are `<name>-visual-linux.png`:
+The tests run in one project per reference viewport of [responsive-web-gui-v0.5.md](../../docs/requirements/responsive-web-gui-v0.5.md) (section 3), the iPad viewports also in WebKit:
 
-| Page | Files |
-| --- | --- |
-| Overview | `overview-light`, `overview-dark` |
-| Overview, iPad portrait (768 × 1024, full page) | `overview-ipad-light`, `overview-ipad-dark` |
-| Messages | `messages-light`, `messages-dark` |
-| Message detail (full page) | `detail-light`, `detail-dark` |
-| Live | `live-light`, `live-dark` |
-| Service | `service-light`, `service-dark` |
-| Hosts | `hosts-light`, `hosts-dark` |
-| Sign-in | `sign-in` |
+| Project | Browser | Viewport |
+| --- | --- | --- |
+| `visual-desktop` | Chromium | 1920 × 1080 |
+| `visual-laptop` | Chromium | 1366 × 768 |
+| `visual-ipad-landscape` | Chromium | 1180 × 820 |
+| `visual-ipad-portrait` | Chromium | 820 × 1180 |
+| `visual-phone` | Chromium | 375 × 812 |
+| `visual-ipad-landscape-webkit` | WebKit, touch | 1180 × 820 |
+| `visual-ipad-portrait-webkit` | WebKit, touch | 820 × 1180 |
+
+Each project takes `overview`, `messages`, `detail` (full page), `live`, `service`, `hosts` and `menu` (the user menu open, on the phone the drawer) in `-light` and `-dark`, and `sign-in`: 15 images per project, 105 in all. The baselines live in `visual.spec.js-snapshots/` and are committed; file names are `<name>-<project>-linux.png`, e.g. `messages-dark-visual-ipad-portrait-webkit-linux.png`.
 
 As long as no baselines are committed, a run without `--update-snapshots` fails with *A snapshot doesn't exist*.
 
