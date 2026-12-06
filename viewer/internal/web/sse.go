@@ -29,7 +29,7 @@ type eventStream struct {
 // browser resume after a reconnect.
 func (s *eventStream) message(m store.Message) error {
 	s.buf.Reset()
-	if err := messageRow(m, s.location, detailLink(m.ID), allOfHostLink(m.Hostname), false).Render(s.ctx, &s.buf); err != nil {
+	if err := messageRow(m, s.location, detailLink(m.ID), allOfHostLink(m.Hostname), false, true).Render(s.ctx, &s.buf); err != nil {
 		return err
 	}
 	var event strings.Builder

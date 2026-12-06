@@ -47,6 +47,22 @@ func deviceName(ctx context.Context, message store.Message) string {
 	return device.DeviceName
 }
 
+// messageMeta is the secondary line of a message row below 56.25rem (M-4):
+// device (with a device file), facility and tag, joined by " · ".
+func messageMeta(ctx context.Context, message store.Message) string {
+	parts := make([]string, 0, 3)
+	if devicesEnabled(ctx) {
+		if name := deviceName(ctx, message); name != "" {
+			parts = append(parts, name)
+		}
+	}
+	parts = append(parts, facilityName(message.Facility))
+	if message.Tag != "" {
+		parts = append(parts, message.Tag)
+	}
+	return strings.Join(parts, " · ")
+}
+
 // hostDeviceName is the device name of a host of the hosts page, "" if the
 // device is unknown.
 func hostDeviceName(ctx context.Context, hostname, sender string) string {

@@ -372,6 +372,34 @@
 	}
 })();
 
+// Live view: the message cell is a button that shows the whole text inline
+// (M-5). One delegated handler covers the rows the stream adds later; the
+// state stays on the row while new rows arrive above it.
+// Focusing the wide button by pointer would scroll the table sideways; the
+// position at pointerdown is restored.
+(() => {
+	let kept = null;
+	document.addEventListener("pointerdown", (event) => {
+		const target = event.target;
+		const toggle = target instanceof Element ? target.closest("[data-expand]") : null;
+		const scroller = toggle?.closest(".table-scroll");
+		kept = scroller ? { scroller, left: scroller.scrollLeft } : null;
+	});
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const toggle = target.closest("[data-expand]");
+		if (!toggle) return;
+		const expanded = toggle.getAttribute("aria-expanded") !== "true";
+		toggle.setAttribute("aria-expanded", String(expanded));
+		toggle.closest("tr")?.classList.toggle("expanded", expanded);
+		if (kept) {
+			kept.scroller.scrollLeft = kept.left;
+			kept = null;
+		}
+	});
+})();
+
 // Message tables (list, live view, context of the detail page): a click
 // anywhere in a row opens the detail page (data-href on the <tr>). Links,
 // buttons and form fields keep their own action; selecting text in the row

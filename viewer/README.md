@@ -11,7 +11,7 @@ Status: phase 4 (version 1 complete). Pages:
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
 - **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
 
-On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 45rem (720 px) the page scrolls as a whole.
+On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 45rem (720 px) the page scrolls as a whole. Below 56.25rem (900 px, iPad in portrait) facility, tag and device form a second line below the message; below 45rem every message is a block (time, host, severity; the message; facility and tag). In the live view a tap on a message shows its whole text in the row. Below 75rem (1200 px) all controls are at least 44 px high for touch.
 
 The app shell is TasmoFleet's (design v2, [responsive-web-gui-v0.5.md](../docs/requirements/responsive-web-gui-v0.5.md) section 4.1): a top bar with the five pages and a user menu at its right end (name and role, the theme *Light / Dark / Auto*, *Sign out*; without Keycloak the *No sign-in* notice and its explanation). *Auto* follows the system setting; *Light* and *Dark* are kept in the browser. There is no sidebar, so the tables use the full width up to 1640 px. Below 45rem (720 px) the pages move into a second header row that scrolls sideways. Only pages below the top level show a breadcrumb trail (*Messages / #id*, leading back to the list as it was filtered).
 
@@ -58,7 +58,7 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 
 ## Device names (DEVICES_FILE)
 
-Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 56.25rem (900 px) the column is hidden (the detail page still shows the device).
+Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 56.25rem (900 px) the column gives way to the second line below the message (the detail page still shows the device).
 
 ```json
 {

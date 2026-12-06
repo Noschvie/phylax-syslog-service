@@ -34,7 +34,7 @@ module.exports = defineConfig({
       : {},
   },
   projects: [
-    { name: 'chromium', testMatch: '**/flows.spec.js' },
+    { name: 'chromium', testMatch: ['**/flows.spec.js', '**/responsive.spec.js'] },
     { name: 'visual', testMatch: '**/visual.spec.js' },
     // The viewer with BASE_PATH=/syslog behind base-path-proxy.js.
     { name: 'base-path', testMatch: '**/base-path.spec.js' },

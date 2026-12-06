@@ -61,7 +61,7 @@ func renderRow(t *testing.T, ctx context.Context, m store.Message) (head, row st
 	}
 	head = b.String()
 	b.Reset()
-	if err := messageRow(m, time.UTC, detailLink(m.ID), "/messages?host=x", false).Render(ctx, &b); err != nil {
+	if err := messageRow(m, time.UTC, detailLink(m.ID), "/messages?host=x", false, false).Render(ctx, &b); err != nil {
 		t.Fatal(err)
 	}
 	return head, b.String()
@@ -80,7 +80,7 @@ func TestMessageRowDeviceColumn(t *testing.T) {
 	if !strings.Contains(head, `<th>HOST</th><th class="col-device">DEVICE</th><th>SEVERITY</th>`) {
 		t.Errorf("device header missing or misplaced: %s", head)
 	}
-	if !strings.Contains(row, `</a></td><td class="col-device">Garden Control</td><td>`) {
+	if !strings.Contains(row, `</a></td><td class="col-device">Garden Control</td><td class="col-severity">`) {
 		t.Errorf("device name missing or misplaced: %s", row)
 	}
 

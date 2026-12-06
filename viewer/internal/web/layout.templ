@@ -21,6 +21,8 @@ templ Layout(meta PageMeta) {
 			<link rel="preload" href={ appURL(ctx, "/static/geist-mono-latin.woff2") } as="font" type="font/woff2" crossorigin/>
 			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
 			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
+			// blocking on purpose: sets the theme before the first paint (A-2)
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/theme.js") }></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
 		</head>
