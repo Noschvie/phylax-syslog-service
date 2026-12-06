@@ -11,6 +11,8 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
+  openUserMenu,
+  signOut,
 } = require('./helpers');
 
 test('sign-in protects the pages and returns to the requested page', async ({ page }) => {
@@ -23,7 +25,7 @@ test('sign-in protects the pages and returns to the requested page', async ({ pa
   await expect(page).toHaveURL(/\/messages\?host=nas&range=all$/);
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
   await expect(page.locator('.message-table tbody tr')).toHaveCount(4);
-  await expect(page.locator('.auth-user')).toHaveText('alice');
+  await expect(page.locator('.usermenu .um-first')).toHaveText('alice');
   await expect(page.getByText('No sign-in')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
@@ -309,9 +311,9 @@ test('sign-out ends the Keycloak session too', async ({ page, request }) => {
   await request.delete('http://127.0.0.1:4174/test/logouts');
   await page.goto('/');
   await signIn(page);
-  await expect(page.locator('.auth-user')).toHaveText('alice');
+  await expect(page.locator('.usermenu .um-first')).toHaveText('alice');
 
-  await page.locator('.topbar').getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expect(page).toHaveURL('http://127.0.0.1:4173/');
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   expect(await providerLogouts(request)).toEqual([{ idTokenHint: true }]);
@@ -321,15 +323,117 @@ test('sign-out ends the Keycloak session too', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
 });
 
-test('the theme choice is kept across pages', async ({ page }) => {
+test('theme: Light, Dark and Auto in the user menu, kept across pages', async ({ page }) => {
+  const problems = watchConsole(page);
   await page.goto('/');
   await signIn(page);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: 'Toggle color scheme' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.goto('/hosts');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const html = page.locator('html');
+  // Without a stored choice the theme follows the system (Auto).
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  let menu = await openUserMenu(page);
+  await expect(menu.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByText('Auto follows your system')).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Dark' }).click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(menu.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByText('Auto follows your system')).toBeHidden();
+
+  // Boosted navigation and a full load keep the choice.
+  await nav(page, 'Hosts').click();
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.goto('/live');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  menu = await openUserMenu(page);
+  await expect(menu.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Auto removes the choice and follows the system, also when it changes.
+  await menu.getByRole('button', { name: 'Auto' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('phylax-syslog-theme'))).toBeNull();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  expect(problems).toEqual([]);
 });
+
+test('shell: top bar, user menu, skip link and crumbs', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.locator('aside')).toHaveCount(0);
+  for (const name of ['Overview', 'Messages', 'Live', 'Hosts', 'Service']) {
+    await expect(nav(page, name)).toBeVisible();
+  }
+  await expect(nav(page, 'Overview')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.crumbs')).toHaveCount(0);
+
+  // The menu opens by keyboard and closes on Escape and on a click outside.
+  const menu = page.locator('details.usermenu');
+  await menu.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(menu.getByText('syslog-viewer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu.getByText('syslog-viewer')).toBeHidden();
+  await expect(menu.locator('summary')).toBeFocused();
+  await menu.locator('summary').click();
+  await page.getByRole('heading', { name: 'Overview' }).click();
+  await expect(menu.getByText('syslog-viewer')).toBeHidden();
+
+  // The skip link is the first Tab stop and moves the focus to the page.
+  await page.goto('/messages?host=nas&range=all');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main#main')).toBeFocused();
+
+  // A message lies below Messages; its crumb leads back to the filtered list.
+  await page.locator('.message-table tbody tr').first().locator('.col-time a').click();
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await expect(crumbs).toContainText('Messages');
+  await expect(nav(page, 'Messages')).toHaveAttribute('aria-current', 'page');
+  await crumbs.getByRole('link', { name: 'Messages' }).click();
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=all$/);
+  expect(problems).toEqual([]);
+});
+
+for (const viewport of [
+  { width: 1920, height: 1080 },
+  { width: 1180, height: 820 },
+  { width: 820, height: 1180 },
+  { width: 720, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`shell at ${viewport.width} px: one-line top bar, no horizontal page scroll`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await signIn(page);
+    for (const path of ['/', '/messages', '/live', '/hosts', '/service']) {
+      await page.goto(path);
+      const layout = await page.evaluate(() => ({
+        scroll: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+        brand: document.querySelector('.tb-brand').getBoundingClientRect(),
+        menu: document.querySelector('.usermenu').getBoundingClientRect(),
+      }));
+      expect(layout.scroll, `${path}: horizontal page scroll`).toBeLessThanOrEqual(0);
+      // brand and user menu share the first line of the header
+      expect(
+        Math.abs(
+          layout.brand.top + layout.brand.height / 2 - (layout.menu.top + layout.menu.height / 2),
+        ),
+      ).toBeLessThan(4);
+      if (viewport.width >= 720) {
+        const groups = await page.locator('.tb-groups').boundingBox();
+        expect(groups.height, `${path}: navigation wraps`).toBeLessThanOrEqual(44);
+        expect(
+          Math.abs(groups.y + groups.height / 2 - (layout.brand.top + layout.brand.height / 2)),
+        ).toBeLessThan(4);
+      }
+    }
+  });
+}
 
 test('hosts: sort the list by clicking a column header', async ({ page }) => {
   const problems = watchConsole(page);
@@ -387,7 +491,7 @@ test('hosts: sort the list by clicking a column header', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-test('hosts: delete a host after navigating there through the sidebar', async ({
+test('hosts: delete a host after navigating there through the top bar', async ({
   page,
   request,
 }) => {

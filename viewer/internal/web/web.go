@@ -137,6 +137,11 @@ func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 	if session := sessionFrom(r); session != nil {
 		meta.Username = session.Username
 		meta.CSRFToken = session.CSRFToken
+		meta.Authorized = session.Authorized
+		meta.Role = "no access"
+		if session.Authorized && h.Auth != nil {
+			meta.Role = h.Auth.RequiredRole()
+		}
 	}
 	return meta
 }
@@ -272,6 +277,13 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request) {
 			view.Similar = -1
 		}
 	}
+	// Messages / #id; the first crumb leads back to the list as the person
+	// left it (S-7, L-4).
+	back := "/messages"
+	if view.ListQuery != "" {
+		back = view.ListLink()
+	}
+	meta.Crumbs = []Crumb{{Label: "Messages", Href: back}, {Label: fmt.Sprintf("#%d", id)}}
 	h.render(w, r, DetailPage(meta, view))
 }
 
