@@ -62,6 +62,25 @@ func (m PageMeta) ShowNav() bool {
 	return !m.AuthEnabled || (m.Username != "" && m.Authorized)
 }
 
+// areaLabel is the title of the phone header: the area of the page, not its
+// own title (the detail page belongs to Messages).
+func areaLabel(nav string) string {
+	for _, item := range navItems {
+		if item.Key == nav {
+			return item.Label
+		}
+	}
+	return "Phylax Syslog"
+}
+
+// accountLabel names the avatar button of the phone header.
+func accountLabel(meta PageMeta) string {
+	if !meta.AuthEnabled {
+		return "No sign-in"
+	}
+	return "Account: " + meta.Username
+}
+
 // initial is the letter of the avatar in the user menu.
 func initial(name string) string {
 	for _, r := range name {

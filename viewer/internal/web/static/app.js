@@ -441,6 +441,34 @@
 	}
 })();
 
+// Phone header (S-6a): buttons with data-dialog open the navigation drawer or
+// the account sheet as a modal <dialog>; [data-close] and a click on the
+// backdrop close it, Escape closes it natively. An open user menu closes.
+document.addEventListener("click", (event) => {
+	const target = event.target;
+	if (!(target instanceof Element)) return;
+	const opener = target.closest("[data-dialog]");
+	if (opener) {
+		const dialog = document.getElementById(opener.dataset.dialog);
+		if (dialog instanceof HTMLDialogElement && typeof dialog.showModal === "function") {
+			event.preventDefault();
+			for (const menu of document.querySelectorAll("details[data-menu][open]")) menu.open = false;
+			dialog.showModal();
+		}
+		return;
+	}
+	if (target.closest("[data-close]")) {
+		target.closest("dialog")?.close();
+		return;
+	}
+	if (target instanceof HTMLDialogElement && target.open) target.close(); // the backdrop
+});
+// A boosted navigation from the drawer replaces the page; the modal must not
+// outlive it (the inert page behind it would stay inert in some browsers).
+document.addEventListener("htmx:beforeSwap", () => {
+	for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+});
+
 // Live view: the message cell is a button that shows the whole text inline
 // (M-5). One delegated handler covers the rows the stream adds later; the
 // state stays on the row while new rows arrive above it.

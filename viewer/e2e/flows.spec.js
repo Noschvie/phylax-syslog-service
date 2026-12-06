@@ -418,19 +418,24 @@ for (const viewport of [
         menu: document.querySelector('.usermenu').getBoundingClientRect(),
       }));
       expect(layout.scroll, `${path}: horizontal page scroll`).toBeLessThanOrEqual(0);
+      if (viewport.width < 720) {
+        // phone header instead of the top bar (S-6a)
+        await expect(page.locator('.ph')).toBeVisible();
+        await expect(page.locator('.tb')).toBeHidden();
+        continue;
+      }
+      await expect(page.locator('.ph')).toBeHidden();
       // brand and user menu share the first line of the header
       expect(
         Math.abs(
           layout.brand.top + layout.brand.height / 2 - (layout.menu.top + layout.menu.height / 2),
         ),
       ).toBeLessThan(4);
-      if (viewport.width >= 720) {
-        const groups = await page.locator('.tb-groups').boundingBox();
-        expect(groups.height, `${path}: navigation wraps`).toBeLessThanOrEqual(44);
-        expect(
-          Math.abs(groups.y + groups.height / 2 - (layout.brand.top + layout.brand.height / 2)),
-        ).toBeLessThan(4);
-      }
+      const groups = await page.locator('.tb-groups').boundingBox();
+      expect(groups.height, `${path}: navigation wraps`).toBeLessThanOrEqual(44);
+      expect(
+        Math.abs(groups.y + groups.height / 2 - (layout.brand.top + layout.brand.height / 2)),
+      ).toBeLessThan(4);
     }
   });
 }

@@ -50,6 +50,9 @@ templ Layout(meta PageMeta) {
 							@userMenu(meta)
 						</div>
 					</div>
+					if meta.ShowNav() {
+						@phoneHeader(meta)
+					}
 				</header>
 				<main id="main" tabindex="-1" class="main-content">
 					<div class="page-body">
@@ -61,6 +64,10 @@ templ Layout(meta PageMeta) {
 				</main>
 				if meta.Nav != "" {
 					@statusBar(meta)
+				}
+				if meta.ShowNav() {
+					@navDrawer(meta)
+					@accountSheet(meta)
 				}
 			</div>
 		</body>
@@ -109,35 +116,111 @@ templ userMenu(meta PageMeta) {
 			</summary>
 		}
 		<div class="um-menu">
-			if !meta.AuthEnabled {
-				<div class="um-who">
-					<div class="um-name">No sign-in</div>
-					<p class="um-text">No Keycloak is configured (<code>OIDC_ISSUER_URL</code>): everyone who reaches this port can read the messages. Use only in a trusted network.</p>
-				</div>
-			} else if meta.Username != "" {
-				<div class="um-who">
-					<div class="um-name">{ meta.Username }</div>
-					<div class="um-role">{ meta.Role }</div>
-				</div>
-			}
-			<div class="um-theme">
-				<span>Theme</span>
-				<div class="seg" role="group" aria-label="Theme">
-					<button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-					<button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-					<button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
-				</div>
-			</div>
-			<p class="um-note" data-theme-note>Auto follows your system</p>
-			if meta.AuthEnabled && meta.Username != "" {
-				<div class="um-rule"></div>
-				<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
-					<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
-					<button class="um-item" type="submit">Sign out</button>
-				</form>
-			}
+			@accountMenu(meta)
 		</div>
 	</details>
+}
+
+// accountMenu is the content of the user menu and of the phone's account
+// sheet: who is signed in (or the No sign-in notice), the theme, Sign out.
+templ accountMenu(meta PageMeta) {
+	if !meta.AuthEnabled {
+		<div class="um-who">
+			<div class="um-name">No sign-in</div>
+			<p class="um-text">No Keycloak is configured (<code>OIDC_ISSUER_URL</code>): everyone who reaches this port can read the messages. Use only in a trusted network.</p>
+		</div>
+	} else if meta.Username != "" {
+		<div class="um-who">
+			<div class="um-name">{ meta.Username }</div>
+			<div class="um-role">{ meta.Role }</div>
+		</div>
+	}
+	<div class="um-theme">
+		<span>Theme</span>
+		@themeSwitch()
+	</div>
+	<p class="um-note" data-theme-note>Auto follows your system</p>
+	if meta.AuthEnabled && meta.Username != "" {
+		<div class="um-rule"></div>
+		@signOut(meta, "um-item")
+	}
+}
+
+// themeSwitch is the segmented Light / Dark / Auto control (A-5); app.js
+// marks the stored choice.
+templ themeSwitch() {
+	<div class="seg" role="group" aria-label="Theme">
+		<button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+		<button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+		<button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+	</div>
+}
+
+templ signOut(meta PageMeta, class string) {
+	<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
+		<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+		<button class={ class } type="submit">Sign out</button>
+	</form>
+}
+
+// phoneHeader is the header below 45rem when JavaScript runs (S-6a): menu
+// button, the area's name, avatar. The buttons open the navigation drawer
+// and the account sheet (app.js). Without JavaScript the top bar stays,
+// with the pages in a row that scrolls sideways (S-6).
+templ phoneHeader(meta PageMeta) {
+	<div class="ph">
+		<button class="ph-btn ph-menu" type="button" data-dialog="nav-drawer" aria-label="Open navigation" aria-haspopup="dialog"><span class="burger" aria-hidden="true"><span></span><span></span><span></span></span></button>
+		<span class="ph-title">{ areaLabel(meta.Nav) }</span>
+		<button class="ph-btn ph-me" type="button" data-dialog="account-sheet" aria-haspopup="dialog" aria-label={ accountLabel(meta) }>
+			if !meta.AuthEnabled {
+				<span class="auth-badge open">No sign-in</span>
+			} else {
+				<span class="avatar" aria-hidden="true">{ initial(meta.Username) }</span>
+			}
+		</button>
+	</div>
+}
+
+// navDrawer is the phone navigation (S-6a): a modal <dialog> with the brand,
+// the five pages, the theme and Sign out.
+templ navDrawer(meta PageMeta) {
+	<dialog id="nav-drawer" class="drawer" aria-label="Navigation">
+		<div class="dr">
+			<div class="dr-brand">
+				<span class="brand-mark" aria-hidden="true">S</span>
+				<span>Phylax Syslog</span>
+				<button class="dr-close" type="button" data-close aria-label="Close navigation">×</button>
+			</div>
+			<nav aria-label="Main">
+				for _, item := range navItems {
+					if meta.Nav == item.Key {
+						<a class="dr-item" href={ appURL(ctx, item.Path) } aria-current="page">{ item.Label }</a>
+					} else {
+						<a class="dr-item" href={ appURL(ctx, item.Path) }>{ item.Label }</a>
+					}
+				}
+			</nav>
+			<div class="dr-foot">
+				<div class="dr-theme">
+					<span>Theme</span>
+					@themeSwitch()
+				</div>
+				if meta.AuthEnabled && meta.Username != "" {
+					@signOut(meta, "dr-item")
+				}
+			</div>
+		</div>
+	</dialog>
+}
+
+// accountSheet is the phone's account menu (S-6a): the user menu's content in
+// a modal under the avatar, without navigation.
+templ accountSheet(meta PageMeta) {
+	<dialog id="account-sheet" class="sheet" aria-label="Account">
+		<div class="as-body">
+			@accountMenu(meta)
+		</div>
+	</dialog>
 }
 
 // crumbs is the trail of a page below the top level (S-7): links up to the
