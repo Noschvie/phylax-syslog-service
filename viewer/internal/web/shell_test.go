@@ -120,6 +120,23 @@ func TestSignInPageHasNoNavigation(t *testing.T) {
 	}
 }
 
+// S-12: heading and card of the sign-in page form one block that the
+// stylesheet centres on the screen.
+func TestSignInPageIsOneCentredBlock(t *testing.T) {
+	viewer, _ := authServerWith(t, "", nil)
+	_, body := fetch(t, browser(t), http.MethodGet, viewer.URL+"/", nil, nil)
+	start := strings.Index(body, `<div class="auth-center">`)
+	if start < 0 {
+		t.Fatal("no auth-center block")
+	}
+	block := body[start:]
+	heading := strings.Index(block, `class="page-heading"`)
+	card := strings.Index(block, `class="info-panel panel auth-panel"`)
+	if heading < 0 || card < heading {
+		t.Errorf("heading and card are not inside the block in this order (heading %d, card %d)", heading, card)
+	}
+}
+
 func TestCrumbsOnlyBelowTheTopLevel(t *testing.T) {
 	h := newTestHandler(t, fixtureStore(t), service.New(""))
 	for _, path := range []string{"/", "/messages", "/live", "/hosts", "/service"} {
