@@ -2,7 +2,7 @@
 
 **Version:** 0.5
 **Date:** 6 December 2026
-**Status:** Approved – all decisions taken (section 9), D-7 to D-11 accepted on 6 December 2026
+**Status:** Approved – D-1 to D-11 taken (D-7 to D-11 on 6 December 2026); D-12 proposed with the phase 2 mockups (section 9)
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
 **Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
 
@@ -59,7 +59,7 @@ The shell follows TasmoFleet as of one pinned commit, not its moving `main`:
 
 ## 2. Current State and Gaps
 
-Analysis of branch `development` (viewer as merged), 1 December 2026; shell rows re-checked on 6 December 2026 (commit `c451514`).
+Phase 1: verified against branch `development` at commit `c451514` on 6 December 2026. Base path support (G-1, section 4.6) was merged after v0.4 and is fulfilled; the other gaps are confirmed, some with new evidence; G-14 to G-17 are new.
 
 ### 2.1 Already Fulfilled
 
@@ -71,7 +71,11 @@ Analysis of branch `development` (viewer as merged), 1 December 2026; shell rows
 | Resume after reconnect without gaps or duplicates | `id:` per event, `Last-Event-ID` → backlog (`web.go` `backlog`), duplicate check on `data-id` in `app.js` |
 | Pause/resume with pending counter | `data-live-pause`, "n new while paused" |
 | Visible connection state | `data-live-status` with `aria-live="polite"` |
-| Bounded live table | `data-live-max` (default 500 rows) |
+| Bounded live table | `data-live-max` (100 rows, `liveMaxRows` in `views.go`) |
+| Base path behind a reverse proxy (P-1 to P-7) | `BASE_PATH`, `appURL` helper (`basepath.go`), cookie paths, start-up check of `OIDC_CALLBACK_URL`, `/healthz` at both paths, NPM example in `docs/deployment.md`, Playwright project `base-path` |
+| Collapsible filter panel (M-6, partly) | `<details class="filter-panel">`: below 1100 px collapsed to a one-line summary of the active filters, state per page in `localStorage`; the summary names the filters instead of counting them |
+| Whole message on one line in list pages | `.fit-viewport .col-message` (PR #111): messages and live show the full line, the table scrolls sideways inside its panel |
+| Hosts table sortable by column, host removal | client-side sorting (PR #136, hosts only; M-8 concerns the message tables), delete dialog (#120) |
 | Filters kept across navigation | filters are query parameters, `hx-boost` navigation |
 | Severity with text label, monospace messages | `.severity.sev-N`, Geist Mono |
 | Message detail with full text and context | `/messages/{id}` |
@@ -82,19 +86,23 @@ Analysis of branch `development` (viewer as merged), 1 December 2026; shell rows
 
 | ID | Gap | Evidence |
 | --- | --- | --- |
-| G-1 | No base path support; all URLs absolute to `/` | `/static/…`, `action="/live"`, `/auth/logout` in templates; routes in `web.go`; cookies with `Path: "/"` and `Path: "/auth"` |
+| ~~G-1~~ | ~~No base path support~~ – fixed, see 2.1 | – |
 | G-2 | System theme not respected | `<html data-theme="light">` fixed; no `prefers-color-scheme` evaluation |
 | G-3 | Theme flash on load in dark mode | `app.js` loaded with `defer`; theme applied after first paint |
-| G-4 | Touch targets below 44 px | `.button` 34 px, `.nav-item` 38 px, `.theme-toggle` 31 px, `.button.small` 30 px |
+| G-4 | Touch targets below 44 px | `.button` and filter fields 34 px, `.nav-item` 38 px, `.filter-clear` 32 px, `.theme-toggle` 31 px, `.button.small` 30 px (`.delete-host-btn` already 44 px) |
 | G-5 | The sidebar takes 205–236 px from every table | `.sidebar` in `app.css`; at 820 px about 570 px remain for a six-column table |
-| G-6 | Live stream not reopened after back/forward cache restore | stream closed on `pagehide`, reopened only on `DOMContentLoaded`/`htmx:afterSettle`, not on `pageshow` |
-| G-7 | No recovery after iPad sleep beyond EventSource retry | no `visibilitychange` handling; closed stream shows "Disconnected – reload the page" |
-| G-8 | Hover-only information | `title` on "No sign-in" badge (`cursor: help`), full message text only in `title` of `.message-text` |
-| G-9 | Viewport height on iPadOS Safari | `.app-shell { min-height: 100vh }` (toolbar overlap) |
+| G-6 | Live stream not reopened after back/forward cache restore | stream closed on `pagehide`, reopened only on `DOMContentLoaded`/`htmx:afterSettle`; `pageshow` is used only to restore the list scroll position |
+| G-7 | No recovery after iPad sleep beyond EventSource retry | `visibilitychange` only triggers the `data-refresh` parts, not the stream; a closed stream shows "Disconnected – reload the page" |
+| G-8 | Hover-only information | `title` only: "No sign-in" explanation (`cursor: help`), full message text (`.message-text`), sender address on the host link, absolute time of "last seen" (hosts), service note and database error in the status bar |
+| G-9 | Viewport height on iPadOS Safari | `.app-shell` and `.main-content` use `min-height: 100vh`; only the list pages (`fit-viewport`) already use `100dvh` |
 | G-10 | Tests cover one viewport only | Playwright `viewport: 1440 × 900`, Chromium only |
 | G-11 | Shell differs from TasmoFleet design v2 | `layout.templ` draws the v1 shell (sidebar with "WORKSPACE" caption, breadcrumb top bar); TasmoFleet removed the sidebar with design v2 (`ui.Shell`: top bar, sub-navigation, phone header, drawer) |
-| G-12 | Breakpoints in px, three different sets | `@media (max-width: 680px / 900px / 1000px / 1100px)`, `min-width: 1600px`; TasmoFleet allows rem breakpoints from one list only |
+| G-12 | Breakpoints in px, six different values | 13 px queries: `max-width` 680 (4×), 900 (4×), 1000, 1100 (2×), `min-width` 681 and 1600; TasmoFleet allows rem breakpoints from one list only |
 | G-13 | Theme and account controls differ from TasmoFleet | single cycling toggle and loose "Sign out" button; TasmoFleet has a user menu with a Light / Dark / Auto segmented control |
+| G-14 | Message tables unusable on phones | below 680 px facility and tag are hidden, but the message column keeps the full line and the table scrolls sideways: at 375 px only time and host are visible (`docs/design/mockups/responsive-v0.5/screenshots/current-messages-375-light.png`) |
+| G-15 | Content capped at 1200 px | `.page-body { width: min(1200px, 100%) }`: at 1920 px the tables leave about 450 px unused beside the sidebar |
+| G-16 | Hover effects not limited to pointer devices | 21 `:hover` rules, none inside `@media (hover: hover)` (T-3) |
+| G-17 | Neutral and accent colours differ from TasmoFleet v2 | e.g. `--ink` #1d2733 vs `--color-text` #13171c, `--accent` #3569c8 vs `oklch(0.5 0.13 250)` (S-10) |
 
 ## 3. Target Devices and Viewports
 
@@ -120,6 +128,7 @@ Taken from TasmoFleet (design-system.md, usage rule "Breakpoints"). Media querie
 | `45rem` – `74.99rem` | Tablet: top bar; 44 px hit areas (T-1, D-8) |
 | `min-width: 75rem` | Desktop: desktop control sizes |
 | `max-width: 56.25rem` (900 px) | Component breakpoint for M-4 and M-7: facility and tag move into the secondary line, the sender column of the hosts table is hidden. Reason: below it a six-column table no longer fits one line per message on the iPad portrait width. |
+| `max-width: 68.75rem` (1100 px) | Component breakpoint for M-6 (existing): the filter panel collapses to its summary line. Reason: below it the seven filter fields need two rows and push the table down. |
 
 The px queries of `app.css` (680, 900, 1000, 1100, 1600 px) are replaced by this list.
 
@@ -145,7 +154,7 @@ Reference: TasmoFleet at commit `7431709` (section 1.2), `docs/spec/design-syste
 | S-9 | M | First element in `<body>` is the skip link "Skip to content" (`.skip`), hidden until focused, leading to `#main` (WCAG 2.4.1). |
 | S-10 | S | Tokens, radii and spacing of the shell follow TasmoFleet at the reference commit (`--sp-N`, `--r-*`, `--ctl`, `--header-h`); colours stay the viewer's existing tokens unless they differ from TasmoFleet's v2 values, in which case TasmoFleet's win. |
 | S-11 | S | If the top bar does not fit on one line at 45rem, the first name next to the avatar is hidden first (component breakpoint added to section 3.1 with its width); the navigation entries never wrap or scroll. |
-| L-3 | M | No horizontal page scrolling at any reference viewport. Tables may scroll horizontally inside `.table-scroll` only if columns cannot be hidden (see M-4). |
+| L-3 | M | No horizontal page scrolling at any reference viewport. Tables may scroll horizontally inside `.table-scroll` (M-2, M-4). |
 | L-4 | M | The current page stays marked (`aria-current="page"`); navigation keeps the filter query of the target page where it was last used (existing behaviour, must not regress). |
 | L-5 | S | Use `min-height: 100dvh` with `100vh` as fallback; respect `env(safe-area-inset-*)` in header, drawer and status bar. |
 
@@ -156,9 +165,10 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | ID | Prio | Requirement |
 | --- | --- | --- |
 | M-1 | M | Columns in this order: received, host, severity, facility, tag, message (unchanged). |
-| M-2 | M | Desktop and laptop: dense table, one line per message, message column takes the remaining width. |
+| M-2 | M | Desktop, laptop and tablet: dense table, one line per message; the message column shows the whole line and the table scrolls sideways inside its panel (existing, PR #111). |
 | M-3 | M | Severity badge always with text label; colours per section 5. |
-| M-4 | M | Below the component breakpoint 56.25rem (iPad portrait) facility and tag move from their own columns into a secondary line below the message text, in the subtle text colour (D-3). Below 45rem the existing phone behaviour stays. |
+| M-4 | M | Below the component breakpoint 56.25rem (iPad portrait) facility and tag move from their own columns into a secondary line below the message text, in the subtle text colour (D-3). Below 45rem see M-4a. |
+| M-4a | S | Proposed (D-12): below 45rem each message is a stacked block instead of a table row: time without the date, host and severity on the first line, the message on one line with ellipsis, facility and tag as the secondary line of M-4 (fixes G-14). |
 | M-5 | M | The full message text is reachable without hover. Message list: the time link opens the detail page (existing, D-4). Live view: a tap on the message cell expands the row inline to the full text (`white-space: pre-wrap`) with a link to the detail page; a second tap collapses it (D-4). |
 | M-5a | M | The inline expansion is a `<button>` with `aria-expanded`, works with keyboard (Enter/Space) and survives new rows being inserted above it. |
 | M-6 | S | Filter bar on iPad portrait collapsible; collapsed state shows the number of active filters. |
@@ -175,7 +185,7 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | R-4 | M | Replace "Disconnected – reload the page" with a "Reconnect" button that reopens the stream without page reload. |
 | R-5 | M | Connection states with text and indicator: Connecting, Live, Paused, Reconnecting, Disconnected. |
 | R-6 | S | Scroll position: when the user has scrolled down in the live table, new rows are inserted without moving the visible rows; a "n new – back to top" hint appears instead of auto-scrolling. |
-| R-7 | S | Pending rows while paused stay capped at `data-live-max` (existing); the counter shows when the cap was reached ("500+ new while paused"). |
+| R-7 | S | Pending rows while paused stay capped at `data-live-max` (existing); the counter shows when the cap was reached ("100+ new while paused"). |
 
 ### 4.4 Touch and Interaction
 
@@ -308,14 +318,15 @@ The refinement is complete when:
 | D-9 | Collapsible sidebar | not implemented; the full-width top-bar shell gives the tables more room than a collapsed rail would, and TasmoFleet has no such toggle |
 | D-10 | How closely to follow TasmoFleet | pin one reference commit (section 1.2); adopt later changes deliberately through a new version of this document, not continuously |
 | D-11 | Phone shell | must = scrolling navigation row without JavaScript (S-6); TasmoFleet's phone header, drawer and account sheet are should (S-6a), without the `/nav` fallback page; phones only have to remain usable (section 1.1) |
+| D-12 | Message tables on phones | *Proposed:* stacked block per message below 45rem (M-4a); the date is left out on the first line because the list is newest first and the detail page shows it. Alternative: keep the date and move the host to the secondary line |
 
 ## 10. Phases
 
 | Phase | Content | Deliverable |
 | --- | --- | --- |
-| 1 | Verify section 2 against the code at the start of the work | confirmed gap list (update section 2 if the code changed) |
-| 2 | Mockups or screenshots for 375, 820, 1180 and 1920 px (top bar, user menu, drawer, message list, live view), next to TasmoFleet | approved layout |
-| 3a | Base path (section 4.6) with Go and e2e tests | merged PR |
+| 1 | Verify section 2 against the code at the start of the work | ✅ done 6 December 2026: section 2 updated |
+| 2 | Mockups or screenshots for 375, 820, 1180 and 1920 px (top bar, user menu, drawer, message list, live view), next to TasmoFleet | mockups in `docs/design/mockups/responsive-v0.5/` (6 December 2026); approval open |
+| 3a | Base path (section 4.6) with Go and e2e tests | ✅ merged before v0.5 |
 | 3b | Live view robustness (section 4.3) | merged PR |
 | 3c | App shell and navigation (section 4.1, without S-6a) | merged PR |
 | 3e | Phone shell S-6a (optional, after 3c) | merged PR |
