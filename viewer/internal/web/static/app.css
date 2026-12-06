@@ -68,8 +68,9 @@
 	--fs-icon: 16px;
 	--fs-icon-lg: 20px;
 	--lh-body: 1.45;
-	/* Shell (TasmoFleet design v2, responsive-web-gui-v0.5.md S-1, S-8) */
-	--container: 1640px;
+	/* Shell (TasmoFleet design v2, responsive-web-gui-v0.5.md S-1, S-8); the
+	   cap is wider than TasmoFleet's 1640 px for the message tables (D-18, #156) */
+	--container: 2400px;
 	--page-pad: clamp(12px, 2.4vw, 32px);
 	--header-h: 53px; /* top bar 52 px and the header's bottom hairline */
 	--sb-h: 40px; /* status bar */

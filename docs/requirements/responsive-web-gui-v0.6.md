@@ -10,7 +10,7 @@
 
 ## 0. Changes from v0.5
 
-Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit.
+Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
 
 | Area | v0.5 | v0.6 | Issue |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Five findings from the review of the implemented v0.5 (test report `responsive-w
 | Live bar | Pause at the far right; one counter that switches between "n messages" and "n new while paused" | pause control next to the connection state, emphasised while paused; pending counter on the left, row count on the right (R-8, G-20) | #145 |
 | Button hierarchy | not written down | one primary button per region; a view-state toggle is secondary while inactive (D-13) | – |
 | Contrast | A-3: text 4.5:1, "large text and badge borders" 3:1; checked by axe-core on six pages | A-3 follows TasmoFleet: text 4.5:1, control boundaries, state fills and focus indicator 3:1, card edges, badge outlines and status dots next to a word not required; measured on every page and live state, axe-core as second net (A-3, G-21, D-16, criterion 5) | #148 |
+| Content width | `main` and top bar capped at 1640 px, as in TasmoFleet | capped at 2400 px, a deliberate deviation from TasmoFleet (S-8, D-18) | #156 |
 | Script size | F-3: all static JS, htmx included, below 80 KB uncompressed | the viewer's own scripts below 50 KB uncompressed, comments included; htmx outside the limit; static files with a versioned URL, cached for a year (F-3, D-17) | – |
 
 ## 0.1 Changes from v0.4 (in v0.5)
@@ -29,7 +30,7 @@ The trigger was the wish for more room for the message list. TasmoFleet, the ref
 | --- | --- | --- |
 | Navigation | Sidebar 236 px; icon rail 64 px from 681 to 1180 px (L-1, L-2, L-2a, D-1) | No sidebar. TasmoFleet top bar from 45rem; below, a scrolling navigation row (must) or TasmoFleet's phone header with drawer (should) (S-1 to S-11, D-7, D-11) |
 | Reference | "TasmoFleet product family UI" | One pinned TasmoFleet commit; later TasmoFleet changes are adopted deliberately (section 1.2, D-10) |
-| Room for tables | Content width = window − 236 px (desktop) or − 64 px (iPad) | Content width = window, capped at 1640 px with fluid gutters (S-8) |
+| Room for tables | Content width = window − 236 px (desktop) or − 64 px (iPad) | Content width = window, capped at 2400 px with fluid gutters (S-8, D-18) |
 | Collapsible sidebar | – (asked for on 6 December 2026) | Not needed; there is no sidebar (D-9) |
 | Breakpoints | px: 680, 900, 1180 | rem as in TasmoFleet: phone ≤ 44.99rem, tablet 45–74.99rem, desktop ≥ 75rem; one component breakpoint for M-4 (section 3.1) |
 | Theme control | One button cycling system → light → dark (A-5, D-5) | Segmented control Light / Dark / Auto in the user menu (A-5, D-5 revised) |
@@ -116,7 +117,7 @@ Phase 1: verified against branch `development` at commit `c451514` on 6 December
 | G-15 | Content capped at 1200 px | `.page-body { width: min(1200px, 100%) }`: at 1920 px the tables leave about 450 px unused beside the sidebar |
 | G-16 | Hover effects not limited to pointer devices | 21 `:hover` rules, none inside `@media (hover: hover)` (T-3) |
 | G-17 | Neutral and accent colours differ from TasmoFleet v2 | e.g. `--ink` #1d2733 vs `--color-text` #13171c, `--accent` #3569c8 vs `oklch(0.5 0.13 250)` (S-10) |
-| G-18 | Sign-in card not centred | `signin.templ`: `pageHeading` and `.auth-panel` (`max-width: 640px`) in the flow of `main` (1640 px since S-8); at 1920 px the card fills the top left third, the rest of the window is empty. Same for `ForbiddenPage` (v0.6, #143) |
+| G-18 | Sign-in card not centred | `signin.templ`: `pageHeading` and `.auth-panel` (`max-width: 640px`) in the flow of `main` (1640 px at that time, S-8); at 1920 px the card fills the top left third, the rest of the window is empty. Same for `ForbiddenPage` (v0.6, #143) |
 | G-19 | Device column of the hosts table is plain text with the header "DEVICE" | `hosts.templ` `col-device`; only the host cell links to the messages of the host (v0.6, #144) |
 | G-20 | Pause control hard to find | `live.templ`: `data-live-pause` in `.pager-links` at the far right, away from `data-live-status`; `data-live-count` (`app.js` `updateCount`) shows "n messages" while live and "n new while paused" while paused (v0.6, #145) |
 | G-21 | Contrast check incomplete | v0.5 test report, criterion 5: only axe-core `color-contrast` on `/`, `/messages`, `/live`, `/hosts`, `/service`, `/messages/10`; no non-text contrast (WCAG 1.4.11, no axe rule), no sign-in, access denied, delete dialog, drawer or sheet, no live state other than the first, severity levels only as far as the fixture has them, axe `incomplete` results ignored (v0.6, #148) |
@@ -167,7 +168,7 @@ Reference: TasmoFleet at commit `7431709` (section 1.2), `docs/spec/design-syste
 | S-6 | M | Phone (below 45rem), minimum: the top bar keeps brand and user menu on one line; the five navigation entries move into a second row that scrolls sideways (TasmoFleet's pattern for strips that do not fit), the current entry scrolled into view. No JavaScript needed. |
 | S-6a | S | Phone, full TasmoFleet shell (replaces S-6 when implemented): phone header 56 px with a menu button (burger, "Open navigation") on the left, the current area's name in the middle (Overview, Messages, …; never a message id), and the avatar or "No sign-in" badge on the right. The burger opens the navigation drawer, a modal `<dialog>` with the brand, the five pages, a close button ("Close navigation", 44 px) and a foot with the theme control and Sign out; the avatar opens an account sheet with the content of S-4/S-5. Both reuse the desktop components, so they cannot say different things. No `/nav` fallback page (D-11). |
 | S-7 | M | Breadcrumbs are drawn only from three steps on (TasmoFleet #1106): no trail on the five top-level pages; the message detail shows `Messages / #<id>`, host removal `Hosts / <host> / Remove`. The first crumb of the detail page carries the filter query the person left (L-4). |
-| S-8 | M | `main` is at most 1640 px wide with `clamp(12px, 2.4cqw, 32px)` gutters; the header and status bar backgrounds span the window. Pages with `fit-viewport` (live, messages) keep filling the height between header and status bar. |
+| S-8 | M | `main` and the top bar are at most 2400 px wide (TasmoFleet: 1640 px; deviation D-18) with `clamp(12px, 2.4cqw, 32px)` gutters; the header and status bar backgrounds span the window. Pages with `fit-viewport` (live, messages) keep filling the height between header and status bar. |
 | S-9 | M | First element in `<body>` is the skip link "Skip to content" (`.skip`), hidden until focused, leading to `#main` (WCAG 2.4.1). |
 | S-10 | S | Tokens, radii and spacing of the shell follow TasmoFleet at the reference commit (`--sp-N`, `--r-*`, `--ctl`, `--header-h`); colours stay the viewer's existing tokens unless they differ from TasmoFleet's v2 values, in which case TasmoFleet's win. |
 | S-11 | S | If the top bar does not fit on one line at 45rem, the first name next to the avatar is hidden first (component breakpoint added to section 3.1 with its width); the navigation entries never wrap or scroll. |
@@ -350,6 +351,7 @@ The refinement is complete when:
 | D-15 | Device name in the hosts table | Linked to the same target as the host; the filter stays on the hostname, the device name is a lookup only and no filter field (M-7). |
 | D-16 | Contrast rules and method | Same thresholds and same scope as TasmoFleet (A-3): the badge borders required in v0.5 are dropped, because the badge carries its level as text on a fill and an outline identifies no component (TasmoFleet row 45); control boundaries, state fills and the focus ring are required instead. Measured with TasmoFleet's helper, not with axe-core alone. |
 | D-17 | Script size (F-3) | The requirement changes, not the code. The limit applies to the viewer's own scripts, not to htmx, and to the source as served, comments included: no build step, no minification, no removing of comments to meet a number. The 80 KB of v0.4 were set just above the size at that time (76 KB) without a measured basis; the shell, drawer, theme and live recovery of v0.5 brought the total with htmx to 84 KB (own scripts 32 KB). What counts on the iPad is the first load after a release, which versioned URLs and the one-year cache already limit. TasmoFleet works the same way: commented scripts, no compression, hashed URLs cached as immutable. Compressing the responses (gzip) stays possible later, in the viewer or at the proxy. |
+| D-18 | Width cap of the content (S-8) | 2400 px instead of TasmoFleet's 1640 px, for all pages, a deliberate deviation. The viewer is a tool for reading log lines; on *Live* and *Messages* the message column is the bottleneck, and at 1920 px the 1640 px cap left about 140 px empty on each side while most messages were cut off. One width for all pages, because the top bar uses the same container and a per-page width would move brand and navigation between pages. The gutters (`--page-pad`) stay as in TasmoFleet. |
 
 ## 10. Phases
 
