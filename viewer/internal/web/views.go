@@ -102,8 +102,12 @@ const (
 	pageSize      = 100
 	errorSeverity = store.ErrorSeverity
 	timeLayout    = "2006-01-02 15:04:05.000"
-	dateLayout    = "2006-01-02 15:04"
-	rfc3339Milli  = "2006-01-02T15:04:05.000Z07:00"
+	// rowDateLayout and rowClockLayout split timeLayout for the message rows,
+	// which leave the date out on phones (M-4a).
+	rowDateLayout  = "2006-01-02"
+	rowClockLayout = "15:04:05.000"
+	dateLayout     = "2006-01-02 15:04"
+	rfc3339Milli   = "2006-01-02T15:04:05.000Z07:00"
 )
 
 // --- Service status --------------------------------------------------------

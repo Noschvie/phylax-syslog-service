@@ -110,11 +110,11 @@ templ DetailPage(meta PageMeta, view DetailView) {
 						</thead>
 						<tbody>
 							for _, message := range view.Context.Before {
-								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false)
+								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false)
 							}
-							@messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true)
+							@messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true, false)
 							for _, message := range view.Context.After {
-								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false)
+								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false)
 							}
 						</tbody>
 					</table>

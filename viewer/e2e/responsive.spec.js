@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Phase 3d of docs/requirements/responsive-web-gui-v0.5.md: tables on narrow
+// screens (M-4, M-4a, M-7), inline expansion in the live view (M-5),
+// touch targets (T-1), theme before the first paint (A-2) and contrast (A-3).
+// Runs after flows.spec.js (the expansion test adds messages).
+
+const { test, expect } = require('@playwright/test');
+const { default: AxeBuilder } = require('@axe-core/playwright');
+const { addMessage, openUserMenu, signIn, watchConsole } = require('./helpers');
+
+const pages = ['/', '/messages', '/live', '/hosts', '/service', '/messages/10'];
+
+test('message table: secondary line on the iPad in portrait, columns on wider screens', async ({
+  page,
+}) => {
+  await page.goto('/messages');
+  await signIn(page);
+  const row = page.locator('.message-table tbody tr').first();
+
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(row.locator('td.col-facility')).toBeVisible();
+  await expect(row.locator('.msg-meta')).toBeHidden();
+  await expect(row.locator('.t-date')).toBeVisible();
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(row.locator('td.col-facility')).toBeHidden();
+  await expect(row.locator('td.col-tag')).toBeHidden();
+  await expect(row.locator('.msg-meta')).toBeVisible();
+  await expect(row.locator('.msg-meta')).toHaveText(/^\w+( · .+)?$/);
+  await expect(row.locator('.t-date')).toBeVisible();
+
+  // Hosts (M-7): the sender column gives way on the iPad in portrait.
+  await page.goto('/hosts');
+  await expect(page.locator('.host-table th.col-sender')).toBeHidden();
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.locator('.host-table th.col-sender')).toBeVisible();
+});
+
+test('message table: one stacked block per message on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/messages');
+  await signIn(page);
+  const row = page.locator('.message-table tbody tr').first();
+  await expect(page.locator('.message-table thead')).toHaveCSS('position', 'absolute');
+  await expect(row.locator('.t-date')).toBeHidden();
+  await expect(row.locator('.msg-meta')).toBeVisible();
+  const [time, host, severity, message] = await Promise.all(
+    ['.col-time', '.col-host', '.col-severity', '.col-message'].map((cell) =>
+      row.locator(cell).boundingBox(),
+    ),
+  );
+  // time, host and severity on the first line, the message below
+  expect(Math.abs(time.y - host.y)).toBeLessThan(6);
+  expect(Math.abs(time.y + time.height / 2 - (severity.y + severity.height / 2))).toBeLessThan(6);
+  expect(message.y).toBeGreaterThan(time.y + time.height - 1);
+  const scroll = await page.evaluate(
+    () => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+  );
+  expect(scroll).toBeLessThanOrEqual(0);
+});
+
+test('live view: a tap on the message shows the whole text and stays open', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto('/live');
+  await signIn(page);
+  await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
+  await addMessage(request, 'e2e-expand', 3, 'E2E first line\nE2E second line');
+  const row = page.locator('[data-live-rows] tr', { hasText: 'E2E first line' });
+  const toggle = row.locator('button.msg-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(row.locator('.msg-detail')).toBeHidden();
+
+  const leftBefore = await row.evaluate((tr) => tr.closest('.table-scroll').scrollLeft);
+  // tapped near its start, where a person sees it
+  await page.mouse.click(
+    ...(await toggle.boundingBox().then((box) => [box.x + 12, box.y + box.height / 2])),
+  );
+  await expect(page).toHaveURL(/\/live/); // the tap does not open the detail page
+  // the table does not jump sideways to the focused button
+  expect(await row.evaluate((tr) => tr.closest('.table-scroll').scrollLeft)).toBe(leftBefore);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(row.locator('.message-whole')).toBeVisible();
+  await expect(row.locator('.message-whole')).toHaveText('E2E first line\nE2E second line');
+  await expect(row.getByRole('link', { name: 'Open details ›' })).toBeVisible();
+
+  // New rows above it leave it open.
+  await addMessage(request, 'e2e-expand', 6, 'E2E arrives above');
+  await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E arrives above');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  // Keyboard: Enter folds it, Space opens it again.
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(row.locator('.message-whole')).toBeHidden();
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  await row.getByRole('link', { name: 'Open details ›' }).click();
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// T-1: below 75rem every control is at least 44 x 44 px. Links in running
+// text (sentences, field lists) are exempt as in WCAG 2.5.8; a hit area
+// widened by ::before counts.
+for (const viewport of [
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
+  { width: 375, height: 812 },
+]) {
+  test(`touch targets of at least 44 px at ${viewport.width} px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await signIn(page);
+    const problems = [];
+    for (const path of pages) {
+      await page.goto(path);
+      await page.waitForTimeout(400);
+      const small = await page.evaluate(() => {
+        const inline = 'p a, li a, dd a, .host-list a, .stat-sub a, .day-table a';
+        const px = (value) => (value.endsWith('px') ? parseFloat(value) : 0);
+        const found = [];
+        const controls = document.querySelectorAll(
+          'a[href], button, summary, input:not([type="hidden"]), select',
+        );
+        for (const el of controls) {
+          if (el.closest(inline) === el || el.closest('.skip, svg, .chart')) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const style = getComputedStyle(el);
+          if (style.visibility === 'hidden') continue;
+          const before = getComputedStyle(el, '::before');
+          let { width, height } = rect;
+          if (before.content !== 'none' && before.position === 'absolute') {
+            height += Math.max(0, -px(before.top)) + Math.max(0, -px(before.bottom));
+            width += Math.max(0, -px(before.left)) + Math.max(0, -px(before.right));
+          }
+          if (width < 43.5 || height < 43.5) {
+            found.push(
+              `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${el.textContent.trim().slice(0, 30)}" ${Math.round(width)}x${Math.round(height)}`,
+            );
+          }
+        }
+        return [...new Set(found)];
+      });
+      if (small.length) problems.push(`${path}: ${small.join(' | ')}`);
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
+test('the stored dark theme applies before app.js runs (no flash)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  await page.evaluate(() => localStorage.setItem('phylax-syslog-theme', 'dark'));
+  // Without app.js only the blocking theme.js in <head> can set the theme.
+  await page.route('**/static/app.js*', (route) => route.abort());
+  await page.goto('/messages', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.evaluate(() => localStorage.removeItem('phylax-syslog-theme'));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/hosts', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+for (const scheme of ['light', 'dark']) {
+  test(`colour contrast in the ${scheme} theme (axe-core)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/');
+    await signIn(page);
+    const problems = [];
+    for (const path of pages) {
+      await page.goto(path);
+      await page.waitForTimeout(400);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      if (path === '/messages') await openUserMenu(page);
+      const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      const violations = results.violations.flatMap((v) =>
+        v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary.split('\n').pop().trim()}`),
+      );
+      if (violations.length) problems.push(`${path}: ${violations.join(' | ')}`);
+    }
+    expect(problems).toEqual([]);
+  });
+}

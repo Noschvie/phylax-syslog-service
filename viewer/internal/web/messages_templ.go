@@ -362,7 +362,7 @@ func MessagesPage(meta PageMeta, view MessagesView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, message := range view.Page.Messages {
-				templ_7745c5c3_Err = messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

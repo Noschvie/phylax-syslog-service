@@ -48,7 +48,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 										<span class="host-state active">Active</span>
 									}
 								</td>
-								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) } title={ view.FormatDate(host.LastSeen) }>{ host.Ago }</time></td>
+								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) }>{ host.Ago }</time><span class="cell-sub">{ view.FormatDate(host.LastSeen) }</span></td>
 								<td class="col-sender">{ orDash(host.Sender) }</td>
 								<td class="col-facility" data-sort={ sortMillis(host.FirstSeen) }><time datetime={ host.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(host.FirstSeen) }</time></td>
 								<td class="num" data-sort={ sortCount(host.MessageCount) }>{ formatCount(host.MessageCount) }</td>

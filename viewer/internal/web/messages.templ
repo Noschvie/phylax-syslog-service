@@ -77,7 +77,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 					</thead>
 					<tbody>
 						for _, message := range view.Page.Messages {
-							@messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false)
+							@messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false, false)
 						}
 					</tbody>
 				</table>
