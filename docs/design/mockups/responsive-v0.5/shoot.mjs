@@ -39,15 +39,27 @@ const shots = [
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const errors = [];
 async function shot(url, w, theme, name, fn) {
-  const page = await browser.newPage({ viewport: { width: w, height: V[w] }, deviceScaleFactor: 1 });
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(name + ': ' + m.text()); });
+  const page = await browser.newPage({
+    viewport: { width: w, height: V[w] },
+    deviceScaleFactor: 1,
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(name + ': ' + m.text());
+  });
   page.on('requestfailed', (r) => errors.push(name + ': failed ' + r.url()));
   await page.goto(url);
   await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
-  if (w <= 1100) await page.evaluate(() => document.querySelectorAll('details.filter-panel').forEach((d) => d.removeAttribute('open')));
+  if (w <= 1100)
+    await page.evaluate(() =>
+      document.querySelectorAll('details.filter-panel').forEach((d) => d.removeAttribute('open')),
+    );
   if (fn) await fn(page);
   await page.evaluate(() => document.fonts.ready);
-  const m = await page.evaluate(() => ({ sw: document.scrollingElement.scrollWidth, cw: document.scrollingElement.clientWidth, tb: document.querySelector('.tb-in')?.getBoundingClientRect().height }));
+  const m = await page.evaluate(() => ({
+    sw: document.scrollingElement.scrollWidth,
+    cw: document.scrollingElement.clientWidth,
+    tb: document.querySelector('.tb-in')?.getBoundingClientRect().height,
+  }));
   await page.screenshot({ path: `${out}/${name}.png` });
   await page.close();
   return { name, hscroll: m.sw > m.cw, tb: m.tb };
@@ -56,15 +68,30 @@ const res = [];
 for (const [f, w, t, n] of shots) res.push(await shot('file://' + dir + '/' + f, w, t, n));
 if (process.env.TASMOFLEET_DIR) {
   const css = 'file://' + resolve(process.env.TASMOFLEET_DIR, 'internal/web/static/app.css');
-  const tf = readFileSync(join(dir, 'tasmofleet-reference.html'), 'utf8').replace('TASMOFLEET_CSS', css);
+  const tf = readFileSync(join(dir, 'tasmofleet-reference.html'), 'utf8').replace(
+    'TASMOFLEET_CSS',
+    css,
+  );
   const tmp = mkdtempSync(join(tmpdir(), 'tf-ref-'));
   writeFileSync(join(tmp, 'closed.html'), tf.replace('OPEN_ATTR', ''));
   writeFileSync(join(tmp, 'open.html'), tf.replace('OPEN_ATTR', 'open'));
-  res.push(await shot('file://' + join(tmp, 'open.html'), 1366, 'light', 'tasmofleet-ref-1366-light'));
-  res.push(await shot('file://' + join(tmp, 'closed.html'), 375, 'light', 'tasmofleet-ref-375-light'));
+  res.push(
+    await shot('file://' + join(tmp, 'open.html'), 1366, 'light', 'tasmofleet-ref-1366-light'),
+  );
+  res.push(
+    await shot('file://' + join(tmp, 'closed.html'), 375, 'light', 'tasmofleet-ref-375-light'),
+  );
 }
 // top bar fits on one line at exactly 45rem
 res.push(await shot('file://' + dir + '/messages.html', 720, 'light', 'messages-720-light'));
 await browser.close();
-for (const r of res) console.log(r.name.padEnd(32), r.hscroll ? 'HORIZONTAL PAGE SCROLL' : 'ok', r.tb ? 'top bar ' + r.tb + ' px' : '');
-if (errors.length) { console.log(errors.join('\n')); process.exitCode = 1; }
+for (const r of res)
+  console.log(
+    r.name.padEnd(32),
+    r.hscroll ? 'HORIZONTAL PAGE SCROLL' : 'ok',
+    r.tb ? 'top bar ' + r.tb + ' px' : '',
+  );
+if (errors.length) {
+  console.log(errors.join('\n'));
+  process.exitCode = 1;
+}

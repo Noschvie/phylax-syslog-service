@@ -32,6 +32,18 @@ export default [
     },
   },
   {
+    // Mockup tools: Node scripts whose page.evaluate callbacks run in the browser.
+    files: ['docs/design/mockups/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+      },
+    },
+  },
+  {
     files: ['test/**/*.js'],
     languageOptions: {
       globals: {
