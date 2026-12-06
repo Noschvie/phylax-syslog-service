@@ -36,7 +36,12 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: ['**/flows.spec.js', '**/responsive.spec.js', '**/live-recovery.spec.js'],
+      testMatch: [
+        '**/flows.spec.js',
+        '**/responsive.spec.js',
+        '**/live-recovery.spec.js',
+        '**/wcag-contrast.spec.js',
+      ],
     },
     // Visual regression tests, only in the pinned container (README.md): the
     // reference viewports of docs/requirements/responsive-web-gui-v0.5.md,

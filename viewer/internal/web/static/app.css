@@ -401,7 +401,7 @@ dialog.sheet {
 .crumbs a { color: var(--muted); }
 @media (hover: hover) { .crumbs a:hover { color: var(--accent); } }
 .crumbs [aria-current] { color: var(--ink); font-weight: 500; }
-.crumb-separator { color: var(--line-strong); }
+.crumb-separator { color: var(--subtle); }
 
 /* Tablet and phone: 44 px touch targets for the shell (T-1); the drawn
    size of the top-bar entries stays, their hit area grows. */
@@ -644,13 +644,13 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	width: 100%;
 	min-height: var(--ctl);
 	padding: 6px 9px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--control-border); /* 3:1 against the card (A-3) */
 	border-radius: 6px;
 	background: var(--surface);
 	color: var(--ink);
 	font: 400 var(--fs-body) var(--font-sans);
 }
-.field input:focus, .field select:focus { outline: 2px solid var(--accent-line); border-color: var(--accent); }
+.field input:focus, .field select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .filter-actions { display: flex; gap: 8px; }
 .button {
 	display: inline-flex;
@@ -667,8 +667,9 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	cursor: pointer;
 }
 @media (hover: hover) { .button:hover { filter: brightness(.96); } }
-.button.secondary { border-color: var(--line); background: var(--surface); color: var(--muted); font-weight: 500; }
-@media (hover: hover) { .button.secondary:hover { border-color: var(--line-strong); color: var(--ink); } }
+.button.secondary { border-color: var(--control-border); background: var(--surface); color: var(--muted); font-weight: 500; } /* outlined: 3:1 boundary (A-3) */
+/* hover keeps the 3:1 border and changes the fill, as in TasmoFleet */
+@media (hover: hover) { .button.secondary:hover { background: var(--surface-soft); color: var(--ink); } }
 .button.disabled { border-color: var(--line); background: var(--surface-soft); color: var(--subtle); cursor: default; pointer-events: none; }
 
 /* Filter panel: <details> around the filter form. Above 68.75rem (1100 px) it is always
@@ -884,7 +885,7 @@ h1 { margin-bottom: 5px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .message-prefix { margin-bottom: 0; border-bottom-right-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
 .message-prefix + .message-json { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .message-json { white-space: pre; overflow-wrap: normal; }
-.message-full:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.message-full:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* off-screen text area for copying without the Clipboard API (plain HTTP) */
 .copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
 
@@ -1095,7 +1096,7 @@ dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
 	font-weight: 500;
 	cursor: pointer;
 }
-.delete-dialog button.secondary { background-color: var(--surface); color: var(--ink); }
+.delete-dialog button.secondary { border-color: var(--control-border); background-color: var(--surface); color: var(--ink); }
 @media (hover: hover) { .delete-dialog button.secondary:hover { background-color: var(--surface-soft); } }
 .delete-dialog button.danger { border-color: var(--bad); background-color: var(--bad); color: var(--surface); }
 .delete-dialog button:disabled { cursor: not-allowed; opacity: 0.5; }
