@@ -12,7 +12,7 @@
 
 | # | Criterion | Result | Evidence |
 | --- | --- | --- | --- |
-| 1 | All **M** requirements implemented | ✅ | Section 2; one deviation on F-3 (section 3) |
+| 1 | All **M** requirements implemented | ✅ | Section 2; F-3 as reworded in v0.6 (D-17, section 3) |
 | 2 | All Playwright projects of section 7.1 pass | ⚠️ | `chromium` 37/37 and `base-path` 5/5 pass; the seven `visual-*` projects (105 screenshots, including WebKit on both iPad viewports) are written but their baselines are not created yet (section 4) |
 | 3 | No horizontal page scroll, no clipped control, top bar on one line | ✅ | `flows.spec.js`: *shell at 1920/1180/820/720/375 px*; `responsive.spec.js`: phone block layout |
 | 4 | 44 px check at 820 and 1180 px | ✅ | `responsive.spec.js`: *touch targets of at least 44 px* at 820, 1180 and 375 px, every page |
@@ -58,7 +58,7 @@
 | P-1 to P-6 | ✅ | merged before v0.5; `base-path.spec.js`, Go tests of the base path |
 | F-1 | ⚠️ | not measured on the reference host (section 5) |
 | F-2 | ✅ / ⚠️ | met in Chromium on the test machine (section 3); reference host open |
-| F-3 | ⚠️ | no new runtime dependency; size see section 3 |
+| F-3 | ✅ | v0.6 wording (D-17): no new runtime dependency; own scripts 31.8 KB of 50 KB; versioned URLs, one-year cache (section 3) |
 | D-12 / M-4a | ✅ | flow *one stacked block per message on a phone* |
 
 Should requirements: S-6a (phone drawer, phase 3e), S-10, S-11 (not needed, the top bar fits at 720 px), L-5, M-6 (partly: the collapsed filter names the filters instead of counting them), M-7, R-6, R-7, T-4 are implemented.
@@ -83,7 +83,7 @@ Limit: no task over 200 ms, at most `data-live-max` (100) rows. Met.
 | `htmx.min.js` | 52.2 KB | 52.2 KB |
 | **Total** | **76.3 KB** | **84.0 KB** |
 
-The viewer's own scripts are 31.8 KB. Counted together with htmx the total exceeds the 80 KB of F-3 by 4 KB; most of `app.js` is comments. Decision needed (section 6).
+The viewer's own scripts are 31.8 KB. Counted together with htmx the total is 84 KB, 4 KB above the 80 KB that F-3 set in v0.5. Decision D-17 in [v0.6](responsive-web-gui-v0.6.md) limits the viewer's own scripts to 50 KB uncompressed, comments included, with htmx outside the limit: met, without a code change.
 
 ## 4. Visual Regression Tests
 
@@ -100,8 +100,7 @@ A trial run of the five Chromium projects outside the container passed and the s
 | F-1 and F-2 on `hadersdorf` (criterion 8) | With the production database: `curl -s -o /dev/null -w '%{time_total}\n' <VIEWER_URL>/messages` (target below 0.2 s), live latency with a test message (target 2 s), `docker stats phylax-syslog-viewer` (target below 50 MB) |
 | Server restart (criterion 6) | Manual: open *Live*, restart the viewer container, check that *Reconnecting…* turns into *Live* within 5 s and new messages appear once |
 | iPad in Safari | Manual: live view after switching apps and after locking the iPad; drawer and touch targets |
-| F-3 | Decision in section 6 |
 
-## 6. Decisions Needed
+## 6. Decisions
 
-- **F-3:** count htmx in the 80 KB (then shorten the comments of `app.js` by about 4 KB) or read F-3 as the viewer's own scripts (31.8 KB, met).
+- **F-3** (6 December 2026): the requirement was changed, not the code – D-17 in [responsive-web-gui-v0.6.md](responsive-web-gui-v0.6.md). Removing comments or adding a minification step was rejected; TasmoFleet also ships commented scripts and relies on versioned, cached URLs.
