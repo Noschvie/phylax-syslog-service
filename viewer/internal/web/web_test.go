@@ -162,7 +162,7 @@ func TestServicePageShowsHealthChecks(t *testing.T) {
 		"Health checks", "Degraded", "Version 2026.12.01.3",
 		"listening", "last run failed",
 		// refreshes itself while the page is open
-		`hx-get="/service" hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" data-refresh="30"`,
+		`hx-get="/service" hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="30"`,
 	)
 	// checks are sorted by name
 	if strings.Index(body, "retention") > strings.Index(body, "udp") {
