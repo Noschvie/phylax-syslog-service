@@ -156,6 +156,44 @@ for (const viewport of [
   });
 }
 
+// R-8 (v0.6, #145): pause control, state and held count on the left, the
+// row count on the right; one line at 820 px and wider, at 375 px the bar
+// wraps without leaving the panel.
+for (const viewport of [
+  { width: 1180, height: 820 },
+  { width: 820, height: 1180 },
+  { width: 375, height: 812 },
+]) {
+  test(`live bar: pause next to the state at ${viewport.width} px`, async ({ page }) => {
+    const problems = watchConsole(page);
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await signIn(page);
+    await page.goto('/live');
+    await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.locator('[data-live-status-text]')).toHaveText('Paused');
+    const box = await page.locator('.live-bar').evaluate((bar) => {
+      const rect = (selector) => bar.querySelector(selector).getBoundingClientRect();
+      const pause = rect('[data-live-pause]');
+      const state = rect('[data-live-status]');
+      const count = rect('[data-live-count]');
+      const own = bar.getBoundingClientRect();
+      return {
+        pauseFirst: pause.right <= state.left,
+        countRight: Math.abs(own.right - count.right) < 20,
+        oneLine: Math.abs((pause.top + pause.bottom) / 2 - (count.top + count.bottom) / 2) < 4,
+        inside: pause.left >= own.left && count.right <= own.right,
+      };
+    });
+    expect(box.pauseFirst).toBe(true);
+    expect(box.countRight).toBe(true);
+    expect(box.inside).toBe(true);
+    if (viewport.width >= 820) expect(box.oneLine).toBe(true);
+    expect(problems).toEqual([]);
+  });
+}
+
 test('the stored dark theme applies before app.js runs (no flash)', async ({ page }) => {
   await page.goto('/');
   await signIn(page);

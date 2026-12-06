@@ -147,6 +147,40 @@ func TestLivePage(t *testing.T) {
 	)
 }
 
+// R-8: the pause control stands before the state, the held count after it
+// and outside the live region; the row count is the last item of the bar.
+func TestLiveBarOrder(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	_, body := get(t, h, "/live")
+	start := strings.Index(body, `<div class="pager live-bar">`)
+	if start < 0 {
+		t.Fatal("no live bar")
+	}
+	bar := body[start:]
+	bar = bar[:strings.Index(bar, `<div class="table-scroll">`)]
+	order := []string{
+		`<span class="live-state">`,
+		`data-live-pause aria-pressed="false"`,
+		`<span data-live-pause-label>Pause</span>`,
+		`data-live-status aria-live="polite"`,
+		`<span class="live-pending" data-live-pending hidden></span>`,
+		`data-live-reconnect hidden>Reconnect</button>`,
+		`<span class="live-count" data-live-count></span>`,
+	}
+	last := -1
+	for _, part := range order {
+		i := strings.Index(bar, part)
+		if i <= last {
+			t.Fatalf("%q missing or out of order in the live bar:\n%s", part, bar)
+		}
+		last = i
+	}
+	status := bar[strings.Index(bar, `data-live-status`):]
+	if live := status[:strings.Index(status, "</span></span>")]; strings.Contains(live, "data-live-pending") {
+		t.Error("the held count is inside the live region")
+	}
+}
+
 // sseEvent is one parsed server-sent event.
 type sseEvent struct {
 	id   string

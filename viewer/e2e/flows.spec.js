@@ -274,12 +274,26 @@ test('live view shows new messages and pauses', async ({ page, request }) => {
   await addMessage(request, 'e2e-host', 3, 'E2E live message');
   await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E live message');
 
+  // R-8: the pause control and the count of held messages stand next to the
+  // state; the right-hand count stays the rows in the table.
+  const pause = page.locator('[data-live-pause]');
+  const count = page.locator('[data-live-count]');
+  const pending = page.locator('[data-live-pending]');
+  await expect(count).toHaveText('15 messages');
+  await expect(pending).toBeHidden();
   await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
+  await expect(pause).toHaveAccessibleName('Resume');
+  await expect(page.locator('[data-live-status-text]')).toHaveText('Paused');
   await addMessage(request, 'e2e-host', 3, 'E2E while paused');
-  await expect(page.locator('[data-live-count]')).toHaveText('1 new while paused');
+  await expect(pending).toHaveText('· 1 new');
+  await expect(count).toHaveText('15 messages');
   await expect(page.locator('[data-live-rows]')).not.toContainText('E2E while paused');
   await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'false');
+  await expect(pending).toBeHidden();
   await expect(page.locator('[data-live-rows] tr').first()).toContainText('E2E while paused');
+  await expect(count).toHaveText('16 messages');
 
   // Filter: only errors and worse of e2e-host (new host: reload the list).
   await page.reload();

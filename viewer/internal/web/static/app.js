@@ -113,7 +113,9 @@
 		const statusText = panel.querySelector("[data-live-status-text]");
 		const indicator = status.querySelector(".status-indicator");
 		const count = panel.querySelector("[data-live-count]");
+		const pending = panel.querySelector("[data-live-pending]");
 		const pauseButton = panel.querySelector("[data-live-pause]");
+		const pauseLabel = pauseButton.querySelector("[data-live-pause-label]");
 		const reconnectButton = panel.querySelector("[data-live-reconnect]");
 		const maxRows = Number(panel.dataset.liveMax) || 100;
 		// Rows already on the page (back/forward cache) give the id to resume from.
@@ -143,16 +145,25 @@
 			statusText.textContent = text;
 			indicator.className = "status-indicator " + kind;
 			if (reconnectButton) reconnectButton.hidden = ready !== EventSource.CLOSED;
+			// R-8: nothing to pause while the stream is closed.
+			pauseButton.disabled = ready === EventSource.CLOSED;
 		};
+		// R-8: Pause while running, Resume (emphasised by app.css through
+		// aria-pressed) while paused.
+		const showPause = () => {
+			pauseLabel.textContent = state.paused ? "Resume" : "Pause";
+			pauseButton.setAttribute("aria-pressed", String(state.paused));
+		};
+		// R-8: the right-hand count is always the rows in the table; the count
+		// of messages held back while paused stands next to the state.
 		const updateCount = () => {
 			const shown = rows.rows.length;
 			empty.hidden = shown > 0 || state.pending.length > 0;
-			if (state.paused && state.pending.length > 0) {
-				// R-7: the cap of data-live-max is reached ("100+").
-				count.textContent = (state.capped ? maxRows + "+" : state.pending.length) + " new while paused";
-			} else {
-				count.textContent = shown === 1 ? "1 message" : shown + " messages";
-			}
+			count.textContent = shown === 1 ? "1 message" : shown + " messages";
+			const held = state.paused && state.pending.length > 0;
+			pending.hidden = !held;
+			// R-7: the cap of data-live-max is reached ("100+").
+			pending.textContent = held ? "· " + (state.capped ? maxRows + "+" : state.pending.length) + " new" : "";
 		};
 		// The newest row is at the top. While the user has scrolled down in
 		// the table, new rows must not push the rows they read out of view:
@@ -205,12 +216,10 @@
 		};
 
 		// Restored from the back/forward cache, the buttons show their old state.
-		pauseButton.textContent = "Pause";
-		pauseButton.setAttribute("aria-pressed", "false");
+		showPause();
 		pauseButton.addEventListener("click", () => {
 			state.paused = !state.paused;
-			pauseButton.textContent = state.paused ? "Resume" : "Pause";
-			pauseButton.setAttribute("aria-pressed", String(state.paused));
+			showPause();
 			if (!state.paused) {
 				state.pending.forEach(insert);
 				state.pending = [];
