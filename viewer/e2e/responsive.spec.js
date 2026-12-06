@@ -3,7 +3,8 @@
 
 // Phase 3d of docs/requirements/responsive-web-gui-v0.5.md: tables on narrow
 // screens (M-4, M-4a, M-7), inline expansion in the live view (M-5),
-// touch targets (T-1), theme before the first paint (A-2) and contrast (A-3);
+// touch targets (T-1), theme before the first paint (A-2) and contrast (A-3,
+// with wcag-contrast.spec.js);
 // v0.6: sign-in and access denied centred (S-12).
 // Runs after flows.spec.js (the expansion test adds messages).
 
@@ -276,6 +277,23 @@ for (const scheme of ['light', 'dark']) {
         v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary.split('\n').pop().trim()}`),
       );
       if (violations.length) problems.push(`${path}: ${violations.join(' | ')}`);
+      // axe-core cannot decide some nodes (semi-transparent or overlapping
+      // grounds). wcag-contrast.spec.js measures every visible text node as
+      // painted, so such a node is covered when it holds text of its own;
+      // one without (text only from CSS content) is not, and fails (A-3).
+      const incomplete = results.incomplete.flatMap((v) => v.nodes.map((n) => n.target[0]));
+      const uncovered = await page.evaluate((targets) => {
+        const out = [];
+        for (const target of targets) {
+          const el = document.querySelector(target);
+          if (!el) continue;
+          const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+          const inner = el.querySelector('*') && el.textContent.trim();
+          if (!own && !inner) out.push(target);
+        }
+        return out;
+      }, incomplete);
+      if (uncovered.length) problems.push(`${path}: not measured: ${uncovered.join(' | ')}`);
     }
     expect(problems).toEqual([]);
   });
