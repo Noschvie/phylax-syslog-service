@@ -237,7 +237,7 @@ func LivePage(meta PageMeta, view LiveView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\"><div class=\"pager live-bar\"><span class=\"live-status\" data-live-status aria-live=\"polite\"><span class=\"status-indicator muted\"></span><span data-live-status-text>Connecting…</span></span> <span class=\"pager-links\"><span class=\"live-count\" data-live-count></span> <button class=\"button secondary\" type=\"button\" data-live-pause>Pause</button></span></div><div class=\"table-scroll\"><table class=\"message-table\"><thead>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\"><div class=\"pager live-bar\"><span class=\"live-state\"><span class=\"live-status\" data-live-status aria-live=\"polite\"><span class=\"status-indicator muted\"></span><span data-live-status-text>Connecting…</span></span><button class=\"button small\" type=\"button\" data-live-reconnect hidden>Reconnect</button></span> <span class=\"pager-links\"><span class=\"live-count\" data-live-count></span> <button class=\"button secondary\" type=\"button\" data-live-pause>Pause</button></span></div><div class=\"table-scroll\"><table class=\"message-table\"><thead>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

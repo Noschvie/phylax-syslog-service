@@ -47,7 +47,11 @@ templ LivePage(meta PageMeta, view LiveView) {
 		</details>
 		<section class="info-panel panel table-panel" aria-label="Live messages" data-live-stream={ string(appURL(ctx, view.StreamURL())) } data-live-max={ fmt.Sprint(view.MaxRows) }>
 			<div class="pager live-bar">
-				<span class="live-status" data-live-status aria-live="polite"><span class="status-indicator muted"></span><span data-live-status-text>Connecting…</span></span>
+				<span class="live-state">
+					<span class="live-status" data-live-status aria-live="polite"><span class="status-indicator muted"></span><span data-live-status-text>Connecting…</span></span>
+					// shown when the stream is closed (R-4); app.js opens it again
+					<button class="button small" type="button" data-live-reconnect hidden>Reconnect</button>
+				</span>
 				<span class="pager-links">
 					<span class="live-count" data-live-count></span>
 					<button class="button secondary" type="button" data-live-pause>Pause</button>
