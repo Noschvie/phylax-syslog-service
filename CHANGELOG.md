@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **TasmoFleet app shell in the viewer, more room for the tables** (responsive web GUI v0.5, phase 3c): the sidebar is gone. A top bar as in TasmoFleet design v2 lists the five pages and ends with a user menu: name and role, the theme as *Light / Dark / Auto* (Auto follows the system, also when it changes) and *Sign out*; without Keycloak it shows the *No sign-in* notice with its explanation as text instead of a tooltip. The content is no longer capped at 1200 px but uses the width up to 1640 px with fluid margins, so at 1920 px about twice as much of a message is visible, and on the iPad in portrait the message column is in view again. Below 45rem (720 px) the pages move into a second header row that scrolls sideways. A skip link (*Skip to content*) is the first Tab stop. Breadcrumbs only on the message detail page (*Messages / #id*, back to the list as it was filtered). The neutral colours follow TasmoFleet v2; the severity colours are unchanged. All breakpoints are now rem values from one list (720, 900, 1100, 1200 and 1600 px). The sign-in and access-denied pages show no page links.
+
 2026-12-06
 ----------
 

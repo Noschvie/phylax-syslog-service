@@ -1,22 +1,70 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Phylax Syslog Viewer - theme toggle, as in the PMSS API Tester
+// Phylax Syslog Viewer - browser scripts
 
+// Theme (A-1, A-5): the segmented control Light / Dark / Auto in the user
+// menu. Light and Dark are stored in localStorage; Auto removes the key and
+// follows the system (prefers-color-scheme), also when it changes while the
+// page is open. The menu is rendered with Auto pressed; sync() marks the
+// stored choice after every load and boosted navigation.
 (() => {
 	const root = document.documentElement;
-	const savedTheme = localStorage.getItem("phylax-syslog-theme");
-	if (savedTheme === "light" || savedTheme === "dark") {
-		root.dataset.theme = savedTheme;
-	}
+	const key = "phylax-syslog-theme";
+	const system = window.matchMedia("(prefers-color-scheme: dark)");
+	const stored = () => {
+		try {
+			const value = localStorage.getItem(key);
+			return value === "light" || value === "dark" ? value : "auto";
+		} catch {
+			return "auto";
+		}
+	};
+	const apply = () => {
+		const choice = stored();
+		root.dataset.theme = choice === "auto" ? (system.matches ? "dark" : "light") : choice;
+		for (const button of document.querySelectorAll("[data-theme-choice]")) {
+			button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
+		}
+		for (const note of document.querySelectorAll("[data-theme-note]")) note.hidden = choice !== "auto";
+	};
 
+	apply();
+	document.addEventListener("DOMContentLoaded", apply);
+	document.addEventListener("htmx:afterSettle", apply);
+	system.addEventListener("change", apply);
 	document.addEventListener("click", (event) => {
 		const target = event.target;
 		if (!(target instanceof Element)) return;
-		const toggle = target.closest(".theme-toggle");
-		if (!toggle) return;
-		const theme = root.dataset.theme === "dark" ? "light" : "dark";
-		root.dataset.theme = theme;
-		localStorage.setItem("phylax-syslog-theme", theme);
+		const button = target.closest("[data-theme-choice]");
+		if (!button) return;
+		try {
+			if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
+			else localStorage.setItem(key, button.dataset.themeChoice);
+		} catch {
+			// storage unavailable: the choice lasts for this page only
+			root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+			return;
+		}
+		apply();
+	});
+})();
+
+// Menus (S-4): <details data-menu> opens without JavaScript; this closes it
+// on Escape (focus back on its button) and on a click outside it.
+(() => {
+	const openMenus = () => document.querySelectorAll("details[data-menu][open]");
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape") return;
+		for (const menu of openMenus()) {
+			menu.open = false;
+			menu.querySelector("summary")?.focus();
+		}
+	});
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		for (const menu of openMenus()) {
+			if (!(target instanceof Node) || !menu.contains(target)) menu.open = false;
+		}
 	});
 })();
 
@@ -206,12 +254,12 @@
 	document.addEventListener("visibilitychange", tick);
 })();
 
-// Filter panel (messages, live): above 1100 px always open. Below, collapsed
+// Filter panel (messages, live): above 68.75rem (1100 px) always open. Below, collapsed
 // by default; the last state is kept per page in localStorage. "Apply"
 // collapses it, so the messages are visible at once. A failed query
 // (data-filter-keep-open) keeps it open.
 (() => {
-	const narrow = window.matchMedia("(max-width: 1100px)");
+	const narrow = window.matchMedia("(max-width: 68.75rem)");
 	const prefix = "phylax-syslog-filter-";
 	// State set by this script; toggle events with this state are not the user's.
 	const expected = new WeakMap();

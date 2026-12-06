@@ -73,13 +73,30 @@ async function deleteHost(page, host, variant) {
   return dialog;
 }
 
+// A page of the top bar (header navigation "Main").
 function nav(page, name) {
   return page
-    .locator('aside[aria-label="Main navigation"]')
+    .locator('header.top')
+    .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name, exact: true });
 }
 
+// Opens the user menu at the right end of the top bar.
+async function openUserMenu(page) {
+  const menu = page.locator('details.usermenu');
+  if (!(await menu.evaluate((el) => el.open))) await menu.locator('summary').click();
+  return menu;
+}
+
+// Signs out through the user menu.
+async function signOut(page) {
+  const menu = await openUserMenu(page);
+  await menu.getByRole('button', { name: 'Sign out' }).click();
+}
+
 module.exports = {
+  openUserMenu,
+  signOut,
   watchConsole,
   signIn,
   addMessage,
