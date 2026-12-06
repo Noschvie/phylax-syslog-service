@@ -816,6 +816,8 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .live-filter { grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1.6fr) auto; }
 .live-bar { border-top: 0; border-bottom: 1px solid var(--line); }
 .live-status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 500; }
+.live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.button[hidden] { display: none; }
 .live-count { align-self: center; font-family: var(--font-mono); }
 .message-table tr.live-new td { animation: live-flash 1.6s ease-out; }
 @keyframes live-flash { from { background: var(--accent-soft); } to { background: transparent; } }

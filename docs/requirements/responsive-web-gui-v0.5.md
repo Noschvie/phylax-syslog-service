@@ -330,7 +330,7 @@ The refinement is complete when:
 | 3b | Live view robustness (section 4.3) | merged PR |
 | 3c | App shell and navigation (section 4.1, without S-6a) | ✅ merged (#139) |
 | 3e | Phone shell S-6a (optional, after 3c) | merged PR |
-| 3d | Tables, touch, themes (sections 4.2, 4.4, 4.5) | merged PR |
+| 3d | Tables, touch, themes (sections 4.2, 4.4, 4.5) | ✅ merged (#140) |
 | 4 | Playwright projects and new flows (section 7), validation against section 8 | test report in `docs/`, updated screenshots |
 
 3a, 3b and 3c are independent and can be reviewed separately; 3d and 3e build on 3c (tokens, breakpoints, menu components).

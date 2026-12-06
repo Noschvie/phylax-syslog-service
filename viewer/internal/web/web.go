@@ -491,7 +491,14 @@ func (h *handler) liveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	last, backlogErr := h.backlog(ctx, stream, filter, r.Header.Get("Last-Event-ID"))
+	// The browser sends Last-Event-ID when it reconnects by itself; a stream
+	// the page opens again (back/forward cache, wake-up, Reconnect) passes the
+	// last id it received as ?after= (R-2 to R-4).
+	lastID := r.Header.Get("Last-Event-ID")
+	if lastID == "" {
+		lastID = r.URL.Query().Get("after")
+	}
+	last, backlogErr := h.backlog(ctx, stream, filter, lastID)
 	if backlogErr != nil {
 		if ctx.Err() == nil {
 			h.Logger.Warn("live backlog failed", "error", backlogErr)
@@ -545,17 +552,21 @@ const (
 )
 
 // backlog sends the matching messages after lastEventID, or among the latest
-// liveBackfill messages on a first connection. It returns the highest id read.
+// liveBackfill messages on a first connection or after a longer gap. It returns the highest id read.
 func (h *handler) backlog(ctx context.Context, stream *eventStream, filter live.Filter, lastEventID string) (int64, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
+	latest, err := h.Store.LatestID(queryCtx)
+	if err != nil {
+		return 0, err
+	}
+	// Without a last id, or after a gap longer than the backfill (a tablet
+	// that slept for hours), the stream starts with the latest messages: the
+	// page keeps only data-live-max rows anyway.
 	after, err := strconv.ParseInt(lastEventID, 10, 64)
-	if err != nil || after < 0 {
-		latest, err := h.Store.LatestID(queryCtx)
-		if err != nil {
-			return 0, err
-		}
+	// An id above the latest (database replaced) starts there too.
+	if err != nil || after < 0 || after < latest-liveBackfill || after > latest {
 		after = max(latest-liveBackfill, 0)
 	}
 	last := after

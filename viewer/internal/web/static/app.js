@@ -72,12 +72,20 @@
 // the newest is inserted at the top, the table keeps data-live-max rows.
 // hx-boost swaps the page body, so the stream is closed before every swap
 // and opened again when the new content contains a live panel.
+//
+// The stream is opened again without a page reload (R-2 to R-4) after a
+// back/forward cache restore (pageshow), when the tab becomes visible and
+// the stream was closed (an iPad waking up), and with the Reconnect button.
+// It passes the newest id on the page as ?after=, so the server sends what
+// arrived in between and no row appears twice. States (R-5): Connecting,
+// Live, Paused, Reconnecting, Disconnected.
 (() => {
 	let current = null;
 
 	function close() {
 		if (current) {
-			current.source.close();
+			current.source?.close();
+			current.listeners.abort();
 			current = null;
 		}
 	}
@@ -106,20 +114,45 @@
 		const indicator = status.querySelector(".status-indicator");
 		const count = panel.querySelector("[data-live-count]");
 		const pauseButton = panel.querySelector("[data-live-pause]");
+		const reconnectButton = panel.querySelector("[data-live-reconnect]");
 		const maxRows = Number(panel.dataset.liveMax) || 100;
-		const state = { panel, source: new EventSource(panel.dataset.liveStream), paused: false, pending: [] };
+		// Rows already on the page (back/forward cache) give the id to resume from.
+		let lastID = 0;
+		for (const row of rows.rows) lastID = Math.max(lastID, Number(row.dataset.id) || 0);
+		const state = {
+			panel,
+			source: null,
+			listeners: new AbortController(),
+			paused: false,
+			pending: [],
+			capped: false,
+			opened: false,
+		};
 		current = state;
+		const signal = state.listeners.signal;
 
-		const setStatus = (text, kind) => {
+		const render = () => {
+			const ready = state.source ? state.source.readyState : EventSource.CLOSED;
+			let text = "Disconnected";
+			let kind = "fail";
+			if (ready === EventSource.OPEN) {
+				[text, kind] = state.paused ? ["Paused", "muted"] : ["Live", ""];
+			} else if (ready === EventSource.CONNECTING) {
+				[text, kind] = state.opened ? ["Reconnecting…", "degraded"] : ["Connecting…", "muted"];
+			}
 			statusText.textContent = text;
 			indicator.className = "status-indicator " + kind;
+			if (reconnectButton) reconnectButton.hidden = ready !== EventSource.CLOSED;
 		};
 		const updateCount = () => {
 			const shown = rows.rows.length;
 			empty.hidden = shown > 0 || state.pending.length > 0;
-			count.textContent = state.paused && state.pending.length > 0
-				? state.pending.length + " new while paused"
-				: shown === 1 ? "1 message" : shown + " messages";
+			if (state.paused && state.pending.length > 0) {
+				// R-7: the cap of data-live-max is reached ("100+").
+				count.textContent = (state.capped ? maxRows + "+" : state.pending.length) + " new while paused";
+			} else {
+				count.textContent = shown === 1 ? "1 message" : shown + " messages";
+			}
 		};
 		// The newest row is at the top. While the user has scrolled down in
 		// the table, new rows must not push the rows they read out of view:
@@ -135,21 +168,45 @@
 			while (rows.rows.length > maxRows) rows.lastElementChild.remove();
 		};
 
-		state.source.addEventListener("open", () => setStatus("Live", ""));
-		state.source.addEventListener("error", () => {
-			setStatus(state.source.readyState === EventSource.CLOSED ? "Disconnected – reload the page" : "Reconnecting…", "degraded");
-		});
-		state.source.addEventListener("message", (event) => {
-			const row = parseRow(event.data);
-			if (!row) return;
-			if (state.paused) {
-				state.pending.push(row);
-				if (state.pending.length > maxRows) state.pending.shift();
-			} else {
-				insert(row);
-			}
-			updateCount();
-		});
+		const connect = () => {
+			state.source?.close();
+			let url = panel.dataset.liveStream;
+			if (lastID > 0) url += (url.includes("?") ? "&" : "?") + "after=" + lastID;
+			const source = new EventSource(url);
+			state.source = source;
+			source.addEventListener("open", () => {
+				state.opened = true;
+				render();
+			});
+			// CONNECTING: the browser retries by itself; CLOSED: the server
+			// refused the stream, only Reconnect, a wake-up or a reload help.
+			source.addEventListener("error", render);
+			source.addEventListener("message", (event) => {
+				const id = Number(event.lastEventId);
+				if (id > lastID) lastID = id;
+				const row = parseRow(event.data);
+				if (!row) return;
+				if (state.paused) {
+					if (state.pending.some((pending) => pending.dataset.id === row.dataset.id)) return;
+					state.pending.push(row);
+					if (state.pending.length > maxRows) {
+						state.pending.shift();
+						state.capped = true;
+					}
+				} else {
+					insert(row);
+				}
+				updateCount();
+			});
+			render();
+		};
+		const reconnectIfClosed = () => {
+			if (current === state && (!state.source || state.source.readyState === EventSource.CLOSED)) connect();
+		};
+
+		// Restored from the back/forward cache, the buttons show their old state.
+		pauseButton.textContent = "Pause";
+		pauseButton.setAttribute("aria-pressed", "false");
 		pauseButton.addEventListener("click", () => {
 			state.paused = !state.paused;
 			pauseButton.textContent = state.paused ? "Resume" : "Pause";
@@ -157,12 +214,20 @@
 			if (!state.paused) {
 				state.pending.forEach(insert);
 				state.pending = [];
+				state.capped = false;
 			}
-			if (state.source.readyState === EventSource.OPEN) {
-				setStatus(state.paused ? "Paused" : "Live", state.paused ? "muted" : "");
-			}
+			render();
 			updateCount();
-		});
+		}, { signal });
+		reconnectButton?.addEventListener("click", () => {
+			state.opened = false;
+			connect();
+		}, { signal });
+		document.addEventListener("visibilitychange", () => {
+			if (document.visibilityState === "visible") reconnectIfClosed();
+		}, { signal });
+
+		connect();
 		updateCount();
 	}
 
@@ -170,6 +235,10 @@
 	document.addEventListener("htmx:beforeSwap", close);
 	document.addEventListener("htmx:afterSettle", open);
 	window.addEventListener("pagehide", close);
+	// Back/forward cache: the page comes back with its rows but no stream.
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) open();
+	});
 })();
 
 // List pages: the table scrolls inside its panel. Opening a row (detail page)
