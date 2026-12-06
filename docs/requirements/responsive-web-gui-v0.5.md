@@ -2,7 +2,7 @@
 
 **Version:** 0.5
 **Date:** 6 December 2026
-**Status:** Approved – D-1 to D-11 taken (D-7 to D-11 on 6 December 2026); D-12 proposed with the phase 2 mockups (section 9)
+**Status:** Approved – all decisions taken (section 9); D-7 to D-12 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
 **Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
 
@@ -168,7 +168,7 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | M-2 | M | Desktop, laptop and tablet: dense table, one line per message; the message column shows the whole line and the table scrolls sideways inside its panel (existing, PR #111). |
 | M-3 | M | Severity badge always with text label; colours per section 5. |
 | M-4 | M | Below the component breakpoint 56.25rem (iPad portrait) facility and tag move from their own columns into a secondary line below the message text, in the subtle text colour (D-3). Below 45rem see M-4a. |
-| M-4a | S | Proposed (D-12): below 45rem each message is a stacked block instead of a table row: time without the date, host and severity on the first line, the message on one line with ellipsis, facility and tag as the secondary line of M-4 (fixes G-14). |
+| M-4a | S | Below 45rem (D-12) each message is a stacked block instead of a table row: time without the date, host and severity on the first line, the message on one line with ellipsis, facility and tag as the secondary line of M-4 (fixes G-14). |
 | M-5 | M | The full message text is reachable without hover. Message list: the time link opens the detail page (existing, D-4). Live view: a tap on the message cell expands the row inline to the full text (`white-space: pre-wrap`) with a link to the detail page; a second tap collapses it (D-4). |
 | M-5a | M | The inline expansion is a `<button>` with `aria-expanded`, works with keyboard (Enter/Space) and survives new rows being inserted above it. |
 | M-6 | S | Filter bar on iPad portrait collapsible; collapsed state shows the number of active filters. |
@@ -318,14 +318,14 @@ The refinement is complete when:
 | D-9 | Collapsible sidebar | not implemented; the full-width top-bar shell gives the tables more room than a collapsed rail would, and TasmoFleet has no such toggle |
 | D-10 | How closely to follow TasmoFleet | pin one reference commit (section 1.2); adopt later changes deliberately through a new version of this document, not continuously |
 | D-11 | Phone shell | must = scrolling navigation row without JavaScript (S-6); TasmoFleet's phone header, drawer and account sheet are should (S-6a), without the `/nav` fallback page; phones only have to remain usable (section 1.1) |
-| D-12 | Message tables on phones | *Proposed:* stacked block per message below 45rem (M-4a); the date is left out on the first line because the list is newest first and the detail page shows it. Alternative: keep the date and move the host to the secondary line |
+| D-12 | Message tables on phones | Stacked block per message below 45rem (M-4a); the date is left out on the first line because the list is newest first and the detail page shows it. |
 
 ## 10. Phases
 
 | Phase | Content | Deliverable |
 | --- | --- | --- |
 | 1 | Verify section 2 against the code at the start of the work | ✅ done 6 December 2026: section 2 updated |
-| 2 | Mockups or screenshots for 375, 820, 1180 and 1920 px (top bar, user menu, drawer, message list, live view), next to TasmoFleet | mockups in `docs/design/mockups/responsive-v0.5/` (6 December 2026); approval open |
+| 2 | Mockups or screenshots for 375, 820, 1180 and 1920 px (top bar, user menu, drawer, message list, live view), next to TasmoFleet | ✅ mockups in `docs/design/mockups/responsive-v0.5/`, approved 6 December 2026 |
 | 3a | Base path (section 4.6) with Go and e2e tests | ✅ merged before v0.5 |
 | 3b | Live view robustness (section 4.3) | merged PR |
 | 3c | App shell and navigation (section 4.1, without S-6a) | merged PR |

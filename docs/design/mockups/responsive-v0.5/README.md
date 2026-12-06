@@ -2,7 +2,7 @@
 
 Static mockups of the app shell and the list pages for [responsive-web-gui-v0.5.md](../../../requirements/responsive-web-gui-v0.5.md), section 10, phase 2. They show the target next to today's viewer and next to TasmoFleet, the reference of the product family.
 
-**Status:** for approval (6 December 2026)
+**Status:** approved (6 December 2026), D-12 accepted
 
 ## What They Are
 
@@ -41,10 +41,10 @@ Below 1100 px the filter panel is shown collapsed, as `app.js` opens it by defau
 | 1 | The top bar fits on one line at every width from 720 px with all five entries and the first name. | S-11 (hide the first name) is not needed at the reference widths; keep it as a safeguard |
 | 2 | At 820 px about 290 px of the message are visible without scrolling; today the message column starts at 948 px, outside the window, and needs sideways scrolling. Facility and tag move into the secondary line (M-4). | G-5 fixed by the shell and M-4 |
 | 3 | Today's content is capped at 1200 px (G-15). With the 1640 px cap of S-8 the visible message column at 1920 px grows from about 410 to about 860 px. | S-8 |
-| 4 | Today the message tables are unusable on a phone (G-14). The stacked block of M-4a shows time, host, severity and the start of the message. | D-12 to decide |
+| 4 | Today the message tables are unusable on a phone (G-14). The stacked block of M-4a shows time, host, severity and the start of the message. | D-12 accepted: M-4a |
 | 5 | The inline expansion (M-5) fits the existing "whole line, sideways scroll" behaviour (PR #111): the expanded row wraps the text, the others stay one line. | none |
 | 6 | With TasmoFleet's neutral colours (S-10) the viewer is slightly higher in contrast; the severity colours stay. | G-17, checked in phase 3d (A-3) |
-| 7 | At 820 px the time column (date and time, about 200 px) is the widest fixed column. | open: drop the date below 56.25rem as on the phone (could become part of D-12) |
+| 7 | At 820 px the time column (date and time, about 200 px) is the widest fixed column. | not part of D-12: the date stays on tablets; can be revisited after phase 3d |
 
 ## Not Shown
 
