@@ -2,7 +2,7 @@
 
 **Version:** 0.6
 **Date:** 6 December 2026
-**Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-15 on 6 December 2026
+**Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-17 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
 **Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
 
@@ -10,7 +10,7 @@
 
 ## 0. Changes from v0.5
 
-Three findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit.
+Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit.
 
 | Area | v0.5 | v0.6 | Issue |
 | --- | --- | --- | --- |
@@ -18,6 +18,8 @@ Three findings from the review of the implemented v0.5 (test report `responsive-
 | Hosts table, device column | header "DEVICE", plain text | header "DEVICE NAME", linked like the host (M-7, G-19) | #144 |
 | Live bar | Pause at the far right; one counter that switches between "n messages" and "n new while paused" | pause control next to the connection state, emphasised while paused; pending counter on the left, row count on the right (R-8, G-20) | #145 |
 | Button hierarchy | not written down | one primary button per region; a view-state toggle is secondary while inactive (D-13) | – |
+| Contrast | A-3: text 4.5:1, "large text and badge borders" 3:1; checked by axe-core on six pages | A-3 follows TasmoFleet: text 4.5:1, control boundaries, state fills and focus indicator 3:1, card edges, badge outlines and status dots next to a word not required; measured on every page and live state, axe-core as second net (A-3, G-21, D-16, criterion 5) | #148 |
+| Script size | F-3: all static JS, htmx included, below 80 KB uncompressed | the viewer's own scripts below 50 KB uncompressed, comments included; htmx outside the limit; static files with a versioned URL, cached for a year (F-3, D-17) | – |
 
 ## 0.1 Changes from v0.4 (in v0.5)
 
@@ -62,7 +64,7 @@ The shell follows TasmoFleet as of one pinned commit, not its moving `main`:
 | --- | --- |
 | Repository | `hellwand/tasmofleet` |
 | Commit | `7431709b5f6ed5a50d322b8dbaf16072b4e7607e` (6 December 2026) |
-| Binding files | `docs/spec/design-system.md`, `internal/web/ui/shell.templ`, the shell and token blocks of `internal/web/static/app.css` |
+| Binding files | `docs/spec/design-system.md`, `internal/web/ui/shell.templ`, the shell and token blocks of `internal/web/static/app.css`; for contrast `docs/spec/design-references.md` (rows 26–50) and `e2e/support/contrast.ts` (v0.6) |
 
 - Requirements, reviews and visual comparisons refer to this commit.
 - A later TasmoFleet change is adopted only through a new version of this document that names the new commit and lists what changes in the viewer (D-10).
@@ -117,6 +119,7 @@ Phase 1: verified against branch `development` at commit `c451514` on 6 December
 | G-18 | Sign-in card not centred | `signin.templ`: `pageHeading` and `.auth-panel` (`max-width: 640px`) in the flow of `main` (1640 px since S-8); at 1920 px the card fills the top left third, the rest of the window is empty. Same for `ForbiddenPage` (v0.6, #143) |
 | G-19 | Device column of the hosts table is plain text with the header "DEVICE" | `hosts.templ` `col-device`; only the host cell links to the messages of the host (v0.6, #144) |
 | G-20 | Pause control hard to find | `live.templ`: `data-live-pause` in `.pager-links` at the far right, away from `data-live-status`; `data-live-count` (`app.js` `updateCount`) shows "n messages" while live and "n new while paused" while paused (v0.6, #145) |
+| G-21 | Contrast check incomplete | v0.5 test report, criterion 5: only axe-core `color-contrast` on `/`, `/messages`, `/live`, `/hosts`, `/service`, `/messages/10`; no non-text contrast (WCAG 1.4.11, no axe rule), no sign-in, access denied, delete dialog, drawer or sheet, no live state other than the first, severity levels only as far as the fixture has them, axe `incomplete` results ignored (v0.6, #148) |
 
 ## 3. Target Devices and Viewports
 
@@ -219,7 +222,7 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | --- | --- | --- |
 | A-1 | M | Without a stored choice (Auto), the theme follows `prefers-color-scheme` (fixes G-2). |
 | A-2 | M | The theme is set before first paint by a small inline or blocking script in `<head>`, compatible with the CSP (hash or nonce) (fixes G-3). |
-| A-3 | M | Text contrast at least 4.5:1, large text and badge borders at least 3:1, in both themes; control borders use TasmoFleet's `--color-control-border` (3:1 against the card surface). |
+| A-3 | M | Contrast as in TasmoFleet at the reference commit (`design-system.md`, `design-references.md` rows 26–50), in both themes: text, also inside badges, buttons and the status bar, at least 4.5:1 (3:1 for 24 px or 18.66 px bold and larger, WCAG 1.4.3); control boundaries (inputs, selects, secondary buttons, segmented control: `--control-border` on surface, bg and surface-2), fills that mark a state without text (selected segment, emphasised Resume button of R-8) and the focus indicator at least 3:1 against what is next to them (WCAG 1.4.11); card and panel edges, badge outlines and a status dot that repeats the word next to it are not required (D-16). Inactive controls (disabled) are exempt, as WCAG exempts them (fixes G-21 together with section 7). |
 | A-4 | M | Visible keyboard focus (`:focus-visible`) on all interactive elements; a focused element never hides under the sticky header (`scroll-padding-block-start: var(--header-h)`). |
 | A-5 | M | The theme control is TasmoFleet's segmented control Light / Dark / Auto (`role="group"`, `aria-label="Theme"`, buttons with `aria-pressed`) in the user menu (and in the account sheet and the drawer foot, S-6a) (D-5). A choice applies at once and is stored in `localStorage` (`phylax-syslog-theme`); Auto removes the key. Under it, while Auto is set: "Auto follows your system". |
 
@@ -243,7 +246,7 @@ This work package is part of this release (D-6). It changes routing, cookies and
 | --- | --- | --- |
 | F-1 | M | The targets of design §9 remain met (list < 200 ms, live latency ≤ 2 s, viewer memory < 50 MB). |
 | F-2 | M | Live view: a burst of 1,000 messages within 10 s keeps the page responsive (no long task > 200 ms in Chromium performance trace); DOM rows never exceed `data-live-max`. |
-| F-3 | M | No new runtime dependency besides HTMX; total static JS stays below 80 KB uncompressed (menu, drawer and theme scripts included). |
+| F-3 | M | No new runtime dependency besides HTMX. The viewer's own scripts (`app.js`, `theme.js` and any later ones; not htmx) stay below 50 KB uncompressed, comments included. Static files are served with a versioned URL and cached for a year, so a browser loads them once per release (D-17). |
 | F-4 | C | Virtual scrolling only if F-2 cannot be met otherwise. |
 
 ## 5. Severity Colours
@@ -299,6 +302,7 @@ Levels 0–3 look identical today. The only change is a bold label for 0 and 1, 
   - all interactive elements ≥ 44 × 44 px at 375, 820 and 1180 px (automated bounding box check);
   - no horizontal scrollbar on `document.scrollingElement` at all reference viewports;
   - base path: full sign-in, navigation, filter and live flow under `/syslog/` behind a minimal proxy in the e2e setup;
+  - contrast (A-3, #148), at 1180 and 375 px in both themes, measured with the helpers ported from TasmoFleet's `e2e/support/contrast.ts` (every visible text run, ancestor opacity included): all pages of the visual list plus sign-in, access denied, the delete-host dialog, drawer and account sheet; the live view in Live, Paused with pending rows, Reconnecting, Disconnected and with an expanded row; `/messages` with one message per severity level 0–7; boundaries of secondary buttons, filter inputs and the segmented control and the focus ring against the computed background behind them. axe-core `color-contrast` stays as a second net and fails on `incomplete` results the own measurement does not cover;
   - no console errors in any flow.
 
 ### 7.2 Go Tests
@@ -308,6 +312,7 @@ Levels 0–3 look identical today. The only change is a bold label for 0 and 1, 
 - `/healthz` under both paths (P-6).
 - Stylesheet guard: no `px` media query outside section 3.1 (as TasmoFleet's `TestMediaQueriesUseTheBreakpointList`).
 - Shell: the navigation model lists five entries in the order of S-2 and marks exactly one as current per page; breadcrumbs only on the pages of S-7.
+- Contrast of token pairs (as TasmoFleet's `TestAAContrastOfStatePairs`): light and dark tokens read from `app.css`, the pairs of A-3 including `.sev-0` to `.sev-7`, primary, secondary and emphasised buttons and `--control-border`, so a token change fails before a browser runs.
 
 ## 8. Acceptance Criteria
 
@@ -317,7 +322,7 @@ The refinement is complete when:
 2. All Playwright projects of section 7.1 pass, including the new flows.
 3. At every reference viewport: no horizontal page scroll, no clipped control, top bar on one line.
 4. All interactive elements pass the 44 px check at 375, 820 and 1180 px.
-5. Contrast check (axe-core or equivalent) shows no contrast violations in either theme.
+5. The contrast checks of section 7 (browser and Go, A-3) pass in both themes; the measured pairs are listed in the test report, one row per pair, light and dark, as TasmoFleet's `design-references.md`.
 6. The live view recovers within 5 s after bfcache restore, tab switch and server restart without duplicates or gaps (checked by message ids).
 7. The full flow works under `BASE_PATH=/syslog` behind Nginx Proxy Manager with Keycloak.
 8. Performance targets F-1 and F-2 are met on the reference host.
@@ -343,6 +348,8 @@ The refinement is complete when:
 | D-13 | Style of the pause button | One primary button per region (the main action of a form, e.g. *Apply* in the filter panel); a toggle for the state of the view is secondary. Visibility comes from placement next to the state it controls and from a clear paused state, not from the button style. While paused, *Resume* may be emphasised, because it is then the next action and *Apply* is in another region (R-8). |
 | D-14 | Message counters in the live bar | Split by meaning: the pending counter belongs to the pause and sits on the left next to the state; the number of rows shown is table information and stays right-aligned (R-8). |
 | D-15 | Device name in the hosts table | Linked to the same target as the host; the filter stays on the hostname, the device name is a lookup only and no filter field (M-7). |
+| D-16 | Contrast rules and method | Same thresholds and same scope as TasmoFleet (A-3): the badge borders required in v0.5 are dropped, because the badge carries its level as text on a fill and an outline identifies no component (TasmoFleet row 45); control boundaries, state fills and the focus ring are required instead. Measured with TasmoFleet's helper, not with axe-core alone. |
+| D-17 | Script size (F-3) | The requirement changes, not the code. The limit applies to the viewer's own scripts, not to htmx, and to the source as served, comments included: no build step, no minification, no removing of comments to meet a number. The 80 KB of v0.4 were set just above the size at that time (76 KB) without a measured basis; the shell, drawer, theme and live recovery of v0.5 brought the total with htmx to 84 KB (own scripts 32 KB). What counts on the iPad is the first load after a release, which versioned URLs and the one-year cache already limit. TasmoFleet works the same way: commented scripts, no compression, hashed URLs cached as immutable. Compressing the responses (gzip) stays possible later, in the viewer or at the proxy. |
 
 ## 10. Phases
 
@@ -356,7 +363,7 @@ The refinement is complete when:
 | 3e | Phone shell S-6a (optional, after 3c) | merged PR |
 | 3d | Tables, touch, themes (sections 4.2, 4.4, 4.5) | ✅ merged (#140) |
 | 4 | Playwright projects and new flows (section 7), validation against section 8 | test report in `docs/`, updated screenshots |
-| 5 | v0.6 findings: S-12 (#143), M-7 device name (#144), R-8 live bar (#145); independent of each other, built on 3b to 3d | one merged PR per issue, new flows of section 7.1 |
+| 5 | v0.6 findings: S-12 (#143), M-7 device name (#144), R-8 live bar (#145), contrast checks A-3 (#148); independent of each other, built on 3b to 3d; #148 measures the elements of #143 to #145 once they are merged | one merged PR per issue, new flows of section 7.1 |
 
 3a, 3b and 3c are independent and can be reviewed separately; 3d and 3e build on 3c (tokens, breakpoints, menu components).
 

@@ -956,6 +956,23 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .logout-form { margin: 0; }
 .button.small { min-height: var(--ctl-sm); padding: 0 10px; font-size: var(--fs-small); }
 .auth-panel { max-width: 640px; }
+/* Sign-in and access denied (S-12): heading, notice and card as one block in
+   the middle of the space under the header (these pages have no status bar;
+   should one be added, the second rule leaves its height out as well).
+   min-height, not height: with the iPad keyboard or a low window the block
+   starts at the top and the page scrolls. 36 px are the top and bottom
+   padding of .page-body. */
+.auth-center {
+	display: grid;
+	min-height: calc(100vh - var(--header-h) - 36px);
+	min-height: calc(100dvh - var(--header-h) - 36px);
+	align-content: center;
+	justify-content: center;
+	grid-template-columns: min(36rem, 100%);
+}
+.app-shell:has(> .status-bar) .auth-center { min-height: calc(100dvh - var(--header-h) - var(--sb-h) - 40px); }
+.auth-center .auth-panel { max-width: none; margin-bottom: 0; }
+.auth-center .readonly-badge { flex: 0 0 auto; white-space: nowrap; }
 .auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
 .auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .auth-panel code { color: var(--ink); font-family: var(--font-mono); }
