@@ -2,7 +2,7 @@
 
 **Version:** 0.6
 **Date:** 6 December 2026
-**Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-16 on 6 December 2026
+**Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-17 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
 **Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
 
@@ -10,7 +10,7 @@
 
 ## 0. Changes from v0.5
 
-Four findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit.
+Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit.
 
 | Area | v0.5 | v0.6 | Issue |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Four findings from the review of the implemented v0.5 (test report `responsive-w
 | Live bar | Pause at the far right; one counter that switches between "n messages" and "n new while paused" | pause control next to the connection state, emphasised while paused; pending counter on the left, row count on the right (R-8, G-20) | #145 |
 | Button hierarchy | not written down | one primary button per region; a view-state toggle is secondary while inactive (D-13) | – |
 | Contrast | A-3: text 4.5:1, "large text and badge borders" 3:1; checked by axe-core on six pages | A-3 follows TasmoFleet: text 4.5:1, control boundaries, state fills and focus indicator 3:1, card edges, badge outlines and status dots next to a word not required; measured on every page and live state, axe-core as second net (A-3, G-21, D-16, criterion 5) | #148 |
+| Script size | F-3: all static JS, htmx included, below 80 KB uncompressed | the viewer's own scripts below 50 KB uncompressed, comments included; htmx outside the limit; static files with a versioned URL, cached for a year (F-3, D-17) | – |
 
 ## 0.1 Changes from v0.4 (in v0.5)
 
@@ -245,7 +246,7 @@ This work package is part of this release (D-6). It changes routing, cookies and
 | --- | --- | --- |
 | F-1 | M | The targets of design §9 remain met (list < 200 ms, live latency ≤ 2 s, viewer memory < 50 MB). |
 | F-2 | M | Live view: a burst of 1,000 messages within 10 s keeps the page responsive (no long task > 200 ms in Chromium performance trace); DOM rows never exceed `data-live-max`. |
-| F-3 | M | No new runtime dependency besides HTMX; total static JS stays below 80 KB uncompressed (menu, drawer and theme scripts included). |
+| F-3 | M | No new runtime dependency besides HTMX. The viewer's own scripts (`app.js`, `theme.js` and any later ones; not htmx) stay below 50 KB uncompressed, comments included. Static files are served with a versioned URL and cached for a year, so a browser loads them once per release (D-17). |
 | F-4 | C | Virtual scrolling only if F-2 cannot be met otherwise. |
 
 ## 5. Severity Colours
@@ -348,6 +349,7 @@ The refinement is complete when:
 | D-14 | Message counters in the live bar | Split by meaning: the pending counter belongs to the pause and sits on the left next to the state; the number of rows shown is table information and stays right-aligned (R-8). |
 | D-15 | Device name in the hosts table | Linked to the same target as the host; the filter stays on the hostname, the device name is a lookup only and no filter field (M-7). |
 | D-16 | Contrast rules and method | Same thresholds and same scope as TasmoFleet (A-3): the badge borders required in v0.5 are dropped, because the badge carries its level as text on a fill and an outline identifies no component (TasmoFleet row 45); control boundaries, state fills and the focus ring are required instead. Measured with TasmoFleet's helper, not with axe-core alone. |
+| D-17 | Script size (F-3) | The requirement changes, not the code. The limit applies to the viewer's own scripts, not to htmx, and to the source as served, comments included: no build step, no minification, no removing of comments to meet a number. The 80 KB of v0.4 were set just above the size at that time (76 KB) without a measured basis; the shell, drawer, theme and live recovery of v0.5 brought the total with htmx to 84 KB (own scripts 32 KB). What counts on the iPad is the first load after a release, which versioned URLs and the one-year cache already limit. TasmoFleet works the same way: commented scripts, no compression, hashed URLs cached as immutable. Compressing the responses (gzip) stays possible later, in the viewer or at the proxy. |
 
 ## 10. Phases
 
