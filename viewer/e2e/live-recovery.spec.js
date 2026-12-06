@@ -37,12 +37,15 @@ test('a refused stream shows Disconnected and Reconnect opens it again', async (
   await expect(page.locator('[data-live-status] .status-indicator')).toHaveClass(/fail/);
   const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true });
   await expect(reconnect).toBeVisible();
+  // R-8: nothing to pause while the stream is closed.
+  await expect(page.locator('[data-live-pause]')).toBeDisabled();
 
   await page.unroute('**/live/stream**');
   await addMessage(request, 'e2e-recover', 3, 'E2E after reconnect');
   await reconnect.click();
   await expect(status(page)).toHaveText('Live');
   await expect(reconnect).toBeHidden();
+  await expect(page.locator('[data-live-pause]')).toBeEnabled();
   await expect(liveRows(page).first()).toContainText('E2E after reconnect');
   await expectNoDuplicateRows(page);
   // the failed stream requests are the only console errors
@@ -141,7 +144,7 @@ test('paused: the counter shows when the cap of 100 rows is reached', async ({ p
   for (let i = 0; i < 101; i++) {
     await addMessage(request, 'e2e-flood', 6, `E2E flood ${i}`);
   }
-  await expect(page.locator('[data-live-count]')).toHaveText('100+ new while paused');
+  await expect(page.locator('[data-live-pending]')).toHaveText('· 100+ new');
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(status(page)).toHaveText('Live');
   await expect(liveRows(page)).toHaveCount(100);

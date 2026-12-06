@@ -926,6 +926,17 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .button[hidden] { display: none; }
 .live-count { align-self: center; font-family: var(--font-mono); }
+/* R-8: the pause control stands next to the state it controls. Running it is
+   a secondary button; paused it reads Resume and takes the warning tone, the
+   next action of the view (D-13). Icon and text together. */
+.live-pause { gap: 6px; }
+.live-pause .icon { width: 14px; height: 14px; fill: currentColor; }
+.live-pause .i-play, .live-pause[aria-pressed="true"] .i-pause { display: none; }
+.live-pause[aria-pressed="true"] .i-play { display: block; }
+.button.secondary.live-pause[aria-pressed="true"] { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.button.live-pause:disabled { border-color: var(--line); background: var(--surface-soft); color: var(--subtle); cursor: default; }
+.live-pending { color: var(--warn); font-family: var(--font-mono); font-weight: 600; }
+.live-pending[hidden] { display: none; }
 .message-table tr.live-new td { animation: live-flash 1.6s ease-out; }
 @keyframes live-flash { from { background: var(--accent-soft); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .message-table tr.live-new td { animation: none; } }
