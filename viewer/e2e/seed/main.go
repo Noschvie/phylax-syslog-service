@@ -40,8 +40,28 @@ func run(args []string) error {
 			return err
 		}
 		return insert(args[1], args[2], severity, args[4])
+	case len(args) == 5 && args[0] == "burst":
+		// burst <target> <host> <count> <seconds>: count messages spread
+		// evenly over the given time, for the live view's load test (F-2).
+		count, err := strconv.Atoi(args[3])
+		if err != nil {
+			return err
+		}
+		seconds, err := strconv.ParseFloat(args[4], 64)
+		if err != nil {
+			return err
+		}
+		step := time.Duration(seconds * float64(time.Second) / float64(max(count, 1)))
+		start := time.Now()
+		for i := range count {
+			if err := insert(args[1], args[2], 6, fmt.Sprintf("E2E burst %d", i)); err != nil {
+				return err
+			}
+			time.Sleep(time.Until(start.Add(time.Duration(i+1) * step)))
+		}
+		return nil
 	default:
-		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text>")
+		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text> | seed burst <target> <host> <count> <seconds>")
 	}
 }
 

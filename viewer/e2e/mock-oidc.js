@@ -4,7 +4,7 @@
 // Local test double only: it is not a Keycloak implementation. It signs ID
 // and access tokens (RS256) with Keycloak's claims, shows a minimal login
 // form and records logouts. /test/messages adds a message to the viewer's
-// test database (live view). /test/service/health stands in for the health
+// test database (live view), /test/burst many over some seconds. /test/service/health stands in for the health
 // report of the syslog service (SYSLOG_SERVICE_URL, service page and status
 // bar), with fixed values for the screenshots. /test/service/api/hosts/…
 // stands in for the service's delete routes (SERVICE_API_TOKEN e2e-service-token):
@@ -127,6 +127,18 @@ const server = http.createServer(async (req, res) => {
         (error) =>
           error ? json(res, 500, { error: String(error) }) : json(res, 200, { ok: true }),
       );
+    }
+    // Starts a burst of messages and answers at once (F-2 load test).
+    if (p === '/test/burst' && req.method === 'POST') {
+      const params = await form(req);
+      execFile(paths.seed, [
+        'burst',
+        paths.database,
+        params.get('host'),
+        params.get('count'),
+        params.get('seconds'),
+      ]);
+      return json(res, 202, { started: true });
     }
     if (p === '/realms/test/.well-known/openid-configuration') {
       return json(res, 200, {

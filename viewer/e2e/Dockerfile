@@ -24,4 +24,4 @@ RUN npm ci --no-audit --no-fund
 WORKDIR /work
 # The repository is mounted at /work: write the fixture database, then run
 # the visual project. Arguments of "docker run" are passed to Playwright.
-ENTRYPOINT ["sh", "-c", "npm ci --no-audit --no-fund && npm run fixture:db && cd viewer/e2e && node /opt/e2e/node_modules/@playwright/test/cli.js test --project=visual \"$@\"", "--"]
+ENTRYPOINT ["sh", "-c", "npm ci --no-audit --no-fund && npm run fixture:db && cd viewer/e2e && node /opt/e2e/node_modules/@playwright/test/cli.js test --project='visual-*' \"$@\"", "--"]

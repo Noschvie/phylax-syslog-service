@@ -276,6 +276,11 @@ templ statusBar(meta PageMeta) {
 templ statusBarLive(view StatusBarView) {
 	<span class="status-live" hx-get={ string(appURL(ctx, "/service/status")) } hx-trigger="refresh" hx-swap="outerHTML" data-refresh="30">
 		<a class="status-segment" href={ appURL(ctx, "/service") } aria-label={ "Syslog service status: " + view.Service.Label() } title={ view.Service.Note() }><span class={ "status-indicator", view.Service.IndicatorClass() } aria-hidden="true"></span><strong>Service</strong><span class="status-detail">{ view.Service.Detail() }</span></a>
-		<span class="status-segment status-db" title={ view.DatabaseError }><span class={ "status-indicator", view.DatabaseIndicator() } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ view.DatabaseDetail() }</span></span>
+		if view.DatabaseError != "" {
+			// The error itself is shown by /healthz, not only in a tooltip (T-2).
+			<a class="status-segment status-db" href={ appURL(ctx, "/healthz") } hx-boost="false" aria-label={ "Database not available: " + view.DatabaseError }><span class={ "status-indicator", view.DatabaseIndicator() } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ view.DatabaseDetail() } · details</span></a>
+		} else {
+			<span class="status-segment status-db"><span class={ "status-indicator", view.DatabaseIndicator() } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ view.DatabaseDetail() }</span></span>
+		}
 	</span>
 }

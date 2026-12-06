@@ -148,3 +148,41 @@ test('paused: the counter shows when the cap of 100 rows is reached', async ({ p
   await expect(liveRows(page).first()).toContainText('E2E flood 100');
   await expectNoDuplicateRows(page);
 });
+
+// F-2: 1,000 messages within 10 s keep the page responsive (no long task over
+// 200 ms) and the table never holds more than data-live-max rows.
+test('a burst of 1,000 messages in 10 s keeps the live view responsive', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await signIn(page);
+  await page.goto('/live?host=e2e-burst');
+  await expect(status(page)).toHaveText('Live');
+  await page.evaluate(() => {
+    window.__longTasks = [];
+    window.__maxRows = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) window.__longTasks.push(Math.round(entry.duration));
+    }).observe({ type: 'longtask' });
+    const rows = document.querySelector('[data-live-rows]');
+    new MutationObserver(() => {
+      window.__maxRows = Math.max(window.__maxRows, rows.rows.length);
+    }).observe(rows, { childList: true });
+  });
+  const response = await request.post('http://127.0.0.1:4174/test/burst', {
+    form: { host: 'e2e-burst', count: '1000', seconds: '10' },
+  });
+  expect(response.status()).toBe(202);
+  await expect(liveRows(page).first()).toContainText('E2E burst 999', { timeout: 30_000 });
+  const result = await page.evaluate(() => ({
+    longTasks: window.__longTasks,
+    maxRows: window.__maxRows,
+  }));
+  console.log(`F-2: long tasks ${JSON.stringify(result.longTasks)}, max rows ${result.maxRows}`);
+  expect(Math.max(0, ...result.longTasks)).toBeLessThanOrEqual(200);
+  expect(result.maxRows).toBeLessThanOrEqual(100);
+  await expect(liveRows(page)).toHaveCount(100);
+  await expectNoDuplicateRows(page);
+});
