@@ -59,7 +59,7 @@ func ServicePage(meta PageMeta, view ServiceView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hx-trigger=\"refresh\" hx-select=\"#service-content\" hx-swap=\"outerHTML\" data-refresh=\"30\"><section class=\"status-grid\" aria-label=\"Service status\"><article class=\"status-card\"><div class=\"card-topline\"><span>Syslog service</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hx-trigger=\"refresh\" hx-select=\"#service-content\" hx-swap=\"outerHTML\" hx-disinherit=\"hx-select hx-swap\" data-refresh=\"30\"><section class=\"status-grid\" aria-label=\"Service status\"><article class=\"status-card\"><div class=\"card-topline\"><span>Syslog service</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

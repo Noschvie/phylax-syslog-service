@@ -213,6 +213,31 @@ test('messages per day: next to the 24 h chart, a bar opens the day', async ({ p
   expect(problems).toEqual([]);
 });
 
+test('overview links open their page: most active host and 24 h count', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/');
+  await signIn(page);
+  const hosts = page.locator('.hosts-panel .host-list a');
+  await expect(hosts.first()).toBeVisible();
+
+  // The links are boosted by htmx and lie inside #overview-content, whose
+  // refresh attributes (hx-select, hx-swap) they must not inherit: otherwise
+  // the boosted request selects #overview-content from the messages page,
+  // finds nothing and leaves an empty page.
+  const host = await hosts.first().getAttribute('title');
+  await hosts.first().click();
+  await expect(page).toHaveURL(new RegExp(`/messages\\?.*host=${encodeURIComponent(host)}`));
+  await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.locator('.message-table tbody tr').first()).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await page.locator('.status-card').nth(1).locator('.card-value a').click();
+  await expect(page).toHaveURL(/\/messages\?range=24h$/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(12);
+  expect(problems).toEqual([]);
+});
+
 test('messages per day on iPad portrait: below the 24 h chart', async ({ page }) => {
   const problems = watchConsole(page);
   await page.setViewportSize({ width: 768, height: 1024 });

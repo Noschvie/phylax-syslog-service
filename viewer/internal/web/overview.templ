@@ -7,7 +7,7 @@ import "fmt"
 
 templ OverviewPage(meta PageMeta, view OverviewView) {
 	@Layout(meta) {
-		<div id="overview-content" hx-get={ string(appURL(ctx, "/")) } hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" data-refresh="60">
+		<div id="overview-content" hx-get={ string(appURL(ctx, "/")) } hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="60">
 			@pageHeading("SYSLOG", "Overview", view.Subtitle())
 			if view.Unavailable != "" {
 				@unavailableNotice(view.Unavailable)
