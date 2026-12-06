@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Messages · Phylax Syslog Viewer (mockup v0.5)</title>
+<link rel="stylesheet" href="../../../../viewer/internal/web/static/app.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body class="v05">
+<a class="skip sr-only" href="#main">Skip to content</a>
+<header class="top">
+<div class="tb"><div class="shell-in tb-in">
+<span class="tb-brand"><a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">S</span>Phylax Syslog</a></span>
+<nav class="tb-groups" aria-label="Main"><a class="tb-group" href="#overview">Overview</a><a class="tb-group" href="#messages" aria-current="page">Messages</a><a class="tb-group" href="#live">Live</a><a class="tb-group" href="#hosts">Hosts</a><a class="tb-group" href="#service">Service</a></nav>
+<span class="tb-fill"></span>
+<details class="usermenu" open>
+<summary class="um-btn um-open-badge" aria-label="No sign-in"><span class="auth-badge open">No sign-in</span><span class="um-caret" aria-hidden="true">▼</span></summary>
+<div class="um-menu">
+<div class="um-who"><div class="um-name">No sign-in</div><p class="um-text">No Keycloak is configured (OIDC_ISSUER_URL): everyone who reaches this port can read the messages. Use only in a trusted network.</p></div>
+<div class="um-theme"><span>Theme</span><div class="seg" role="group" aria-label="Theme"><button type="button" aria-pressed="false">Light</button><button type="button" aria-pressed="false">Dark</button><button type="button" aria-pressed="true">Auto</button></div></div>
+<p class="um-note">Auto follows your system</p>
+</div>
+</details>
+</div></div>
+</header>
+<main id="main" tabindex="-1" class="shell-in fit">
+<div class="page-heading">
+<div><div class="eyebrow">SYSLOG</div><h1>Messages</h1><p class="subtitle">Last 24 hours, newest first.</p></div>
+<div class="readonly-badge"><span class="lock-icon" aria-hidden="true">▣</span> Read-only</div>
+</div>
+<details class="info-panel filter-panel" open>
+<summary class="filter-summary"><span class="filter-summary-text"><strong>Filter</strong> · Last 24 hours</span><a class="filter-clear" href="#" aria-label="Reset filter">×</a></summary>
+<form class="filter-bar" role="search">
+<label class="field"><span>Time range</span><select><option>Last 24 hours</option></select></label>
+<label class="field"><span>Host</span><select><option>All hosts</option></select></label>
+<label class="field"><span>Severity</span><select><option>All</option></select></label>
+<label class="field"><span>Facility</span><select><option>All</option></select></label>
+<label class="field"><span>Tag</span><input type="text" placeholder="exact tag"></label>
+<label class="field"><span>Search</span><input type="search" placeholder="words or word beginnings"></label>
+<div class="filter-actions"><button class="button" type="button">Apply</button><a class="button secondary" href="#">Reset</a></div>
+</form>
+</details>
+<section class="info-panel panel table-panel" aria-label="Messages">
+<div class="table-scroll"><table class="message-table"><thead><tr><th>RECEIVED <span class="zone">UTC</span></th><th>HOST</th><th>SEVERITY</th><th class="col-facility">FACILITY</th><th class="col-tag">TAG</th><th>MESSAGE</th></tr></thead><tbody>
+<tr data-id="18734521">
+<td class="col-time"><a href="#message-18734521"><time><span class="t-date">2026-12-06 </span>05:58:41.312</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 1/2/14 (Wohnzimmer Licht) value=1 -&gt; tele/knx/1/2/14 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734520">
+<td class="col-time"><a href="#message-18734520"><time><span class="t-date">2026-12-06 </span>05:58:38.898</time></a></td>
+<td class="col-host"><a href="#host">tasmota-568ED0-3792</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">MQT: tele/tasmota_568ED0/SENSOR = {&quot;Time&quot;:&quot;2026-12-06T05:58:12&quot;,&quot;ENERGY&quot;:{&quot;Power&quot;:412,&quot;Voltage&quot;:231}}</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734519">
+<td class="col-time"><a href="#message-18734519"><time><span class="t-date">2026-12-06 </span>05:58:36.290</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 3/1/7 (Raffstore Süd Position) value=62 -&gt; tele/knx/3/1/7 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734518">
+<td class="col-time"><a href="#message-18734518"><time><span class="t-date">2026-12-06 </span>05:58:33.488</time></a></td>
+<td class="col-host"><a href="#host">hadersdorf</a></td>
+<td><span class="severity sev-5">Notice</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">dockerd</td>
+<td class="col-message"><span class="message-text">container phylax-syslog-viewer health_status: healthy</span><span class="msg-meta">daemon · dockerd</span></td>
+</tr>
+<tr data-id="18734517">
+<td class="col-time"><a href="#message-18734517"><time><span class="t-date">2026-12-06 </span>05:58:30.492</time></a></td>
+<td class="col-host"><a href="#host">tasmota-7C2A11-4401</a></td>
+<td><span class="severity sev-4">Warning</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">WIF: Signal weak, RSSI -84 dBm, reconnecting to AP 2</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734516">
+<td class="col-time"><a href="#message-18734516"><time><span class="t-date">2026-12-06 </span>05:58:27.302</time></a></td>
+<td class="col-host"><a href="#host">eibesthal</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">authpriv</td>
+<td class="col-tag">sshd</td>
+<td class="col-message"><span class="message-text">Accepted publickey for noschvie from 192.168.7.21 port 51844 ssh2: ED25519 SHA256:q3…</span><span class="msg-meta">authpriv · sshd</span></td>
+</tr>
+<tr data-id="18734515">
+<td class="col-time"><a href="#message-18734515"><time><span class="t-date">2026-12-06 </span>05:58:23.918</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-3">Error</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">KNX tunnel 192.168.7.40:3671 timeout after 3 retries, reconnect in 5 s ⏎   retry 1: no CONNECT_RESPONSE within 10 s ⏎   retry 2: no CONNECT_RESPONSE within 10 s ⏎   retry 3: no CONNECT_RESPONSE within 10 s</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734514">
+<td class="col-time"><a href="#message-18734514"><time><span class="t-date">2026-12-06 </span>05:58:20.340</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 1/4/2 (Küche Licht) value=0 -&gt; tele/knx/1/4/2 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734513">
+<td class="col-time"><a href="#message-18734513"><time><span class="t-date">2026-12-06 </span>05:58:16.568</time></a></td>
+<td class="col-host"><a href="#host">tasmota-568ED0-3792</a></td>
+<td><span class="severity sev-7">Debug</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">HTP: Main menu</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734512">
+<td class="col-time"><a href="#message-18734512"><time><span class="t-date">2026-12-06 </span>05:58:12.602</time></a></td>
+<td class="col-host"><a href="#host">ottenthal</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">cron</td>
+<td class="col-tag">CRON</td>
+<td class="col-message"><span class="message-text">(root) CMD (/usr/local/bin/tasmota-ota-sync.sh &gt;/dev/null 2&gt;&amp;1)</span><span class="msg-meta">cron · CRON</span></td>
+</tr>
+<tr data-id="18734511">
+<td class="col-time"><a href="#message-18734511"><time><span class="t-date">2026-12-06 </span>05:58:08.442</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 4/0/1 (Außentemperatur) value=-2.4 -&gt; tele/knx/4/0/1 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734510">
+<td class="col-time"><a href="#message-18734510"><time><span class="t-date">2026-12-06 </span>05:58:04.088</time></a></td>
+<td class="col-host"><a href="#host">hadersdorf</a></td>
+<td><span class="severity sev-4">Warning</span></td>
+<td class="col-facility">kern</td>
+<td class="col-tag">kernel</td>
+<td class="col-message"><span class="message-text">usb 2-1: reset SuperSpeed USB device number 2 using xhci_hcd</span><span class="msg-meta">kern · kernel</span></td>
+</tr>
+<tr data-id="18734509">
+<td class="col-time"><a href="#message-18734509"><time><span class="t-date">2026-12-06 </span>05:57:59.540</time></a></td>
+<td class="col-host"><a href="#host">bullendorf</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">knx-bus-logger</td>
+<td class="col-message"><span class="message-text">flushed 1,284 telegrams to TimescaleDB in 41 ms</span><span class="msg-meta">daemon · knx-bus-logger</span></td>
+</tr>
+<tr data-id="18734508">
+<td class="col-time"><a href="#message-18734508"><time><span class="t-date">2026-12-06 </span>05:57:54.798</time></a></td>
+<td class="col-host"><a href="#host">tasmota-1F9B03-2210</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">RSL: RESULT = {&quot;POWER&quot;:&quot;ON&quot;}</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734507">
+<td class="col-time"><a href="#message-18734507"><time><span class="t-date">2026-12-06 </span>05:57:49.862</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 3/1/8 (Raffstore West Lamelle) value=45 -&gt; tele/knx/3/1/8 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734506">
+<td class="col-time"><a href="#message-18734506"><time><span class="t-date">2026-12-06 </span>05:57:44.732</time></a></td>
+<td class="col-host"><a href="#host">keycloak</a></td>
+<td><span class="severity sev-5">Notice</span></td>
+<td class="col-facility">auth</td>
+<td class="col-tag">keycloak</td>
+<td class="col-message"><span class="message-text">type=LOGIN, realmId=neunzehn-it, clientId=phylax-syslog-viewer, userId=noschvie, ipAddress=192.168.7.21</span><span class="msg-meta">auth · keycloak</span></td>
+</tr>
+<tr data-id="18734505">
+<td class="col-time"><a href="#message-18734505"><time><span class="t-date">2026-12-06 </span>05:57:39.408</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-2">Critical</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">MQTT connection to 192.168.7.10:1883 lost: EOF ⏎ reconnecting with backoff 2 s</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734504">
+<td class="col-time"><a href="#message-18734504"><time><span class="t-date">2026-12-06 </span>05:57:33.890</time></a></td>
+<td class="col-host"><a href="#host">tasmota-7C2A11-4401</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">WIF: Connected to AP 2 (Noschvie-IoT) in mode 11n as tasmota-7C2A11-4401</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734503">
+<td class="col-time"><a href="#message-18734503"><time><span class="t-date">2026-12-06 </span>05:57:28.178</time></a></td>
+<td class="col-host"><a href="#host">eibesthal</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">systemd</td>
+<td class="col-message"><span class="message-text">Started docker-compose@tasmofleet.service - TasmoFleet.</span><span class="msg-meta">daemon · systemd</span></td>
+</tr>
+<tr data-id="18734502">
+<td class="col-time"><a href="#message-18734502"><time><span class="t-date">2026-12-06 </span>05:57:22.272</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 1/2/14 (Wohnzimmer Licht) value=0 -&gt; tele/knx/1/2/14 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734501">
+<td class="col-time"><a href="#message-18734501"><time><span class="t-date">2026-12-06 </span>05:57:16.172</time></a></td>
+<td class="col-host"><a href="#host">hadersdorf</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">phylax-syslog</td>
+<td class="col-message"><span class="message-text">retention: deleted 41,902 messages older than 15 days</span><span class="msg-meta">daemon · phylax-syslog</span></td>
+</tr>
+<tr data-id="18734500">
+<td class="col-time"><a href="#message-18734500"><time><span class="t-date">2026-12-06 </span>05:57:09.878</time></a></td>
+<td class="col-host"><a href="#host">tasmota-568ED0-3792</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">MQT: stat/tasmota_568ED0/RESULT = {&quot;Dimmer&quot;:40}</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734499">
+<td class="col-time"><a href="#message-18734499"><time><span class="t-date">2026-12-06 </span>05:57:03.390</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 2/3/1 (Heizung Bad Soll) value=22.5 -&gt; tele/knx/2/3/1 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734498">
+<td class="col-time"><a href="#message-18734498"><time><span class="t-date">2026-12-06 </span>05:56:56.708</time></a></td>
+<td class="col-host"><a href="#host">bullendorf</a></td>
+<td><span class="severity sev-4">Warning</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">energy-dashboard</td>
+<td class="col-message"><span class="message-text">Fronius monthplot request took 8.2 s (limit 5 s)</span><span class="msg-meta">daemon · energy-dashboard</span></td>
+</tr>
+<tr data-id="18734497">
+<td class="col-time"><a href="#message-18734497"><time><span class="t-date">2026-12-06 </span>05:56:49.832</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 3/1/7 (Raffstore Süd Position) value=100 -&gt; tele/knx/3/1/7 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734496">
+<td class="col-time"><a href="#message-18734496"><time><span class="t-date">2026-12-06 </span>05:56:42.762</time></a></td>
+<td class="col-host"><a href="#host">tasmota-1F9B03-2210</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">tasmota</td>
+<td class="col-message"><span class="message-text">SRC: Button1</span><span class="msg-meta">user · tasmota</span></td>
+</tr>
+<tr data-id="18734495">
+<td class="col-time"><a href="#message-18734495"><time><span class="t-date">2026-12-06 </span>05:56:35.498</time></a></td>
+<td class="col-host"><a href="#host">eibesthal</a></td>
+<td><span class="severity sev-3">Error</span></td>
+<td class="col-facility">daemon</td>
+<td class="col-tag">dockerd</td>
+<td class="col-message"><span class="message-text">level=error msg=&quot;Handler for GET /v1.47/containers/json returned error: context canceled&quot;</span><span class="msg-meta">daemon · dockerd</span></td>
+</tr>
+<tr data-id="18734494">
+<td class="col-time"><a href="#message-18734494"><time><span class="t-date">2026-12-06 </span>05:56:28.040</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 1/4/2 (Küche Licht) value=1 -&gt; tele/knx/1/4/2 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+<tr data-id="18734493">
+<td class="col-time"><a href="#message-18734493"><time><span class="t-date">2026-12-06 </span>05:56:20.388</time></a></td>
+<td class="col-host"><a href="#host">hadersdorf</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">local0</td>
+<td class="col-tag">phylax-syslog</td>
+<td class="col-message"><span class="message-text">stats: 512,084 messages today, 4 dropped (queue full)</span><span class="msg-meta">local0 · phylax-syslog</span></td>
+</tr>
+<tr data-id="18734492">
+<td class="col-time"><a href="#message-18734492"><time><span class="t-date">2026-12-06 </span>05:56:12.542</time></a></td>
+<td class="col-host"><a href="#host">poysbrunn</a></td>
+<td><span class="severity sev-6">Informational</span></td>
+<td class="col-facility">user</td>
+<td class="col-tag">knx2mqtt</td>
+<td class="col-message"><span class="message-text">GA 4/0/1 (Außentemperatur) value=-2.5 -&gt; tele/knx/4/0/1 published</span><span class="msg-meta">user · knx2mqtt</span></td>
+</tr>
+</tbody></table></div>
+<div class="pager"><span>30 messages</span><span class="pager-links"><span class="button disabled">‹ Newer</span><a class="button secondary" href="#">Older ›</a></span></div>
+</section>
+</main>
+<footer class="status-bar" aria-label="Status">
+<div class="status-bar-segments"><span class="status-live">
+<a class="status-segment" href="#"><span class="status-indicator" aria-hidden="true"></span><strong>Service</strong><span class="status-detail">running · 4 msg/s</span></a>
+<span class="status-segment status-db"><span class="status-indicator" aria-hidden="true"></span><strong>Database</strong><span class="status-detail">5.8 M messages</span></span>
+</span><span class="status-segment status-zone">times in UTC</span></div>
+<span class="status-version">v2026.12.05</span>
+</footer>
+</body>
+</html>
