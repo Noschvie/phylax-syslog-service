@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Links on the overview open an empty page:** a click on one of the most active hosts (and on the links of the cards) showed an empty page instead of the host's messages. The boosted links inherited `hx-select="#overview-content"` and `hx-swap="outerHTML"` from the container that refreshes the overview every 60 s, so htmx looked for `#overview-content` in the message list, found nothing and replaced the page with it. The container (and the one of the service page) now declares `hx-disinherit="hx-select hx-swap"`. The bars of the daily chart were not affected, as SVG links are not boosted.
+
 2026-12-05
 ----------
 

@@ -132,7 +132,9 @@ func TestOverviewShowsCountsAndServiceHealth(t *testing.T) {
 	}
 	// The figures refresh themselves every minute while the tab is visible.
 	assertContains(t, body,
-		`<div id="overview-content" hx-get="/" hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" data-refresh="60">`,
+		// hx-disinherit keeps the boosted links inside from inheriting hx-select and
+		// hx-swap, which would leave an empty page after a click.
+		`<div id="overview-content" hx-get="/" hx-trigger="refresh" hx-select="#overview-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="60">`,
 		"Service status and messages of the last 24 hours · updated "+fixtureNow.In(mustVienna(t)).Format("15:04"),
 	)
 	// The health checks moved to the service page (#95).
