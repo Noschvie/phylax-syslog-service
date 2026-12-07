@@ -73,12 +73,30 @@ docker build -t phylax-viewer-e2e -f viewer/e2e/Dockerfile viewer/e2e
 #    unchanged ones kept (only some pages: append e.g. -g "messages")
 docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e --update-snapshots
 
-# 4. The container runs as root and writes node_modules/, build/ and the images
+# 4. Take back ownership of the files the container wrote (see below)
 sudo chown -R "$(id -u):$(id -g)" .
 
-# 5. Check that the images are stable: the comparison must pass
+# 5. Check that the images are stable: the comparison must pass, also when
+#    run again a few minutes later (times in the database move with every run)
 docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e
 ```
+
+**File ownership.** The container runs as `root`, so everything it writes into the mounted checkout belongs to `root` on the host:
+
+| Path | Written by |
+| --- | --- |
+| `node_modules/` | `npm ci` in the repository root (entrypoint) |
+| `build/fixture/` | `npm run fixture:db` |
+| `viewer/e2e/visual.spec.js-snapshots/` | `--update-snapshots` |
+| `viewer/e2e/test-results/` | every failing screenshot (expected, actual, diff, trace) |
+
+The baselines are committed, so root-owned images get in the way of `git add`, `git switch`, `git restore` and of deleting them; leftovers in `test-results/` from an earlier run mix with the results of the next one. Therefore run step 4 after **every** container run, before working with git, and remove old results before a new comparison:
+
+```bash
+rm -rf viewer/e2e/test-results
+```
+
+`git status` must not show images you did not mean to write (for example from an aborted run) before committing. Running the container with `--user "$(id -u):$(id -g)"` instead is not supported: the entrypoint runs `npm ci` and downloads Go modules, which needs write access inside the image.
 
 6. **Review every new or changed image** before committing, e.g. with `git status` and an image viewer, or `git difftool` for changed files. Check light and dark: nothing cut off, the status bar at the bottom, the list pages filling the window with only the table scrolling, no error notices, no placeholder (`…`) in the status bar.
 
@@ -104,4 +122,4 @@ Changes of values that `visual.css` hides (times, counts in the status bar, vers
 docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e
 ```
 
-On a difference the test fails and writes, per screenshot, the expected image, the actual image and a diff image (`*-expected.png`, `*-actual.png`, `*-diff.png`) and a trace to `viewer/e2e/test-results/`. If the change is intended, write new baselines as above; otherwise fix the layout. `test-results/` is not committed.
+On a difference the test fails and writes, per screenshot, the expected image, the actual image and a diff image (`*-expected.png`, `*-actual.png`, `*-diff.png`) and a trace to `viewer/e2e/test-results/`. The files belong to `root`; take back ownership as in step 4 before opening or deleting them. If the change is intended, write new baselines as above; otherwise fix the layout. `test-results/` is not committed.
