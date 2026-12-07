@@ -31,7 +31,7 @@
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",
     "jest": "^30.5.2",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   },
   "overrides": {
     "glob": "^14.0.6",
