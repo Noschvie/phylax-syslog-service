@@ -5,9 +5,12 @@ package web
 
 import "fmt"
 
+// HostsPage lists every host. With a device file the device name links to the
+// same messages as the hostname; the filter stays on the hostname, the name is
+// a lookup only (M-7, D-15). A host without a device name shows a dash.
 templ HostsPage(meta PageMeta, view HostsView) {
 	@Layout(meta.Fitted()) {
-		@pageHeading("SYSLOG", "Hosts", view.Subtitle())
+		@pageHeading("", "Hosts", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
@@ -21,7 +24,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 						<tr>
 							<th data-sort-type="text"><button type="button" class="sort-btn">HOST</button></th>
 							if devicesEnabled(ctx) {
-								<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE</button></th>
+								<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE NAME</button></th>
 							}
 							<th data-sort-type="text"><button type="button" class="sort-btn">STATUS</button></th>
 							<th data-sort-type="number" data-sort-first="descending" aria-sort="descending"><button type="button" class="sort-btn">LAST SEEN <span class="zone">{ meta.ZoneAbbr }</span></button></th>
@@ -39,7 +42,11 @@ templ HostsPage(meta PageMeta, view HostsView) {
 							<tr class={ templ.KV("quiet", host.Quiet) }>
 								<td class="col-host"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
 								if devicesEnabled(ctx) {
-									<td class="col-device">{ hostDeviceName(ctx, host.Hostname, host.Sender) }</td>
+									if name := hostDeviceName(ctx, host.Hostname, host.Sender); name != "" {
+										<td class="col-device"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ name }</a></td>
+									} else {
+										<td class="col-device">–</td>
+									}
 								}
 								<td>
 									if host.Quiet {
@@ -48,7 +55,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 										<span class="host-state active">Active</span>
 									}
 								</td>
-								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) } title={ view.FormatDate(host.LastSeen) }>{ host.Ago }</time></td>
+								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) }>{ host.Ago }</time><span class="cell-sub">{ view.FormatDate(host.LastSeen) }</span></td>
 								<td class="col-sender">{ orDash(host.Sender) }</td>
 								<td class="col-facility" data-sort={ sortMillis(host.FirstSeen) }><time datetime={ host.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(host.FirstSeen) }</time></td>
 								<td class="num" data-sort={ sortCount(host.MessageCount) }>{ formatCount(host.MessageCount) }</td>

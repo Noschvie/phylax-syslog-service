@@ -15,6 +15,8 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
+  openUserMenu,
+  signOut,
 } = require('./helpers');
 
 const host = 'http://127.0.0.1:4176';
@@ -43,7 +45,7 @@ test('sign-in below /syslog returns to the requested page', async ({ page, conte
   await signIn(page, 'alice');
   await expect(page).toHaveURL(`${app}/messages?host=nas&range=all`);
   await expect(page.locator('.message-table tbody tr')).toHaveCount(4);
-  await expect(page.locator('.auth-user')).toHaveText('alice');
+  await expect(page.locator('.usermenu .um-first')).toHaveText('alice');
 
   // The cookie path /syslog: the cookie is only sent to URLs below it.
   const session = (await context.cookies(`${app}/`)).find(
@@ -136,9 +138,9 @@ test('sign-out returns to the start page below /syslog', async ({ page, request 
   await request.delete('http://127.0.0.1:4174/test/logouts');
   await page.goto(`${app}/`);
   await signIn(page);
-  await expect(page.locator('.auth-user')).toHaveText('alice');
+  await expect(page.locator('.usermenu .um-first')).toHaveText('alice');
 
-  await page.locator('.topbar').getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expect(page).toHaveURL(`${app}/`);
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   expect(await providerLogouts(request)).toEqual([{ idTokenHint: true }]);

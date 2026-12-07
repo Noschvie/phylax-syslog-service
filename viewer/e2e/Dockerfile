@@ -4,7 +4,7 @@
 # Pinned environment for the visual regression tests (same Playwright
 # version as package.json). Build and run from the repository root:
 #   docker build -t phylax-viewer-e2e -f viewer/e2e/Dockerfile viewer/e2e
-#   docker run --rm --ipc=host -v "$PWD":/work phylax-viewer-e2e
+#   docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-viewer-e2e
 # Append --update-snapshots to write new baselines into
 # viewer/e2e/visual.spec.js-snapshots/ (commit them).
 FROM golang:1.26.0-bookworm AS go
@@ -21,7 +21,12 @@ ENV PATH="/usr/local/go/bin:${PATH}" \
 WORKDIR /opt/e2e
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+# HOME in /tmp: with --user the host's UID has no home in the image, and
+# npm (cache), Go (module and build cache) and the browsers write there.
+# Set only after the build step above, so its npm cache stays in /root and
+# /tmp holds no root-owned files the host user could not write to.
+ENV HOME=/tmp
 WORKDIR /work
 # The repository is mounted at /work: write the fixture database, then run
 # the visual project. Arguments of "docker run" are passed to Playwright.
-ENTRYPOINT ["sh", "-c", "npm ci --no-audit --no-fund && npm run fixture:db && cd viewer/e2e && node /opt/e2e/node_modules/@playwright/test/cli.js test --project=visual \"$@\"", "--"]
+ENTRYPOINT ["sh", "-c", "npm ci --no-audit --no-fund && npm run fixture:db && cd viewer/e2e && node /opt/e2e/node_modules/@playwright/test/cli.js test --project='visual-*' \"$@\"", "--"]

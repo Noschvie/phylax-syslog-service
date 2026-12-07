@@ -30,9 +30,63 @@ type PageMeta struct {
 	// Username and CSRFToken of the signed-in user, for the logout form.
 	Username  string
 	CSRFToken string
+	// Authorized is true when the signed-in user has the required role.
+	Authorized bool
+	// Role is the line under the user's name in the user menu: the client
+	// role that grants access, or "no access".
+	Role string
+	// Crumbs is the trail of a page below the top level (detail page); the
+	// top-level pages have none (S-7).
+	Crumbs []Crumb
 	// FitViewport limits the page to the window height; only the list
 	// scrolls (list pages: messages, live, hosts).
 	FitViewport bool
+}
+
+// Crumb is one step of the breadcrumb trail; the last one has no Href.
+type Crumb struct {
+	Label string
+	Href  string // viewer path; appURL adds the base path
+}
+
+// NavItem is one page of the top bar.
+type NavItem struct {
+	Key   string // PageMeta.Nav of the page
+	Path  string
+	Label string
+}
+
+// ShowNav reports whether the top bar lists the pages: not on the sign-in
+// and access-denied pages, whose visitor cannot open them.
+func (m PageMeta) ShowNav() bool {
+	return !m.AuthEnabled || (m.Username != "" && m.Authorized)
+}
+
+// areaLabel is the title of the phone header: the area of the page, not its
+// own title (the detail page belongs to Messages).
+func areaLabel(nav string) string {
+	for _, item := range navItems {
+		if item.Key == nav {
+			return item.Label
+		}
+	}
+	return "Phylax Syslog"
+}
+
+// accountLabel names the avatar button of the phone header.
+func accountLabel(meta PageMeta) string {
+	if !meta.AuthEnabled {
+		return "No sign-in"
+	}
+	return "Account: " + meta.Username
+}
+
+// initial is the letter of the avatar in the user menu.
+func initial(name string) string {
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
 }
 
 // Fitted returns the meta of a list page: the page keeps the window height
@@ -67,8 +121,12 @@ const (
 	pageSize      = 100
 	errorSeverity = store.ErrorSeverity
 	timeLayout    = "2006-01-02 15:04:05.000"
-	dateLayout    = "2006-01-02 15:04"
-	rfc3339Milli  = "2006-01-02T15:04:05.000Z07:00"
+	// rowDateLayout and rowClockLayout split timeLayout for the message rows,
+	// which leave the date out on phones (M-4a).
+	rowDateLayout  = "2006-01-02"
+	rowClockLayout = "15:04:05.000"
+	dateLayout     = "2006-01-02 15:04"
+	rfc3339Milli   = "2006-01-02T15:04:05.000Z07:00"
 )
 
 // --- Service status --------------------------------------------------------

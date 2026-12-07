@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "hostname": "tasmota-A1B2C3",
+      "device_name": "Garden Control",
+      "ip_address": "192.168.1.22",
+      "firmware": "16.0.0"
+    },
+    {
+      "hostname": "tasmota-0000AA-0001",
+      "device_name": "Old Display",
+      "ip_address": "192.168.1.30"
+    }
+  ]
+}

@@ -13,3 +13,6 @@ docker-compose*.yml
 
 # Viewer assets: app.css is kept in sync with the PMSS API Tester, htmx is vendored
 viewer/internal/web/static/
+
+# Mockups: the HTML files are written by build.mjs
+docs/design/mockups/**/*.html

@@ -7,7 +7,7 @@ import "fmt"
 
 templ MessagesPage(meta PageMeta, view MessagesView) {
 	@Layout(meta.Fitted()) {
-		@pageHeading("SYSLOG", "Messages", view.Subtitle())
+		@pageHeading("", "Messages", view.Subtitle())
 		if view.Unavailable != "" {
 			@unavailableNotice(view.Unavailable)
 		}
@@ -77,7 +77,7 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 					</thead>
 					<tbody>
 						for _, message := range view.Page.Messages {
-							@messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false)
+							@messageRow(message, view.location, view.DetailLink(message.ID), view.WithHost(message.Hostname), false, false)
 						}
 					</tbody>
 				</table>
@@ -91,12 +91,12 @@ templ MessagesPage(meta PageMeta, view MessagesView) {
 					if view.Page.HasNewer {
 						<a class="button secondary" href={ appURL(ctx, view.NewerLink()) }>‹ Newer</a>
 					} else {
-						<span class="button disabled">‹ Newer</span>
+						<span class="button disabled" aria-disabled="true">‹ Newer</span>
 					}
 					if view.Page.HasOlder {
 						<a class="button secondary" href={ appURL(ctx, view.OlderLink()) }>Older ›</a>
 					} else {
-						<span class="button disabled">Older ›</span>
+						<span class="button disabled" aria-disabled="true">Older ›</span>
 					}
 				</span>
 			</div>

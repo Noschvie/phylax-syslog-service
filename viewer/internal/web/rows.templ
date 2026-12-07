@@ -16,7 +16,7 @@ templ messageHead(zoneAbbr string) {
 		<th>RECEIVED <span class="zone">{ zoneAbbr }</span></th>
 		<th>HOST</th>
 		if devicesEnabled(ctx) {
-			<th class="col-device">DEVICE</th>
+			<th class="col-device">DEVICE NAME</th>
 		}
 		<th>SEVERITY</th>
 		<th class="col-facility">FACILITY</th>
@@ -30,16 +30,29 @@ templ messageHead(zoneAbbr string) {
 // the detail page (detailHref); a click anywhere else in the row opens it too
 // (data-href, app.js). hostHref is the target of the host link. With a device
 // file (DEVICES_FILE) the device name follows the hostname.
-templ messageRow(message store.Message, location *time.Location, detailHref, hostHref string, current bool) {
+//
+// Below 56.25rem facility and tag (and the device) move into a secondary line
+// below the message (M-4); below 45rem the row becomes a stacked block and the
+// date is left out (M-4a). In the live view (expandable) the message is a
+// button that shows the full text inline (M-5, app.js).
+templ messageRow(message store.Message, location *time.Location, detailHref, hostHref string, current, expandable bool) {
 	<tr data-id={ fmt.Sprint(message.ID) } data-href={ string(appURL(ctx, detailHref)) } class={ templ.KV("current", current) }>
-		<td class="col-time"><a href={ appURL(ctx, detailHref) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }>{ message.ReceivedAt.In(location).Format(timeLayout) }</time></a></td>
+		<td class="col-time"><a href={ appURL(ctx, detailHref) } title="Show details"><time datetime={ message.ReceivedAt.Format(rfc3339Milli) }><span class="t-date">{ message.ReceivedAt.In(location).Format(rowDateLayout + " ") }</span>{ message.ReceivedAt.In(location).Format(rowClockLayout) }</time></a></td>
 		<td class="col-host"><a href={ appURL(ctx, hostHref) } title={ message.Sender }>{ message.Hostname }</a></td>
 		if devicesEnabled(ctx) {
 			<td class="col-device">{ deviceName(ctx, message) }</td>
 		}
-		<td><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
+		<td class="col-severity"><span class={ "severity", fmt.Sprintf("sev-%d", message.Severity) }>{ severityName(message.Severity) }</span></td>
 		<td class="col-facility">{ facilityName(message.Facility) }</td>
 		<td class="col-tag">{ message.Tag }</td>
-		<td class="col-message"><span class="message-text" title={ message.Text }>{ rowText(message.Text) }</span></td>
+		<td class="col-message">
+			if expandable {
+				<button type="button" class="msg-toggle" aria-expanded="false" data-expand><span class="message-text">{ rowText(message.Text) }</span><span class="message-whole">{ message.Text }</span></button>
+				<a class="msg-detail" href={ appURL(ctx, detailHref) }>Open details ›</a>
+			} else {
+				<span class="message-text">{ rowText(message.Text) }</span>
+			}
+			<span class="msg-meta">{ messageMeta(ctx, message) }</span>
+		</td>
 	</tr>
 }

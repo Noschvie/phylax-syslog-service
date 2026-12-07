@@ -5,7 +5,7 @@
 // they only run in the pinned Playwright container (Dockerfile in this
 // folder, see README.md).
 const { test, expect } = require('@playwright/test');
-const { signIn, nav } = require('./helpers');
+const { signIn, openUserMenu } = require('./helpers');
 
 // stylePath injects a <style> element, which the viewer's Content Security
 // Policy blocks. The flow tests check the CSP; the screenshots bypass it.
@@ -34,6 +34,10 @@ async function screenshot(page, name, extra) {
   await expect(page).toHaveScreenshot(name, options(extra));
 }
 
+// Every visual-* project (playwright.config.js) runs these tests at its own
+// viewport: the reference viewports of the responsive requirements
+// (docs/requirements/responsive-web-gui-v0.5.md, section 3), the two iPad
+// viewports also in WebKit. File names: <name>-<project>-linux.png.
 for (const theme of ['light', 'dark']) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
@@ -48,17 +52,11 @@ for (const theme of ['light', 'dark']) {
     });
 
     test('overview', async ({ page }) => {
-      await screenshot(page, `overview-${theme}.png`);
-    });
-
-    // iPad portrait: the messages per day below the messages per hour.
-    test('overview on iPad portrait', async ({ page }) => {
-      await page.setViewportSize({ width: 768, height: 1024 });
-      await screenshot(page, `overview-ipad-${theme}.png`, { fullPage: true });
+      await screenshot(page, `overview-${theme}.png`, { fullPage: true });
     });
 
     test('messages', async ({ page }) => {
-      await nav(page, 'Messages').click();
+      await page.goto('/messages');
       await expect(page.locator('.message-table tbody tr')).toHaveCount(12); // last 24 hours
       await screenshot(page, `messages-${theme}.png`);
     });
@@ -70,32 +68,43 @@ for (const theme of ['light', 'dark']) {
     });
 
     test('live', async ({ page }) => {
-      await nav(page, 'Live').click();
+      await page.goto('/live');
       await expect(page.locator('[data-live-status-text]')).toHaveText('Live');
       await expect(page.locator('[data-live-rows] tr')).toHaveCount(14);
       await screenshot(page, `live-${theme}.png`);
     });
 
     test('service', async ({ page }) => {
-      await nav(page, 'Service').click();
+      await page.goto('/service');
       await expect(page.locator('.check-list li')).toHaveCount(4);
       await screenshot(page, `service-${theme}.png`);
     });
 
     test('hosts', async ({ page }) => {
-      await nav(page, 'Hosts').click();
+      await page.goto('/hosts');
       await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
       await screenshot(page, `hosts-${theme}.png`);
+    });
+
+    // The user menu (wide screens) or the drawer (phone) opened.
+    test('menu', async ({ page }) => {
+      await page.goto('/messages');
+      if (await page.locator('.ph').isVisible()) {
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+        await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+      } else {
+        await openUserMenu(page);
+        await expect(page.locator('.um-menu')).toBeVisible();
+      }
+      await screenshot(page, `menu-${theme}.png`);
     });
   });
 }
 
-test('sign-in page', async ({ browser }) => {
-  const page = await browser.newPage();
+test('sign-in page', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('phylax-syslog-theme', 'light'));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('sign-in.png', options());
-  await page.close();
 });

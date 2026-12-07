@@ -7,15 +7,17 @@ Status: phase 4 (version 1 complete). Pages:
 - **Overview:** service status, messages and errors of the last 24 hours, hourly chart, messages per day of the last 31 days (stacked by errors, warnings and the rest; a click on a day opens its messages; also as a table), most active hosts, database size; refreshes every 60 seconds while the tab is visible.
 - **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
 - **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
-- **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows.
+- **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows. The stream reopens without a reload after back/forward, when the tab becomes visible again (an iPad waking up) and with *Reconnect*, and fetches what arrived in between.
 - **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
 - **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
 
-On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 680 px the page scrolls as a whole.
+On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 45rem (720 px) the page scrolls as a whole. Below 56.25rem (900 px, iPad in portrait) facility, tag and device form a second line below the message; below 45rem every message is a block (time, host, severity; the message; facility and tag). In the live view a tap on a message shows its whole text in the row. Below 75rem (1200 px) all controls are at least 44 px high for touch.
+
+The app shell is TasmoFleet's (design v2, [responsive-web-gui-v0.5.md](../docs/requirements/responsive-web-gui-v0.5.md) section 4.1): a top bar with the five pages and a user menu at its right end (name and role, the theme *Light / Dark / Auto*, *Sign out*; without Keycloak the *No sign-in* notice and its explanation). *Auto* follows the system setting; *Light* and *Dark* are kept in the browser. There is no sidebar, so the tables use the full width up to 2400 px (wider than TasmoFleet's 1640 px, decision D-18). Below 45rem (720 px) the header shows a menu button, the name of the area and the avatar, as in TasmoFleet: the menu button opens a drawer with the pages, the theme and *Sign out*, the avatar the account sheet; without JavaScript the pages stay in a second header row that scrolls sideways. Only pages below the top level show a breadcrumb trail (*Messages / #id*, leading back to the list as it was filtered).
 
 Every page has a status bar at the bottom, as in TasmoFleet: state and version of the syslog service (links to the service page), size and number of messages of the database, the time zone and the viewer version. Service and database load after the page and refresh every 30 seconds while the tab is visible.
 
-Sign-in with Keycloak (single sign-on as in the PMSS API Tester): only users with the client role `syslog-viewer` see messages. Without Keycloak configuration the viewer runs open and says so in the top bar; see [Sign-in](#sign-in-keycloak).
+Sign-in with Keycloak (single sign-on as in the PMSS API Tester): only users with the client role `syslog-viewer` see messages. Without Keycloak configuration the viewer runs open and says so in the user menu; see [Sign-in](#sign-in-keycloak).
 
 ## Run
 
@@ -56,7 +58,7 @@ When the database does not exist yet or has an unknown schema, the pages show a 
 
 ## Device names (DEVICES_FILE)
 
-Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 900 px the column is hidden (the detail page still shows the device).
+Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 56.25rem (900 px) the column gives way to the second line below the message (the detail page still shows the device).
 
 ```json
 {
@@ -198,14 +200,14 @@ go run ./cmd/phylax-syslog-viewer   # DB_PATH=../build/fixture/syslog.db
 Rules:
 
 - The schema is the contract in [../docs/database.md](../docs/database.md). The store tests run against the fixture database, so a schema change in the service that breaks the viewer fails CI.
-- `static/app.css` is the stylesheet of the PMSS API Tester (commit 9672ded) plus a "Viewer components" section. Font sizes only through the type tokens; `typography_test.go` checks this and that templates have no `style` attributes.
+- `static/app.css` is the stylesheet of the PMSS API Tester (commit 9672ded) with the shell and the neutral colours of TasmoFleet design v2 (commit 7431709), plus a "Viewer components" section. Font sizes only through the type tokens; `typography_test.go` checks this and that templates have no `style` attributes. Media queries use only the rem breakpoints of the requirements (section 3.1); `shell_test.go` checks this.
 - Search texts are user input and are never logged.
 
 ## Live view
 
 One poller per viewer process reads `WHERE id > last` every `LIVE_POLL_INTERVAL` and hands new messages to all open live views; each applies its own filter in memory. The number of database queries does not grow with the number of browsers. Without open live views the poller only follows the newest id (an index lookup).
 
-A new connection starts with the matching messages among the latest 1,000. Every event carries the message id; after a lost connection the browser reconnects (3 s) and sends the last id, and the stream continues from there without gaps. A browser that falls far behind is disconnected and catches up the same way. At most 100 live views can be open at the same time.
+A new connection starts with the matching messages among the latest 200. Every event carries the message id; after a lost connection the browser reconnects (3 s) and sends the last id (`Last-Event-ID`), and the stream continues from there without gaps. A browser that falls far behind is disconnected and catches up the same way. When the page itself opens the stream again (back/forward cache, a tab that becomes visible, *Reconnect*) it passes its newest id as `?after=`. After a gap of more than 200 messages the stream starts with the latest 200 instead. At most 100 live views can be open at the same time.
 
 Behind a reverse proxy (Nginx Proxy Manager), buffering must be off for `/live/stream`; the viewer sends `X-Accel-Buffering: no`, which nginx honours. A comment line every 15 s keeps idle connections open.
 

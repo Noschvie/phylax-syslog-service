@@ -158,7 +158,7 @@ func TestServicePageShowsHealthChecks(t *testing.T) {
 	}
 	assertContains(t, body,
 		"<title>Service",
-		`class="nav-item active" href="/service" aria-current="page"`,
+		`class="tb-group" href="/service" aria-current="page"`,
 		"Health checks", "Degraded", "Version 2026.12.01.3",
 		"listening", "last run failed",
 		// refreshes itself while the page is open
@@ -429,7 +429,7 @@ func TestListPagesFitTheViewport(t *testing.T) {
 	h := newTestHandler(t, fixtureStore(t), service.New(""))
 	for _, target := range []string{"/messages", "/hosts", "/live"} {
 		_, body := get(t, h, target)
-		assertContains(t, body, `<main class="main-content fit-viewport">`, `class="table-scroll"`)
+		assertContains(t, body, `<div class="app-shell fit-viewport">`, `class="table-scroll"`)
 	}
 	// Pages that are read as a whole keep scrolling the page.
 	for _, target := range []string{"/", "/messages/1", "/service"} {

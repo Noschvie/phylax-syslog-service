@@ -1,22 +1,70 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Phylax Syslog Viewer - theme toggle, as in the PMSS API Tester
+// Phylax Syslog Viewer - browser scripts
 
+// Theme (A-1, A-5): the segmented control Light / Dark / Auto in the user
+// menu. Light and Dark are stored in localStorage; Auto removes the key and
+// follows the system (prefers-color-scheme), also when it changes while the
+// page is open. The menu is rendered with Auto pressed; sync() marks the
+// stored choice after every load and boosted navigation.
 (() => {
 	const root = document.documentElement;
-	const savedTheme = localStorage.getItem("phylax-syslog-theme");
-	if (savedTheme === "light" || savedTheme === "dark") {
-		root.dataset.theme = savedTheme;
-	}
+	const key = "phylax-syslog-theme";
+	const system = window.matchMedia("(prefers-color-scheme: dark)");
+	const stored = () => {
+		try {
+			const value = localStorage.getItem(key);
+			return value === "light" || value === "dark" ? value : "auto";
+		} catch {
+			return "auto";
+		}
+	};
+	const apply = () => {
+		const choice = stored();
+		root.dataset.theme = choice === "auto" ? (system.matches ? "dark" : "light") : choice;
+		for (const button of document.querySelectorAll("[data-theme-choice]")) {
+			button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
+		}
+		for (const note of document.querySelectorAll("[data-theme-note]")) note.hidden = choice !== "auto";
+	};
 
+	apply();
+	document.addEventListener("DOMContentLoaded", apply);
+	document.addEventListener("htmx:afterSettle", apply);
+	system.addEventListener("change", apply);
 	document.addEventListener("click", (event) => {
 		const target = event.target;
 		if (!(target instanceof Element)) return;
-		const toggle = target.closest(".theme-toggle");
-		if (!toggle) return;
-		const theme = root.dataset.theme === "dark" ? "light" : "dark";
-		root.dataset.theme = theme;
-		localStorage.setItem("phylax-syslog-theme", theme);
+		const button = target.closest("[data-theme-choice]");
+		if (!button) return;
+		try {
+			if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
+			else localStorage.setItem(key, button.dataset.themeChoice);
+		} catch {
+			// storage unavailable: the choice lasts for this page only
+			root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+			return;
+		}
+		apply();
+	});
+})();
+
+// Menus (S-4): <details data-menu> opens without JavaScript; this closes it
+// on Escape (focus back on its button) and on a click outside it.
+(() => {
+	const openMenus = () => document.querySelectorAll("details[data-menu][open]");
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape") return;
+		for (const menu of openMenus()) {
+			menu.open = false;
+			menu.querySelector("summary")?.focus();
+		}
+	});
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		for (const menu of openMenus()) {
+			if (!(target instanceof Node) || !menu.contains(target)) menu.open = false;
+		}
 	});
 })();
 
@@ -24,12 +72,20 @@
 // the newest is inserted at the top, the table keeps data-live-max rows.
 // hx-boost swaps the page body, so the stream is closed before every swap
 // and opened again when the new content contains a live panel.
+//
+// The stream is opened again without a page reload (R-2 to R-4) after a
+// back/forward cache restore (pageshow), when the tab becomes visible and
+// the stream was closed (an iPad waking up), and with the Reconnect button.
+// It passes the newest id on the page as ?after=, so the server sends what
+// arrived in between and no row appears twice. States (R-5): Connecting,
+// Live, Paused, Reconnecting, Disconnected.
 (() => {
 	let current = null;
 
 	function close() {
 		if (current) {
-			current.source.close();
+			current.source?.close();
+			current.listeners.abort();
 			current = null;
 		}
 	}
@@ -57,21 +113,57 @@
 		const statusText = panel.querySelector("[data-live-status-text]");
 		const indicator = status.querySelector(".status-indicator");
 		const count = panel.querySelector("[data-live-count]");
+		const pending = panel.querySelector("[data-live-pending]");
 		const pauseButton = panel.querySelector("[data-live-pause]");
+		const pauseLabel = pauseButton.querySelector("[data-live-pause-label]");
+		const reconnectButton = panel.querySelector("[data-live-reconnect]");
 		const maxRows = Number(panel.dataset.liveMax) || 100;
-		const state = { panel, source: new EventSource(panel.dataset.liveStream), paused: false, pending: [] };
+		// Rows already on the page (back/forward cache) give the id to resume from.
+		let lastID = 0;
+		for (const row of rows.rows) lastID = Math.max(lastID, Number(row.dataset.id) || 0);
+		const state = {
+			panel,
+			source: null,
+			listeners: new AbortController(),
+			paused: false,
+			pending: [],
+			capped: false,
+			opened: false,
+		};
 		current = state;
+		const signal = state.listeners.signal;
 
-		const setStatus = (text, kind) => {
+		const render = () => {
+			const ready = state.source ? state.source.readyState : EventSource.CLOSED;
+			let text = "Disconnected";
+			let kind = "fail";
+			if (ready === EventSource.OPEN) {
+				[text, kind] = state.paused ? ["Paused", "muted"] : ["Live", ""];
+			} else if (ready === EventSource.CONNECTING) {
+				[text, kind] = state.opened ? ["Reconnecting…", "degraded"] : ["Connecting…", "muted"];
+			}
 			statusText.textContent = text;
 			indicator.className = "status-indicator " + kind;
+			if (reconnectButton) reconnectButton.hidden = ready !== EventSource.CLOSED;
+			// R-8: nothing to pause while the stream is closed.
+			pauseButton.disabled = ready === EventSource.CLOSED;
 		};
+		// R-8: Pause while running, Resume (emphasised by app.css through
+		// aria-pressed) while paused.
+		const showPause = () => {
+			pauseLabel.textContent = state.paused ? "Resume" : "Pause";
+			pauseButton.setAttribute("aria-pressed", String(state.paused));
+		};
+		// R-8: the right-hand count is always the rows in the table; the count
+		// of messages held back while paused stands next to the state.
 		const updateCount = () => {
 			const shown = rows.rows.length;
 			empty.hidden = shown > 0 || state.pending.length > 0;
-			count.textContent = state.paused && state.pending.length > 0
-				? state.pending.length + " new while paused"
-				: shown === 1 ? "1 message" : shown + " messages";
+			count.textContent = shown === 1 ? "1 message" : shown + " messages";
+			const held = state.paused && state.pending.length > 0;
+			pending.hidden = !held;
+			// R-7: the cap of data-live-max is reached ("100+").
+			pending.textContent = held ? "· " + (state.capped ? maxRows + "+" : state.pending.length) + " new" : "";
 		};
 		// The newest row is at the top. While the user has scrolled down in
 		// the table, new rows must not push the rows they read out of view:
@@ -87,34 +179,64 @@
 			while (rows.rows.length > maxRows) rows.lastElementChild.remove();
 		};
 
-		state.source.addEventListener("open", () => setStatus("Live", ""));
-		state.source.addEventListener("error", () => {
-			setStatus(state.source.readyState === EventSource.CLOSED ? "Disconnected – reload the page" : "Reconnecting…", "degraded");
-		});
-		state.source.addEventListener("message", (event) => {
-			const row = parseRow(event.data);
-			if (!row) return;
-			if (state.paused) {
-				state.pending.push(row);
-				if (state.pending.length > maxRows) state.pending.shift();
-			} else {
-				insert(row);
-			}
-			updateCount();
-		});
+		const connect = () => {
+			state.source?.close();
+			let url = panel.dataset.liveStream;
+			if (lastID > 0) url += (url.includes("?") ? "&" : "?") + "after=" + lastID;
+			const source = new EventSource(url);
+			state.source = source;
+			source.addEventListener("open", () => {
+				state.opened = true;
+				render();
+			});
+			// CONNECTING: the browser retries by itself; CLOSED: the server
+			// refused the stream, only Reconnect, a wake-up or a reload help.
+			source.addEventListener("error", render);
+			source.addEventListener("message", (event) => {
+				const id = Number(event.lastEventId);
+				if (id > lastID) lastID = id;
+				const row = parseRow(event.data);
+				if (!row) return;
+				if (state.paused) {
+					if (state.pending.some((pending) => pending.dataset.id === row.dataset.id)) return;
+					state.pending.push(row);
+					if (state.pending.length > maxRows) {
+						state.pending.shift();
+						state.capped = true;
+					}
+				} else {
+					insert(row);
+				}
+				updateCount();
+			});
+			render();
+		};
+		const reconnectIfClosed = () => {
+			if (current === state && (!state.source || state.source.readyState === EventSource.CLOSED)) connect();
+		};
+
+		// Restored from the back/forward cache, the buttons show their old state.
+		showPause();
 		pauseButton.addEventListener("click", () => {
 			state.paused = !state.paused;
-			pauseButton.textContent = state.paused ? "Resume" : "Pause";
-			pauseButton.setAttribute("aria-pressed", String(state.paused));
+			showPause();
 			if (!state.paused) {
 				state.pending.forEach(insert);
 				state.pending = [];
+				state.capped = false;
 			}
-			if (state.source.readyState === EventSource.OPEN) {
-				setStatus(state.paused ? "Paused" : "Live", state.paused ? "muted" : "");
-			}
+			render();
 			updateCount();
-		});
+		}, { signal });
+		reconnectButton?.addEventListener("click", () => {
+			state.opened = false;
+			connect();
+		}, { signal });
+		document.addEventListener("visibilitychange", () => {
+			if (document.visibilityState === "visible") reconnectIfClosed();
+		}, { signal });
+
+		connect();
 		updateCount();
 	}
 
@@ -122,6 +244,10 @@
 	document.addEventListener("htmx:beforeSwap", close);
 	document.addEventListener("htmx:afterSettle", open);
 	window.addEventListener("pagehide", close);
+	// Back/forward cache: the page comes back with its rows but no stream.
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) open();
+	});
 })();
 
 // List pages: the table scrolls inside its panel. Opening a row (detail page)
@@ -206,12 +332,12 @@
 	document.addEventListener("visibilitychange", tick);
 })();
 
-// Filter panel (messages, live): above 1100 px always open. Below, collapsed
+// Filter panel (messages, live): above 68.75rem (1100 px) always open. Below, collapsed
 // by default; the last state is kept per page in localStorage. "Apply"
 // collapses it, so the messages are visible at once. A failed query
 // (data-filter-keep-open) keeps it open.
 (() => {
-	const narrow = window.matchMedia("(max-width: 1100px)");
+	const narrow = window.matchMedia("(max-width: 68.75rem)");
 	const prefix = "phylax-syslog-filter-";
 	// State set by this script; toggle events with this state are not the user's.
 	const expected = new WeakMap();
@@ -322,6 +448,62 @@
 	} else {
 		applyIn(document.documentElement);
 	}
+})();
+
+// Phone header (S-6a): buttons with data-dialog open the navigation drawer or
+// the account sheet as a modal <dialog>; [data-close] and a click on the
+// backdrop close it, Escape closes it natively. An open user menu closes.
+document.addEventListener("click", (event) => {
+	const target = event.target;
+	if (!(target instanceof Element)) return;
+	const opener = target.closest("[data-dialog]");
+	if (opener) {
+		const dialog = document.getElementById(opener.dataset.dialog);
+		if (dialog instanceof HTMLDialogElement && typeof dialog.showModal === "function") {
+			event.preventDefault();
+			for (const menu of document.querySelectorAll("details[data-menu][open]")) menu.open = false;
+			dialog.showModal();
+		}
+		return;
+	}
+	if (target.closest("[data-close]")) {
+		target.closest("dialog")?.close();
+		return;
+	}
+	if (target instanceof HTMLDialogElement && target.open) target.close(); // the backdrop
+});
+// A boosted navigation from the drawer replaces the page; the modal must not
+// outlive it (the inert page behind it would stay inert in some browsers).
+document.addEventListener("htmx:beforeSwap", () => {
+	for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+});
+
+// Live view: the message cell is a button that shows the whole text inline
+// (M-5). One delegated handler covers the rows the stream adds later; the
+// state stays on the row while new rows arrive above it.
+// Focusing the wide button by pointer would scroll the table sideways; the
+// position at pointerdown is restored.
+(() => {
+	let kept = null;
+	document.addEventListener("pointerdown", (event) => {
+		const target = event.target;
+		const toggle = target instanceof Element ? target.closest("[data-expand]") : null;
+		const scroller = toggle?.closest(".table-scroll");
+		kept = scroller ? { scroller, left: scroller.scrollLeft } : null;
+	});
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const toggle = target.closest("[data-expand]");
+		if (!toggle) return;
+		const expanded = toggle.getAttribute("aria-expanded") !== "true";
+		toggle.setAttribute("aria-expanded", String(expanded));
+		toggle.closest("tr")?.classList.toggle("expanded", expanded);
+		if (kept) {
+			kept.scroller.scrollLeft = kept.left;
+			kept = null;
+		}
+	});
 })();
 
 // Message tables (list, live view, context of the detail page): a click

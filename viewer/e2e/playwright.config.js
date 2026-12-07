@@ -34,8 +34,43 @@ module.exports = defineConfig({
       : {},
   },
   projects: [
-    { name: 'chromium', testMatch: '**/flows.spec.js' },
-    { name: 'visual', testMatch: '**/visual.spec.js' },
+    {
+      name: 'chromium',
+      testMatch: [
+        '**/flows.spec.js',
+        '**/responsive.spec.js',
+        '**/live-recovery.spec.js',
+        '**/wcag-contrast.spec.js',
+      ],
+    },
+    // Visual regression tests, only in the pinned container (README.md): the
+    // reference viewports of docs/requirements/responsive-web-gui-v0.5.md,
+    // the iPad viewports also in WebKit (touch, not mobile).
+    ...[
+      ['visual-desktop', 1920, 1080],
+      ['visual-laptop', 1366, 768],
+      ['visual-ipad-landscape', 1180, 820],
+      ['visual-ipad-portrait', 820, 1180],
+      ['visual-phone', 375, 812],
+    ].map(([name, width, height]) => ({
+      name,
+      testMatch: '**/visual.spec.js',
+      use: { viewport: { width, height } },
+    })),
+    ...[
+      ['visual-ipad-landscape-webkit', 1180, 820],
+      ['visual-ipad-portrait-webkit', 820, 1180],
+    ].map(([name, width, height]) => ({
+      name,
+      testMatch: '**/visual.spec.js',
+      use: {
+        browserName: 'webkit',
+        viewport: { width, height },
+        hasTouch: true,
+        isMobile: false,
+        launchOptions: {},
+      },
+    })),
     // The viewer with BASE_PATH=/syslog behind base-path-proxy.js.
     { name: 'base-path', testMatch: '**/base-path.spec.js' },
   ],

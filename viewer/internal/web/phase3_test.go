@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -144,6 +145,40 @@ func TestLivePage(t *testing.T) {
 		`<option value="router" selected>`,
 		"New messages as they arrive from router",
 	)
+}
+
+// R-8: the pause control stands before the state, the held count after it
+// and outside the live region; the row count is the last item of the bar.
+func TestLiveBarOrder(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+	_, body := get(t, h, "/live")
+	start := strings.Index(body, `<div class="pager live-bar">`)
+	if start < 0 {
+		t.Fatal("no live bar")
+	}
+	bar := body[start:]
+	bar = bar[:strings.Index(bar, `<div class="table-scroll">`)]
+	order := []string{
+		`<span class="live-state">`,
+		`data-live-pause aria-pressed="false"`,
+		`<span data-live-pause-label>Pause</span>`,
+		`data-live-status aria-live="polite"`,
+		`<span class="live-pending" data-live-pending hidden></span>`,
+		`data-live-reconnect hidden>Reconnect</button>`,
+		`<span class="live-count" data-live-count></span>`,
+	}
+	last := -1
+	for _, part := range order {
+		i := strings.Index(bar, part)
+		if i <= last {
+			t.Fatalf("%q missing or out of order in the live bar:\n%s", part, bar)
+		}
+		last = i
+	}
+	status := bar[strings.Index(bar, `data-live-status`):]
+	if live := status[:strings.Index(status, "</span></span>")]; strings.Contains(live, "data-live-pending") {
+		t.Error("the held count is inside the live region")
+	}
 }
 
 // sseEvent is one parsed server-sent event.
@@ -293,4 +328,51 @@ func TestLiveStreamWithoutBroker(t *testing.T) {
 	if resp, _ := get(t, h, "/live/stream"); resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("status = %d", resp.StatusCode)
 	}
+}
+
+// A stream the page opens again passes the last id as ?after= (R-2 to R-4).
+func TestLiveStreamResumesFromAfterParameter(t *testing.T) {
+	server, path := startLiveServer(t)
+	insertMessage(t, path, "router", 3, "missed while asleep")
+	events := collect(eventReader(openStream(t, server.URL+"/live/stream?sev=3&after=13", "").Body), 1, 2*time.Second)
+	if len(events) != 1 || events[0].id != "15" || !strings.Contains(events[0].data, "missed while asleep") {
+		t.Fatalf("events after=13 = %+v", events)
+	}
+	// Last-Event-ID wins over ?after= (the browser's own reconnect).
+	events = collect(eventReader(openStream(t, server.URL+"/live/stream?sev=3&after=1", "13").Body), 2, time.Second)
+	if len(events) != 1 || events[0].id != "15" {
+		t.Fatalf("events with Last-Event-ID 13 and after=1 = %+v", events)
+	}
+}
+
+// After a gap longer than the backfill the stream starts with the latest
+// messages instead of the oldest missed ones.
+func TestLiveStreamSkipsLongGaps(t *testing.T) {
+	server, path := startLiveServer(t)
+	for i := range liveBackfill + 20 {
+		insertMessage(t, path, "flood", 6, fmt.Sprintf("message %d", i))
+	}
+	const latest = 14 + liveBackfill + 20
+	events := collect(eventReader(openStream(t, server.URL+"/live/stream?after=2", "").Body), liveBackfill, 3*time.Second)
+	if len(events) != liveBackfill {
+		t.Fatalf("%d events, want %d", len(events), liveBackfill)
+	}
+	if first, want := events[0].id, fmt.Sprint(latest-liveBackfill+1); first != want {
+		t.Errorf("first id = %s, want %s", first, want)
+	}
+	if last := events[len(events)-1].id; last != fmt.Sprint(latest) {
+		t.Errorf("last id = %s, want %d", last, latest)
+	}
+	// An id above the latest (replaced database) also starts at the latest.
+	events = collect(eventReader(openStream(t, server.URL+"/live/stream?after=999999", "").Body), 1, 3*time.Second)
+	if len(events) != 1 || events[0].id != fmt.Sprint(latest-liveBackfill+1) {
+		t.Fatalf("events after=999999 = %+v", firstEvents(events))
+	}
+}
+
+func firstEvents(events []sseEvent) []sseEvent {
+	if len(events) > 3 {
+		return events[:3]
+	}
+	return events
 }

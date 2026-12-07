@@ -45,7 +45,7 @@ func DetailPage(meta PageMeta, view DetailView) templ.Component {
 			}
 			ctx = templ.InitializeContext(ctx)
 			if view.Unavailable != "" {
-				templ_7745c5c3_Err = pageHeading("SYSLOG", "Message", "Details of one message.").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = pageHeading("", "Message", "Details of one message.").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -743,17 +743,17 @@ func DetailPage(meta PageMeta, view DetailView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				for _, message := range view.Context.Before {
-					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true, false).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, message := range view.Context.After {
-					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -802,7 +802,7 @@ func NotFoundPage(meta PageMeta, text string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = pageHeading("SYSLOG", "Not found", text).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = pageHeading("", "Not found", text).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
