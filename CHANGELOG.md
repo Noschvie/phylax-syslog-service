@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-07
+----------
+
 ### Changed
 - **Contrast checked as in TasmoFleet** (responsive web GUI v0.6, A-3, #148): new browser checks measure every visible text, the edge of every control and the focus ring of every Tab stop as painted, in both themes at 1180 and 375 px, on all pages, the delete dialog, menu, drawer and account sheet, the live view in each state and all eight severity levels (`viewer/e2e/wcag-contrast.spec.js`, helpers ported from TasmoFleet); a Go test checks the token pairs. Fixed what they found: secondary buttons, the Cancel button and the filter fields now have a 3:1 edge (`--control-border`), a hovered secondary button keeps it, the focus ring of the filter fields and of the message text is the accent colour, the crumb separator is darker, and the disabled pager buttons say they are disabled. Report: `docs/requirements/responsive-web-gui-v0.6-contrast-report.md`.
 - **Pause control of the live view next to the connection state** (responsive web GUI v0.6, R-8, #145): the *Pause* button (with icon) moved from the far right to the left of the live bar, before *Live*/*Paused*. While paused it reads *Resume*, is drawn in the warning tone and the count of held messages stands next to the state ("Paused · 12 new", "· 100+ new" at the cap); the count on the right always shows the rows in the table. While the stream is disconnected the button is disabled. The held count is outside the live region, so screen readers do not read out every new message.
