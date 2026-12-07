@@ -14,16 +14,18 @@ COPY --from=go /usr/local/go /usr/local/go
 # Node 26 for npm in the repository root (npm ci); the fixture database is
 # written with Go (npm run fixture:db runs service/cmd/create-fixture-db).
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
-# HOME in /tmp: with --user the host's UID has no home in the image, and
-# npm (cache), Go (module and build cache) and the browsers write there.
 ENV PATH="/usr/local/go/bin:${PATH}" \
-    HOME=/tmp \
     NODE_PATH=/opt/e2e/node_modules \
     E2E_VISUAL_CONTAINER=1 \
     TZ=UTC
 WORKDIR /opt/e2e
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+# HOME in /tmp: with --user the host's UID has no home in the image, and
+# npm (cache), Go (module and build cache) and the browsers write there.
+# Set only after the build step above, so its npm cache stays in /root and
+# /tmp holds no root-owned files the host user could not write to.
+ENV HOME=/tmp
 WORKDIR /work
 # The repository is mounted at /work: write the fixture database, then run
 # the visual project. Arguments of "docker run" are passed to Playwright.
