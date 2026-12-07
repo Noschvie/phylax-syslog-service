@@ -1,7 +1,9 @@
 /* Applied only to the visual regression screenshots (stylePath): texts that
-   change with every run (times relative to the start of the test) are made
-   invisible but keep their place in the layout. */
+   change with every run (times relative to the start of the test, and the
+   absolute date below "last seen" on the hosts page) are made invisible but
+   keep their place in the layout. */
 time,
+.col-time .cell-sub,
 .subtitle,
 .chart,
 .chart-axis,
