@@ -824,6 +824,12 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 // message_stats_history rows and its hosts entry; otherwise the history is
 // kept, as it records what was received.
 func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, int, error) {
+	return w.DeleteHostMessagesProgress(ctx, hostname, deleteHostEntry, nil)
+}
+
+// DeleteHostMessagesProgress reports committed batch totals. The callback must
+// return promptly; cancellation never discards counts from completed batches.
+func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string, deleteHostEntry bool, progress func(int, int)) (deleted, historyDeleted int, err error) {
 	w.mu.Lock()
 	db := w.db
 	w.mu.Unlock()
@@ -831,9 +837,27 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 		return 0, 0, fmt.Errorf("database not available")
 	}
 
-	start := time.Now()
-	deleted := 0
-	historyDeleted := 0
+	defer func() {
+		metrics.DBRowsDeleted.Add(float64(deleted))
+		if err != nil || !deleteHostEntry {
+			// The job context may already be cancelled. One UPDATE keeps the
+			// recount atomic with respect to concurrent ingestion.
+			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, recountErr := db.ExecContext(cleanup, `UPDATE hosts SET message_count =
+				(SELECT count(*) FROM messages WHERE hostname = ?) WHERE hostname = ?`, hostname, hostname)
+			// A failed recount only leaves a stale count in the hosts list; it
+			// does not fail a deletion whose batches were committed.
+			if recountErr != nil {
+				w.logger.Error("Failed to recount host messages", "hostname", hostname, "err", recountErr)
+			}
+		}
+	}()
+	report := func() {
+		if progress != nil {
+			progress(deleted, historyDeleted)
+		}
+	}
 
 	for {
 		result, err := db.ExecContext(ctx,
@@ -847,11 +871,12 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 				"hostname", hostname,
 				"err", err,
 				"deleted", deleted)
-			return 0, 0, err
+			return deleted, historyDeleted, err
 		}
 
 		changes, _ := result.RowsAffected()
 		deleted += int(changes)
+		report()
 
 		if changes < int64(RetentionBatchSize) {
 			break
@@ -859,7 +884,10 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 	}
 
 	if deleteHostEntry {
-		n, err := w.deleteHostHistoryAndEntry(ctx, db, hostname)
+		n, err := w.deleteHostHistoryAndEntry(ctx, db, hostname, func(n int) {
+			historyDeleted = n
+			report()
+		})
 		historyDeleted = n
 		if err != nil {
 			w.logger.Error("Failed to delete host entry and history",
@@ -867,24 +895,15 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 				"err", err,
 				"deleted", deleted,
 				"deletedHistoryRows", historyDeleted)
-			metrics.DBRowsDeleted.Add(float64(deleted))
 			return deleted, historyDeleted, err
 		}
 	}
 
 	if deleted > 0 || historyDeleted > 0 {
-		if _, err := db.Exec("PRAGMA incremental_vacuum"); err != nil {
+		if _, err := db.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
 			w.logger.Warn("Incremental vacuum failed after delete", "err", err)
 		}
 	}
-
-	metrics.DBRowsDeleted.Add(float64(deleted))
-	w.logger.Info("Deleted host messages",
-		"hostname", hostname,
-		"count", deleted,
-		"deleteHost", deleteHostEntry,
-		"deletedHistoryRows", historyDeleted,
-		"durationMs", durationMs(time.Since(start)))
 
 	return deleted, historyDeleted, nil
 }
@@ -895,7 +914,7 @@ func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, delete
 // continues after the previous one instead of scanning the table again. The
 // rows of messages arriving meanwhile are deleted in the last step, in one
 // transaction with the hosts entry; a message after that starts a new history.
-func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string) (int, error) {
+func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string, progress func(int)) (int, error) {
 	deleted := 0
 	var from int64 = math.MinInt64
 	for {
@@ -920,6 +939,7 @@ func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, host
 		}
 		changes, _ := result.RowsAffected()
 		deleted += int(changes)
+		progress(deleted)
 		if last.Int64 == math.MaxInt64 {
 			break
 		}

@@ -96,7 +96,7 @@ var (
 	DBWriteErrors = counter("db_write_errors_total", "Failed database batches (rows are kept and retried)")
 	DBRowsDropped = counter("db_rows_dropped_total",
 		"Messages dropped because the database buffer was full after repeated write errors")
-	DBRowsDeleted   = counter("db_rows_deleted_total", "Messages deleted from the database by the retention")
+	DBRowsDeleted   = counter("db_rows_deleted_total", "Messages deleted from the database by retention or host deletion")
 	DBBatchDuration = summary("db_batch_duration_seconds", "Duration of writing one batch to the database")
 )
 

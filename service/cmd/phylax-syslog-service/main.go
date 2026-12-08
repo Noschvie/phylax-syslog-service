@@ -219,6 +219,14 @@ func main() {
 		// Graceful shutdown: cancel context, close services
 		cancel()
 
+		// Stop deletion jobs while their database and file writers are still open.
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer shutdownCancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			logger.Error("error shutting down http server", logging.Any("error", err))
+		}
+		logger.Debug("http server shutdown")
+
 		// Final flush before closing
 		if err := disp.Flush(); err != nil {
 			logger.Error("error flushing dispatcher", logging.Any("error", err))
@@ -239,15 +247,6 @@ func main() {
 
 		// Stop the scheduled cleanup
 		logRetention.Stop()
-
-		// Close HTTP server with timeout
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer shutdownCancel()
-
-		if err := httpServer.Shutdown(shutdownCtx); err != nil {
-			logger.Error("error shutting down http server", logging.Any("error", err))
-		}
-		logger.Debug("http server shutdown")
 
 		logger.Info("graceful shutdown complete")
 		if err := logger.Close(); err != nil {
