@@ -140,7 +140,7 @@ func TestCancelledHostDeletionCountsCommittedBatches(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	deleted, _, err := w.DeleteHostMessagesProgress(ctx, "host-a", false, func(deleted, _ int) {
+	deleted, _, _, err := w.DeleteHostMessagesProgress(ctx, "host-a", false, func(deleted, _ int) {
 		if deleted == RetentionBatchSize {
 			assertHostCounts(t, w.db, map[string]int{"host-a": 1})
 			cancel()
@@ -158,17 +158,40 @@ func TestRemoveHostKeepsEntryForMessagesArrivingDuringHistoryDeletion(t *testing
 	now := time.Now()
 	seedDeleteHostData(t, w, now)
 	added := false
-	_, _, err := w.DeleteHostMessagesProgress(context.Background(), "host-a", true, func(_, history int) {
+	later := now.Add(time.Minute)
+	_, _, kept, err := w.DeleteHostMessagesProgress(context.Background(), "host-a", true, func(_, history int) {
 		if history > 0 && !added {
 			added = true
-			w.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: new", now, ""))
+			w.Add(message.Parse("<134>Dec  1 12:01:00 host-a app: new", later, ""))
 			if _, err := w.Flush(); err != nil {
 				t.Fatal(err)
 			}
 		}
 	})
-	if err != nil || !added {
-		t.Fatalf("added=%v err=%v", added, err)
+	if err != nil || !added || !kept {
+		t.Fatalf("added=%v kept=%v err=%v", added, kept, err)
 	}
 	assertHostCounts(t, w.db, map[string]int{"host-a": 1, "host-b": 1})
+	// The kept entry starts anew with the messages that arrived meanwhile.
+	var firstSeen, lastSeen int64
+	if err := w.db.QueryRow(`SELECT first_seen, last_seen FROM hosts WHERE hostname = 'host-a'`).Scan(&firstSeen, &lastSeen); err != nil {
+		t.Fatal(err)
+	}
+	if firstSeen != later.UnixMilli() || lastSeen != later.UnixMilli() {
+		t.Fatalf("first_seen=%d last_seen=%d, want both %d", firstSeen, lastSeen, later.UnixMilli())
+	}
+}
+
+func TestRemoveHostWithoutNewMessagesReportsEntryRemoved(t *testing.T) {
+	w, _ := newWriterWithoutRetention(t, nil)
+	defer w.Stop()
+	seedDeleteHostData(t, w, time.Now())
+	_, _, kept, err := w.DeleteHostMessagesProgress(context.Background(), "host-a", true, nil)
+	if err != nil || kept {
+		t.Fatalf("kept=%v err=%v", kept, err)
+	}
+	assertHostCounts(t, w.db, map[string]int{"host-b": 1})
+	if n := countRows(t, w.db, "SELECT count(*) FROM hosts WHERE hostname = 'host-a'"); n != 0 {
+		t.Fatal("hosts entry of host-a still there")
+	}
 }

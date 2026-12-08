@@ -176,6 +176,26 @@ test('host deletion started elsewhere is followed instead of failing with 409', 
   await clearServiceDeletions(request);
 });
 
+test('removing a host that keeps sending says that it stays in the list', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { keepsHost: 'true' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  await page.goto('/hosts');
+  await signIn(page);
+  await deleteHost(page, 'nas', 'Remove host completely');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows. nas sent new messages meanwhile and stays in the list.',
+  );
+  expect(problems).toEqual([]);
+  await clearServiceDeletions(request);
+});
+
 test('navigation, filters and message detail', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/');

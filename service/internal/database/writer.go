@@ -846,17 +846,20 @@ func (w *Writer) restoreRows(rows []MessageRow) {
 // message_stats_history rows and its hosts entry; otherwise the history is
 // kept, as it records what was received.
 func (w *Writer) DeleteHostMessages(ctx context.Context, hostname string, deleteHostEntry bool) (int, int, error) {
-	return w.DeleteHostMessagesProgress(ctx, hostname, deleteHostEntry, nil)
+	deleted, historyDeleted, _, err := w.DeleteHostMessagesProgress(ctx, hostname, deleteHostEntry, nil)
+	return deleted, historyDeleted, err
 }
 
 // DeleteHostMessagesProgress reports committed batch totals. The callback must
 // return promptly; cancellation never discards counts from completed batches.
-func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string, deleteHostEntry bool, progress func(int, int)) (deleted, historyDeleted int, err error) {
+// hostEntryKept is true if Remove host kept the hosts entry because the host
+// sent new messages while its history was being deleted.
+func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string, deleteHostEntry bool, progress func(int, int)) (deleted, historyDeleted int, hostEntryKept bool, err error) {
 	w.mu.Lock()
 	db := w.db
 	w.mu.Unlock()
 	if db == nil {
-		return 0, 0, fmt.Errorf("database not available")
+		return 0, 0, false, fmt.Errorf("database not available")
 	}
 
 	defer func() {
@@ -880,7 +883,7 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 				"hostname", hostname,
 				"err", err,
 				"deleted", deleted)
-			return deleted, historyDeleted, err
+			return deleted, historyDeleted, false, err
 		}
 
 		changes, _ := result.RowsAffected()
@@ -893,18 +896,19 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 	}
 
 	if deleteHostEntry {
-		n, err := w.deleteHostHistoryAndEntry(ctx, db, hostname, func(n int) {
+		n, kept, err := w.deleteHostHistoryAndEntry(ctx, db, hostname, func(n int) {
 			historyDeleted = n
 			report()
 		})
 		historyDeleted = n
+		hostEntryKept = kept
 		if err != nil {
 			w.logger.Error("Failed to delete host entry and history",
 				"hostname", hostname,
 				"err", err,
 				"deleted", deleted,
 				"deletedHistoryRows", historyDeleted)
-			return deleted, historyDeleted, err
+			return deleted, historyDeleted, false, err
 		}
 	}
 
@@ -914,7 +918,7 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 		}
 	}
 
-	return deleted, historyDeleted, nil
+	return deleted, historyDeleted, hostEntryKept, nil
 }
 
 // deleteHostHistoryAndEntry deletes the message_stats_history rows of a host
@@ -923,8 +927,12 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 // continues after the previous one instead of scanning the table again. The
 // rows of messages arriving meanwhile are deleted in the last step, in one
 // transaction with the hosts entry. The entry is kept if new messages arrived
-// after the message deletion, so they remain represented in the hosts table.
-func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string, progress func(int)) (int, error) {
+// after the message deletion, so they remain represented in the hosts table;
+// its first_seen then moves to the oldest of these messages (sender, last_seen
+// and last_severity already come from them), so the host appears as new. Their
+// history rows are deleted with the rest, so the daily chart misses them.
+// Returns the number of deleted history rows and whether the entry was kept.
+func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string, progress func(int)) (int, bool, error) {
 	deleted := 0
 	var from int64 = math.MinInt64
 	for {
@@ -936,7 +944,7 @@ func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, host
 			)`, RetentionBatchSize),
 			from, hostname).Scan(&last)
 		if err != nil {
-			return deleted, err
+			return deleted, false, err
 		}
 		if !last.Valid {
 			break
@@ -945,7 +953,7 @@ func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, host
 			`DELETE FROM message_stats_history WHERE hostname = ? AND bucket BETWEEN ? AND ?`,
 			hostname, from, last.Int64)
 		if err != nil {
-			return deleted, err
+			return deleted, false, err
 		}
 		changes, _ := result.RowsAffected()
 		deleted += int(changes)
@@ -958,23 +966,35 @@ func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, host
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return deleted, err
+		return deleted, false, err
 	}
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx,
 		`DELETE FROM message_stats_history WHERE hostname = ? AND bucket >= ?`, hostname, from)
 	if err != nil {
-		return deleted, err
+		return deleted, false, err
 	}
 	changes, _ := result.RowsAffected()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM hosts WHERE hostname = ?
-		AND NOT EXISTS (SELECT 1 FROM messages WHERE hostname = ?)`, hostname, hostname); err != nil {
-		return deleted, err
+	result, err = tx.ExecContext(ctx, `DELETE FROM hosts WHERE hostname = ?
+		AND NOT EXISTS (SELECT 1 FROM messages WHERE hostname = ?)`, hostname, hostname)
+	if err != nil {
+		return deleted, false, err
+	}
+	removed, _ := result.RowsAffected()
+	kept := false
+	if removed == 0 {
+		result, err = tx.ExecContext(ctx, `UPDATE hosts SET first_seen =
+			(SELECT min(received_at) FROM messages WHERE hostname = ?) WHERE hostname = ?`, hostname, hostname)
+		if err != nil {
+			return deleted, false, err
+		}
+		n, _ := result.RowsAffected()
+		kept = n > 0
 	}
 	if err := tx.Commit(); err != nil {
-		return deleted, err
+		return deleted, false, err
 	}
-	return deleted + int(changes), nil
+	return deleted + int(changes), kept, nil
 }
 
 // recordError records an error with timestamp

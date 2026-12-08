@@ -31,7 +31,7 @@ type observedDeleter struct {
 	once   sync.Once
 }
 
-func (d *observedDeleter) DeleteHostMessagesProgress(ctx context.Context, host string, remove bool, progress func(int, int)) (int, int, error) {
+func (d *observedDeleter) DeleteHostMessagesProgress(ctx context.Context, host string, remove bool, progress func(int, int)) (int, int, bool, error) {
 	return d.writer.DeleteHostMessagesProgress(ctx, host, remove, func(messages, history int) {
 		progress(messages, history)
 		if messages >= database.RetentionBatchSize {

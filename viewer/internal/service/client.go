@@ -76,6 +76,9 @@ type DeleteHostResponse struct {
 	Variant            string    `json:"variant"`
 	StartedAt          time.Time `json:"startedAt"`
 	Error              string    `json:"error,omitempty"`
+	// HostEntryKept: Remove host kept the host in the list because it sent
+	// new messages while it was being deleted.
+	HostEntryKept bool `json:"hostEntryKept,omitempty"`
 }
 
 // StatusError is a non-200 answer of the service's delete routes.

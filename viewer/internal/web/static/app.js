@@ -809,7 +809,8 @@ document.addEventListener("htmx:beforeSwap", () => {
 		} else {
 			const dialog = dialogOf();
 			if (dialog?.querySelector("form").elements.hostname.value === host) dialog.close();
-			toast(`${result.variant === "removeHost" ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.`);
+			const kept = result.hostEntryKept ? ` ${host} sent new messages meanwhile and stays in the list.` : "";
+			toast(`${result.variant === "removeHost" ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.${kept}`);
 		}
 		refresh();
 	};

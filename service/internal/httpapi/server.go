@@ -24,7 +24,7 @@ import (
 type HealthFunc func() health.Report
 
 type hostMessageDeleter interface {
-	DeleteHostMessagesProgress(context.Context, string, bool, func(int, int)) (int, int, error)
+	DeleteHostMessagesProgress(context.Context, string, bool, func(int, int)) (int, int, bool, error)
 }
 
 // Server handles HTTP endpoints
@@ -206,6 +206,9 @@ type DeleteResponse struct {
 	DeletedFiles       int   `json:"deletedFiles"`
 	DeletedHistoryRows int   `json:"deletedHistoryRows"`
 	DurationMs         int64 `json:"durationMs"`
+	// HostEntryKept: Remove host kept the hosts entry because the host sent
+	// new messages during the deletion (its first_seen starts anew).
+	HostEntryKept bool `json:"hostEntryKept,omitempty"`
 }
 
 // DeletionStatus is the last in-memory job for a host, retained until the next
@@ -321,7 +324,7 @@ func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatu
 	defer s.jobsWG.Done()
 	var err error
 	if s.dbWriter != nil {
-		job.DeletedMessages, job.DeletedHistoryRows, err = s.dbWriter.DeleteHostMessagesProgress(s.jobsCtx, hostname, removeHost, func(messages, history int) {
+		job.DeletedMessages, job.DeletedHistoryRows, job.HostEntryKept, err = s.dbWriter.DeleteHostMessagesProgress(s.jobsCtx, hostname, removeHost, func(messages, history int) {
 			s.jobsMu.Lock()
 			current := s.jobs[hostname]
 			current.DeletedMessages = messages
@@ -347,7 +350,7 @@ func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatu
 	} else {
 		s.logger.Info("Deleted host messages", "hostname", hostname, "variant", job.Variant,
 			"deleted", job.DeletedMessages, "deletedFiles", job.DeletedFiles,
-			"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs)
+			"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs, "hostEntryKept", job.HostEntryKept)
 	}
 	s.jobsMu.Lock()
 	s.jobs[hostname] = job
