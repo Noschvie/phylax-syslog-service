@@ -833,8 +833,14 @@ document.addEventListener("htmx:beforeSwap", () => {
 				credentials: "same-origin", headers: { Accept: "application/json" },
 			});
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error || `The viewer answered ${response.status}.`);
-			if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("The service returned invalid deletion statuses.");
+			if (!response.ok) {
+				toast(`Host deletion status could not be loaded: ${result?.error || `The viewer answered ${response.status}.`}`);
+				return;
+			}
+			if (!result || typeof result !== "object" || Array.isArray(result)) {
+				toast("Host deletion status could not be loaded: The service returned invalid deletion statuses.");
+				return;
+			}
 			for (const button of buttons) {
 				const host = button.dataset.hostname;
 				if (Object.hasOwn(result, host) && result[host]?.state === "running") {
