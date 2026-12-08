@@ -240,7 +240,7 @@ The viewer builds the FTS query from the search field: every word is quoted and 
 | `hostname` (primary key) | Parsed hostname |
 | `sender` | Last sender address |
 | `first_seen`, `last_seen` | Unix milliseconds UTC |
-| `message_count` | Messages since the host was first seen (not reduced by retention) |
+| `message_count` | Messages currently stored for the host (reduced by retention) |
 | `last_severity` | Severity of the last message |
 
 The writer updates it once per batch with an upsert, so the host list needs no aggregation over `messages`.

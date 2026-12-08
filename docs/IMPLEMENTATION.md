@@ -9,6 +9,14 @@ This document describes the implementation of the host deletion feature for the 
 The service provides two DELETE API endpoints for authenticated requests:
 - `DELETE /api/hosts/{host}/messages` - Delete messages and log files for a host
 - `DELETE /api/hosts/{host}` - Delete messages, log files, and host entry
+- `GET /api/hosts/{host}/deletion` - Read the latest deletion job (same authorization); `state: "none"` if none exists (404 only for an unknown route or without token)
+- `GET /api/deletions` - Retained jobs keyed by hostname; `state=running` filters to running jobs
+
+DELETE returns **202 Accepted** immediately. A background job owned by the service,
+not the HTTP request, performs the deletion; disconnects and proxy timeouts do not
+cancel it. A second DELETE of either variant for the same running host returns
+**409 Conflict**. The latest result per host stays in memory until another job
+for that host or a restart. Shutdown cancels and joins jobs before closing writers.
 
 **Authorization**: Both routes require `SERVICE_API_TOKEN` (Bearer token in Authorization header). Without the token configured, the endpoints return 404.
 
@@ -25,6 +33,9 @@ The service provides two DELETE API endpoints for authenticated requests:
 - Triggers automatically clean up `message_stats_hourly` via DELETE triggers
 - `message_stats_history` is kept for *Delete messages*; *Remove host* deletes the host's rows in batches, the last ones in one transaction with the `hosts` entry
 - Runs `PRAGMA incremental_vacuum` after successful deletion
+- Counts committed batches in `DBRowsDeleted`, including on failure or shutdown;
+  a delete trigger updates `hosts.message_count` atomically for both host deletion
+  and database retention
 
 **File Deletion**:
 - Closes and flushes the HostLogger before deletion
@@ -36,15 +47,27 @@ The service provides two DELETE API endpoints for authenticated requests:
 - Uses glob pattern matching with safety checks against path traversal
 - Prevents deletion of files outside `SYSLOG_LOG_DIR`
 
-**Response**: Returns JSON with:
+**Response**: DELETE returns the initial `running` status; GET returns `running`,
+`done` or `failed`, with committed-batch progress. Example completed job:
 ```json
 {
+  "state": "done",
+  "variant": "removeHost",
+  "startedAt": "2026-12-08T10:00:00Z",
   "deletedMessages": 1000,
   "deletedFiles": 5,
   "deletedHistoryRows": 120,
   "durationMs": 234
 }
 ```
+
+Failed jobs additionally include `error` and retain all counts already deleted.
+A *Remove host* job of a host that sent new messages during the deletion ends
+with `"hostEntryKept": true`: the entry stays for these messages, with
+`first_seen` set to the oldest of them.
+Every job logs `Host deletion started` (info) and then either `Deleted host messages`
+(info) or `Host deletion failed` (error), with duration and counts. In between it
+logs `Host deletion progress` (info) at most every 30 seconds.
 
 ### Viewer (Go)
 The viewer forwards delete requests to the service with proper authorization and CSRF protection.
@@ -56,7 +79,17 @@ The viewer forwards delete requests to the service with proper authorization and
 4. Viewer validates session and CSRF token
 5. Viewer forwards request to service with `SERVICE_API_TOKEN`; the hostname is path-escaped
 
-The answer is JSON (`deletedMessages`, `deletedFiles`, `deletedHistoryRows`, `durationMs`, or `error` with a message for the dialog). Service errors are answered with 502 and a short explanation (404: unknown host or token missing in the service, 401/403: tokens differ, 409: deletion already running).
+The POST answer is 202 with the initial job status. `GET /api/host-deletion?hostname=…`
+proxies status with the session's authorization (204 for the service's
+`state: "none"`). For a failed job it replaces the service's `error` with a fixed
+text; the details stay in the service log. `GET /api/host-deletions` proxies
+the hostname-keyed collection with the same session requirement and error
+redaction. The hosts page requests `?state=running` once per discovery and
+polls the individual status only for running jobs on the page. These routes use
+the service client's short timeout; there is no long-running viewer request.
+Service errors are answered with 502 and a short explanation (404: unknown host
+or token missing in the service, 401/403: tokens differ); conflicts remain 409
+with "A deletion of this host is already running."
 
 **Key Implementation Files**:
 - `../viewer/internal/service/client.go` - Added `DeleteHostMessages()` method
@@ -94,9 +127,20 @@ The answer is JSON (`deletedMessages`, `deletedFiles`, `deletedHistoryRows`, `du
 - Fills the server-rendered dialog from the button's `data-*` attributes and opens it
 - Preselects *Remove host completely*; no hostname confirmation field (#132 follow-up)
 - Sends the form via fetch (form `action` already contains `BASE_PATH`)
-- Shows a toast with the deleted messages, files and history rows
+- Shows `Deleting… n messages` and polls every 1.5 seconds until done or failed
+- On 409 (the same host is already being deleted, e.g. from another tab) follows
+  that job instead of showing an error
+- Closing the dialog does not stop the job; the host cell shows a second line
+  `deleting… n messages` (not the actions column, which is only as wide as the
+  delete button), including after a page reload, and the dialog can be reopened
+  to view progress; the host cell sorts by its `data-sort` hostname, so the line
+  does not change the order
+- Shows a toast with the deleted messages, files and history rows; with
+  `hostEntryKept` it adds that the host sent new messages and stays in the list
 - Reloads the hosts page content via htmx instead of a full page reload
 - Shows errors inside the dialog
+- Refreshes the list on failure as well, preserving the partial result in the
+  dialog until it is closed
 
 **Styling** (`../viewer/internal/web/static/app.css`):
 - Dialog styled with design system tokens
@@ -163,14 +207,14 @@ Browser/End-to-End Tests (Playwright):
 
 ## Logging
 
-**Service**: Logs one line per delete operation with:
+**Service**: Logs `Host deletion started` (info), `Host deletion progress` (info, at most every 30 s while the job runs), then `Deleted host messages` (info) or `Host deletion failed` (error), with:
 - `hostname`
-- `variant` (deleteMessages or deleteHostEntry)
-- `deleted` count (messages and files)
+- `variant` (`deleteMessages` or `removeHost`)
+- `deleted` (messages), `deletedFiles`, `deletedHistoryRows`
 - `durationMs`
-- `user` (passed by viewer, stored in audit log - requires SERVICE_LOG_FILE)
+- `state` and `error` on completion
 
-**Viewer**: Logs delete operations with username and results
+**Viewer**: Logs job starts with username; final counts are logged by the service.
 
 ## Future Enhancements
 

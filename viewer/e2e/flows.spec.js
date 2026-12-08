@@ -30,6 +30,179 @@ test('sign-in protects the pages and returns to the requested page', async ({ pa
   expect(problems).toEqual([]);
 });
 
+test('hosts discover running deletions with one request and poll only the running host', async ({
+  page,
+  context,
+  request,
+}) => {
+  await clearServiceDeletions(request);
+  await page.goto('/hosts');
+  await signIn(page);
+  await expect(page.getByRole('button', { name: 'Delete host nas', exact: true })).toBeVisible();
+  await page.close();
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { durationMs: '30000' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  const started = await request.delete('http://127.0.0.1:4174/test/service/api/hosts/nas', {
+    headers: { Authorization: 'Bearer ' + 'e2e-service-token' },
+  });
+  expect(started.status()).toBe(202);
+
+  const hostsPage = await context.newPage();
+  const problems = watchConsole(hostsPage);
+  const discoveries = [];
+  const polls = [];
+  hostsPage.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.pathname === '/api/host-deletions') discoveries.push(url.search);
+    if (url.pathname === '/api/host-deletion') polls.push(url.searchParams.get('hostname'));
+  });
+  await hostsPage.goto('/hosts');
+  await expect(
+    hostsPage.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
+  ).toBeVisible();
+  await expect.poll(() => polls.length).toBeGreaterThan(0);
+  expect(discoveries).toEqual(['?state=running']);
+  expect(polls).toEqual(['nas']);
+  expect(problems).toEqual([]);
+  await hostsPage.close();
+  await clearServiceDeletions(request);
+});
+
+for (const closeDialog of [false, true]) {
+  test(`slow host deletion reports progress${closeDialog ? ' after closing the dialog and reloading' : ' and its result'}`, async ({
+    page,
+    request,
+  }) => {
+    const problems = watchConsole(page);
+    await clearServiceDeletions(request);
+    const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+      form: { durationMs: '6500' },
+    });
+    expect(configured.ok()).toBeTruthy();
+    await page.goto('/hosts');
+    await signIn(page);
+    await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete host' });
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(dialog.locator('.dialog-progress')).toHaveText('Deleting… 0 messages');
+    await expect(dialog.locator('.dialog-progress')).toHaveText(/Deleting… [1-3] messages/);
+    if (closeDialog) {
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
+      ).toBeVisible();
+      // A second line in the host cell with the progress, not in the narrow
+      // actions column.
+      const marker = page
+        .locator('.host-table tr', { has: page.getByRole('link', { name: 'nas', exact: true }) })
+        .locator('td.col-host [data-deletion-state]');
+      await expect(marker).toHaveText(/^deleting… [0-3] messages?$/);
+      await page.reload();
+      await expect(
+        page.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
+      await expect(dialog.locator('.dialog-progress')).toHaveText(/Deleting… [1-3] messages/);
+      await page.keyboard.press('Escape');
+    }
+
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.toast').last()).toHaveText(
+      'Removed nas: 4 messages, 2 files, 3 history rows.',
+    );
+    await expect(page.locator('[data-deletion-state]')).toHaveCount(0);
+    expect(await serviceDeletions(request)).toEqual([{ host: 'nas', removeHost: true }]);
+    expect(problems).toEqual([]);
+    await clearServiceDeletions(request);
+  });
+}
+
+test('failed host deletion keeps its partial result and refreshes on close', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { durationMs: '1800', error: 'disk error' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  await page.goto('/hosts');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  // The service's error text stays in its log; the dialog shows a fixed text.
+  const failed =
+    'The deletion stopped before it finished (database or file error, or a service restart); see the service log.';
+  await expect(dialog.locator('.dialog-error')).toHaveText(failed);
+  await expect(dialog.locator('.dialog-progress')).toHaveText('Deleted 4 messages');
+  await expect(page.locator('.toast').last()).toHaveText(
+    `Deletion of nas failed after deleting 4 messages, 2 files, 3 history rows: ${failed}`,
+  );
+  const refreshed = page.waitForResponse((response) => response.url().endsWith('/hosts'));
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await refreshed;
+  expect(problems).toEqual([]);
+  await clearServiceDeletions(request);
+});
+
+test('host deletion started elsewhere is followed instead of failing with 409', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { durationMs: '3000' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  await page.goto('/hosts');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await expect(dialog).toBeVisible();
+  // Another tab starts the same deletion while this dialog is open.
+  const started = await request.delete('http://127.0.0.1:4174/test/service/api/hosts/nas', {
+    headers: { Authorization: 'Bearer e2e-service-token' },
+  });
+  expect(started.status()).toBe(202);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.locator('.dialog-progress')).toHaveText(/Deleting… [0-3] messages/);
+  await expect(dialog.locator('.dialog-error')).toBeHidden();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows.',
+  );
+  expect(await serviceDeletions(request)).toEqual([{ host: 'nas', removeHost: true }]);
+  // The browser logs the expected 409 of /api/delete-host as a failed resource.
+  expect(problems.filter((p) => !p.includes('409 (Conflict)'))).toEqual([]);
+  await clearServiceDeletions(request);
+});
+
+test('removing a host that keeps sending says that it stays in the list', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { keepsHost: 'true' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  await page.goto('/hosts');
+  await signIn(page);
+  await deleteHost(page, 'nas', 'Remove host completely');
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows. nas sent new messages meanwhile and stays in the list.',
+  );
+  expect(problems).toEqual([]);
+  await clearServiceDeletions(request);
+});
+
 test('navigation, filters and message detail', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/');

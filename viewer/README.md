@@ -8,7 +8,7 @@ Status: phase 4 (version 1 complete). Pages:
 - **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
 - **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows. The stream reopens without a reload after back/forward, when the tab becomes visible again (an iPad waking up) and with *Reconnect*, and fetches what arrived in between.
-- **Hosts:** every sender with last sender address, first and last seen, message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
+- **Hosts:** every sender with last sender address, first and last seen, stored message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
 - **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
 
 On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 45rem (720 px) the page scrolls as a whole. Below 56.25rem (900 px, iPad in portrait) facility, tag and device form a second line below the message; below 45rem every message is a block (time, host, severity; the message; facility and tag). In the live view a tap on a message shows its whole text in the row. Below 75rem (1200 px) all controls are at least 44 px high for touch.
@@ -42,7 +42,7 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
 | `BASE_PATH` | (empty) | Path prefix when a reverse proxy publishes the viewer below a path, e.g. `/syslog` for `https://server.example.com/syslog/`. Empty: the viewer is at the root. Leading and trailing slashes are optional. See [Below a path (BASE_PATH)](#below-a-path-base_path) |
-| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host. Empty: no column. See [Device names](#device-names-devices_file) |
+| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host when it contains entries. Empty: no column. See [Device names](#device-names-devices_file) |
 | `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
 | `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
 | `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
@@ -84,7 +84,7 @@ Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file
 
 Other fields are ignored, so the file can carry more data. `version` must be `1`. Example: [devices.example.json](devices.example.json).
 
-Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without device names.
+Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without the device column.
 
 With Compose, put the file next to the database and point to it in `.env`; it must be readable for `USER_ID`:
 
@@ -115,6 +115,8 @@ All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overvi
 | `/messages/{id}` | Message detail with context; 404 when retention has deleted the message |
 | `/hosts` | Host list |
 | `/api/delete-host` | POST (form `csrf_token`, `hostname`, `variant` = `deleteMessages` or `removeHost`): forwards a deletion to the service and answers JSON; 404 when deleting is not enabled, see [Deleting hosts](#deleting-hosts) |
+| `/api/host-deletions` | GET: session-protected proxy of retained deletion jobs keyed by hostname; `state=running` filters running jobs |
+| `/api/host-deletion` | GET with `hostname`: session-protected status for polling one job; 204 if no job exists |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
 | `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |

@@ -12,7 +12,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
-const { URL } = require('node:url');
+const nodeUrl = require('node:url');
 const paths = require('./paths');
 
 const origin = 'http://127.0.0.1:4174';
@@ -32,12 +32,32 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'e2e-key', use: 'sig'
 const codes = new Map();
 let logouts = [];
 let deletions = [];
+const deletionJobs = new Map();
+let deletionDurationMs = 50;
+let deletionFailure = '';
+let deletionKeepsHost = false;
 const serviceToken = 'e2e-service-token';
 const deletePrefix = '/test/service/api/hosts/';
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(value));
+}
+
+function deletionStatus(job) {
+  const elapsed = Date.now() - job.started;
+  const finished = elapsed >= job.duration;
+  return {
+    state: finished ? (job.error ? 'failed' : 'done') : 'running',
+    variant: job.removeHost ? 'removeHost' : 'deleteMessages',
+    startedAt: new Date(job.started).toISOString(),
+    deletedMessages: finished ? 4 : Math.min(3, Math.floor((elapsed / job.duration) * 4)),
+    deletedFiles: finished ? 2 : 0,
+    deletedHistoryRows: finished && job.removeHost ? 3 : 0,
+    durationMs: elapsed,
+    error: finished ? job.error : '',
+    hostEntryKept: finished && job.removeHost && !job.error && job.keepsHost,
+  };
 }
 
 function redirect(res, location) {
@@ -79,7 +99,7 @@ function validAuthRequest(q) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, origin);
+    const url = new nodeUrl.URL(req.url, origin);
     const p = url.pathname;
     if (p === '/test/health') return json(res, 200, { ok: true });
     if (p === '/test/service/health') {
@@ -94,6 +114,26 @@ const server = http.createServer(async (req, res) => {
         },
       });
     }
+    if (p === '/test/service/api/deletions' && req.method === 'GET') {
+      if (req.headers.authorization !== 'Bearer ' + serviceToken) {
+        return json(res, 401, { error: 'unauthorized' });
+      }
+      const state = url.searchParams.get('state');
+      const jobs = Object.fromEntries(
+        [...deletionJobs]
+          .map(([host, job]) => [host, deletionStatus(job)])
+          .filter(([, job]) => !state || job.state === state),
+      );
+      return json(res, 200, jobs);
+    }
+    if (p.startsWith(deletePrefix) && req.method === 'GET' && p.endsWith('/deletion')) {
+      if (req.headers.authorization !== 'Bearer ' + serviceToken) {
+        return json(res, 401, { error: 'unauthorized' });
+      }
+      const host = decodeURIComponent(p.slice(deletePrefix.length, -'/deletion'.length));
+      const job = deletionJobs.get(host);
+      return json(res, 200, job ? deletionStatus(job) : { state: 'none' });
+    }
     if (p.startsWith(deletePrefix) && req.method === 'DELETE') {
       if (req.headers.authorization !== `Bearer ${serviceToken}`) {
         return json(res, 401, { error: 'unauthorized' });
@@ -101,17 +141,35 @@ const server = http.createServer(async (req, res) => {
       const rest = url.pathname.slice(deletePrefix.length);
       const removeHost = !rest.endsWith('/messages');
       const host = decodeURIComponent(removeHost ? rest : rest.slice(0, -'/messages'.length));
+      const previous = deletionJobs.get(host);
+      if (previous && deletionStatus(previous).state === 'running') {
+        return json(res, 409, { error: 'already running' });
+      }
       deletions.push({ host, removeHost });
-      return json(res, 200, {
-        deletedMessages: 4,
-        deletedFiles: 2,
-        deletedHistoryRows: removeHost ? 3 : 0,
-        durationMs: 5,
-      });
+      const job = {
+        removeHost,
+        started: Date.now(),
+        duration: deletionDurationMs,
+        error: deletionFailure,
+        keepsHost: deletionKeepsHost,
+      };
+      deletionJobs.set(host, job);
+      return json(res, 202, deletionStatus(job));
     }
     if (p === '/test/deletions' && req.method === 'GET') return json(res, 200, deletions);
+    if (p === '/test/deletions' && req.method === 'POST') {
+      const params = await form(req);
+      deletionDurationMs = Number(params.get('durationMs')) || 50;
+      deletionFailure = params.get('error') || '';
+      deletionKeepsHost = params.get('keepsHost') === 'true';
+      return json(res, 200, {});
+    }
     if (p === '/test/deletions' && req.method === 'DELETE') {
       deletions = [];
+      deletionJobs.clear();
+      deletionDurationMs = 50;
+      deletionFailure = '';
+      deletionKeepsHost = false;
       return json(res, 200, {});
     }
     if (p === '/test/logouts' && req.method === 'GET') return json(res, 200, logouts);
@@ -176,7 +234,7 @@ const server = http.createServer(async (req, res) => {
         challenge: q.get('code_challenge'),
         redirectUri: q.get('redirect_uri'),
       });
-      const dest = new URL(q.get('redirect_uri'));
+      const dest = new nodeUrl.URL(q.get('redirect_uri'));
       dest.searchParams.set('state', q.get('state'));
       dest.searchParams.set('code', code);
       return redirect(res, dest.toString());

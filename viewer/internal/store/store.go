@@ -22,7 +22,7 @@ const (
 	// ApplicationID marks a Phylax message store ("PHLX").
 	ApplicationID = 0x50484C58
 	// SchemaVersion is the schema version this viewer understands.
-	SchemaVersion = 4
+	SchemaVersion = 5
 )
 
 // UnavailableError means the database cannot be used (yet): missing file,

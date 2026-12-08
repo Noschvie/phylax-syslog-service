@@ -6,6 +6,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -128,6 +129,9 @@ func TestDeleteMessagesLeavesStatsHistoryUntouched(t *testing.T) {
 	if n := countRows(t, db, "SELECT count(*) FROM hosts WHERE hostname = 'host-a'"); n != 1 {
 		t.Fatalf("hosts entry of host-a missing")
 	}
+	if n := countRows(t, db, "SELECT message_count FROM hosts WHERE hostname = 'host-a'"); n != 0 {
+		t.Fatalf("host message_count=%d, want 0", n)
+	}
 }
 
 func TestMessageAfterRemoveHostStartsNewHistory(t *testing.T) {
@@ -138,6 +142,7 @@ func TestMessageAfterRemoveHostStartsNewHistory(t *testing.T) {
 	if _, _, err := w.DeleteHostMessages(context.Background(), "host-a", true); err != nil {
 		t.Fatalf("DeleteHostMessages: %v", err)
 	}
+
 	later := now.Add(time.Hour)
 	w.Add(message.Parse("<134>Dec  1 13:00:00 host-a app: back", later, ""))
 	if err := w.Stop(); err != nil {
@@ -157,5 +162,28 @@ func TestMessageAfterRemoveHostStartsNewHistory(t *testing.T) {
 	}
 	if n := countRows(t, db, "SELECT message_count FROM hosts WHERE hostname = 'host-a'"); n != 1 {
 		t.Fatalf("message_count of host-a %d, want 1", n)
+	}
+}
+
+func TestCancelledHistoryDeletionKeepsCommittedCounts(t *testing.T) {
+	w, _ := newWriterWithoutRetention(t, nil)
+	defer w.Stop()
+	seedDeleteHostData(t, w, time.Now())
+	before := countRows(t, w.db, "SELECT count(*) FROM message_stats_history WHERE hostname = 'host-a'")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	deleted, history, _, err := w.DeleteHostMessagesProgress(ctx, "host-a", true, func(messages, history int) {
+		if history > 0 {
+			cancel()
+		}
+	})
+	if !errors.Is(err, context.Canceled) || deleted != 2 || history <= 0 || history >= before {
+		t.Fatalf("partial history result: deleted=%d history=%d err=%v", deleted, history, err)
+	}
+	if remaining := countRows(t, w.db, "SELECT count(*) FROM message_stats_history WHERE hostname = 'host-a'"); remaining != before-history {
+		t.Fatalf("remaining history=%d, want %d", remaining, before-history)
+	}
+	if countRows(t, w.db, "SELECT message_count FROM hosts WHERE hostname = 'host-a'") != 0 {
+		t.Fatal("host count not reconciled after partial history deletion")
 	}
 }

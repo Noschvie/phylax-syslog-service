@@ -603,15 +603,14 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .day-table a { color: var(--ink); }
 @media (hover: hover) { .day-table a:hover { color: var(--accent); } }
 
-/* Overview panels: both charts side by side, the most active hosts below;
-   on very wide screens the hosts as a third column. */
+/* Overview panels: both charts side by side, the most active hosts below the
+   hourly chart (first column); on very wide screens the hosts as a third column. */
 .panel-grid.overview-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.overview-panels > .hosts-panel { grid-column: 1 / -1; }
+.overview-panels > .hosts-panel { align-self: start; }
 /* the open table makes the daily panel tall; the others keep their height */
 .overview-panels:has(.daily-table[open]) > .panel { align-self: start; }
 @media (min-width: 100rem) {
 	.panel-grid.overview-panels { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr); }
-	.overview-panels > .hosts-panel { grid-column: auto; }
 }
 
 .host-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
@@ -1116,4 +1115,3 @@ dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
 	color: var(--ink);
 	font-size: var(--fs-meta);
 }
-

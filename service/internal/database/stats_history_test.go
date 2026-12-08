@@ -211,8 +211,8 @@ func TestWriterMigratesVersion3ToStatsHistory(t *testing.T) {
 	if err := ro.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 4 {
-		t.Fatalf("user_version=%d, want 4", version)
+	if version != SchemaVersion {
+		t.Fatalf("user_version=%d, want %d", version, SchemaVersion)
 	}
 	want := map[statsKey]int64{
 		{base, "host-a", 6}:           2,

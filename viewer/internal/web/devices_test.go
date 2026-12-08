@@ -75,6 +75,11 @@ func TestMessageRowDeviceColumn(t *testing.T) {
 		t.Errorf("device column without device file:\n%s\n%s", head, row)
 	}
 
+	head, row = renderRow(t, contextWithDevices(&devices.Directory{}), message)
+	if strings.Contains(head, "DEVICE") || strings.Contains(row, "col-device") {
+		t.Errorf("device column without loaded devices:\n%s\n%s", head, row)
+	}
+
 	ctx := contextWithDevices(testDirectory(t))
 	head, row = renderRow(t, ctx, message)
 	if !strings.Contains(head, `<th>HOST</th><th class="col-device">DEVICE NAME</th><th>SEVERITY</th>`) {
@@ -117,10 +122,10 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	assertContains(t, body,
 		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE NAME</button></th>`,
 		// The device name links to the same messages as the hostname (M-7).
-		`<td class="col-host"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">tasmota-A1B2C3</a></td><td class="col-device"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">Garden Control</a></td>`,
+		`<td class="col-host" data-sort="tasmota-A1B2C3"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">tasmota-A1B2C3</a></td><td class="col-device"><a href="/messages?host=tasmota-A1B2C3&amp;range=all">Garden Control</a></td>`,
 		`<td class="col-device"><a href="/messages?host=192.168.1.30&amp;range=all">Old Display</a></td>`,
 		// A host without a device name: a dash, no link.
-		`<td class="col-host"><a href="/messages?host=router&amp;range=all">router</a></td><td class="col-device">–</td>`,
+		`<td class="col-host" data-sort="router"><a href="/messages?host=router&amp;range=all">router</a></td><td class="col-device">–</td>`,
 	)
 
 	_, body = get(t, h, "/messages?host=tasmota-A1B2C3")
@@ -138,5 +143,23 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	}
 	if _, body = get(t, h, "/messages/"+id[1]); strings.Contains(body, "<dt>Device</dt>") {
 		t.Error("detail page of an unknown device shows a device field")
+	}
+}
+
+func TestPagesHideDeviceColumnWithoutLoadedDevices(t *testing.T) {
+	h := NewHandler(Dependencies{
+		Store:    fixtureStore(t),
+		Service:  service.New(""),
+		Location: time.UTC,
+		Devices:  &devices.Directory{},
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:      func() time.Time { return fixtureNow },
+	})
+
+	for _, path := range []string{"/messages", "/live", "/hosts"} {
+		_, body := get(t, h, path)
+		if strings.Contains(body, "DEVICE NAME") || strings.Contains(body, "col-device") {
+			t.Errorf("%s shows device column without loaded devices", path)
+		}
 	}
 }

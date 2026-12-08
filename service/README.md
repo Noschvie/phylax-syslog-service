@@ -57,17 +57,54 @@ The service reads `.env` from its working directory; environment variables win.
 | `POST /health/heartbeat` | UDP heartbeat endpoint (optional, see configuration) |
 | `DELETE /api/hosts/{host}/messages` | *Delete messages* of a host (see below); needs `SERVICE_API_TOKEN` |
 | `DELETE /api/hosts/{host}` | *Remove host* (see below); needs `SERVICE_API_TOKEN` |
+| `GET /api/hosts/{host}/deletion` | Latest deletion job and progress; needs `SERVICE_API_TOKEN` |
+| `GET /api/deletions` | Retained deletion jobs keyed by hostname; optional `state=running`; needs `SERVICE_API_TOKEN` |
 
 ### Deleting a host
 
-Both endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
+The deletion endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
 
 | Variant | Messages | Log files | `hosts` entry | `message_stats_history` |
 | --- | --- | --- | --- | --- |
 | *Delete messages* | deleted | deleted | kept (0 messages) | kept – the history records what was received |
 | *Remove host* | deleted | deleted | deleted | deleted |
 
-*Remove host* also removes the host's hourly counts, so a test or junk host does not stay in the daily chart for `SYSLOG_STATS_RETENTION_DAYS`. A message arriving afterwards creates the host again and starts a new history. Messages and history rows are deleted in batches; the response is `{"deletedMessages": …, "deletedFiles": …, "deletedHistoryRows": …, "durationMs": …}` (`deletedHistoryRows` is 0 for *Delete messages*), and the service logs one line `Deleted host messages` with `count`, `deleteHost`, `deletedHistoryRows` and `durationMs`.
+*Remove host* also removes the host's hourly counts, so a test or junk host does not stay in the daily chart for `SYSLOG_STATS_RETENTION_DAYS`. A message arriving afterwards creates the host again and starts a new history.
+
+DELETE starts a background job and immediately answers **202 Accepted**, with a
+`Location` header pointing to `/api/hosts/{host}/deletion`. Poll that route for
+`state` (`running`, `done`, `failed`), `variant` (`deleteMessages`, `removeHost`),
+`startedAt`, `durationMs`, `deletedMessages`, `deletedFiles`, `deletedHistoryRows`
+and, on failure, `error`. Counts reflect committed batches; `deletedHistoryRows`
+is 0 for *Delete messages*. The last result per host is retained in memory until
+the next deletion of that host or a restart. Without a result the status route
+answers 200 with `{"state": "none", …}`; 404 means only that the route is unknown
+or deleting is disabled (no `SERVICE_API_TOKEN`).
+`GET /api/deletions` returns the retained jobs as an object keyed by hostname
+(`{}` when there are none); `?state=running` returns only running jobs. Each
+value has the same fields as the individual status route.
+
+Disconnecting or closing the viewer dialog does not stop deletion. A concurrent
+DELETE for the same host returns **409 Conflict**. Shutdown cancels running jobs
+before closing writers. If jobs are still running when the shutdown timeout ends, the service logs
+`Deletion jobs still running at shutdown`. Even a failed job records already
+deleted messages in `phylax_syslog_db_rows_deleted_total`. Each committed
+deletion batch updates the host's stored-message count atomically. Every job
+logs `Host deletion started` at info level and ends with either
+`Deleted host messages` (info) or `Host deletion failed` (error, with `error`),
+each with variant, counts and `durationMs`. While it runs, it logs
+`Host deletion progress` (info, `deleted`, `deletedHistoryRows`, `durationMs`)
+at most every 30 seconds, after a committed batch; a job that ends within 30
+seconds logs none.
+
+`hosts.message_count` is the number of messages currently stored for the host.
+Every flush adds to it, and both database retention and host deletion decrement
+it as they delete messages. Messages still buffered in memory are not counted.
+If new messages are stored while *Remove host* is deleting its history (a host
+that keeps sending), the host entry remains for those messages: its `first_seen`
+moves to the oldest of them, so the host appears as new, and the job result
+carries `"hostEntryKept": true`. The viewer then says that the host stays in the
+list.
 
 ## Binaries
 

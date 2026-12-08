@@ -141,7 +141,7 @@ Only when `SYSLOG_DB_ENABLED=true` (otherwise they stay at 0).
 | `phylax_syslog_db_rows_written_total` | counter | Messages written to the database |
 | `phylax_syslog_db_write_errors_total` | counter | Failed batches (rows are kept and retried) |
 | `phylax_syslog_db_rows_dropped_total` | counter | Messages dropped after repeated write errors (buffer full) |
-| `phylax_syslog_db_rows_deleted_total` | counter | Messages deleted by the database retention |
+| `phylax_syslog_db_rows_deleted_total` | counter | Messages deleted by retention or host deletion, including committed batches of failed jobs |
 | `phylax_syslog_db_batch_duration_seconds` | summary | Duration of one batch |
 | `phylax_syslog_db_pending_rows` | gauge | Messages waiting for the next batch |
 | `phylax_syslog_db_size_bytes` | gauge | Database file including the WAL file |

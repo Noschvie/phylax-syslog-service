@@ -76,6 +76,7 @@ func TestCheckReportsMissingAndForeignDatabases(t *testing.T) {
 	for name, pragmas := range map[string]string{
 		"foreign": "PRAGMA application_id = 42",
 		"newer":   "PRAGMA application_id = 1346915416; PRAGMA user_version = 99",
+		"older":   "PRAGMA application_id = 1346915416; PRAGMA user_version = 4",
 	} {
 		path := filepath.Join(dir, name+".db")
 		db, err := sql.Open("sqlite", path)
