@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-08
+----------
+
 ### Changed
 - **Most active hosts on the overview** (#174): in the two-column layout the panel now occupies one chart column instead of the full width; the second column remains empty. The three-column and narrow single-column layouts remain unchanged.
 - **Deletion progress in the hosts list and the service log**: a running deletion shows `deleting… n messages` as a second line in the host cell instead of a wrapped `deleting…` in the narrow actions column; the service logs `Host deletion progress` at most every 30 seconds. The note below the hosts list now says that the counts are the messages stored now (#169).
