@@ -79,11 +79,11 @@ func run() error {
 		close(brokerDone)
 	}()
 
-	// Not fatal either: a missing or invalid device file only leaves the
-	// device column empty; the file is read once, a change needs a restart.
+	// Not fatal either: a missing or invalid device file only hides the
+	// device column; the file is read once, a change needs a restart.
 	deviceDirectory, err := devices.Load(cfg.DevicesFile)
 	if err != nil {
-		logger.Warn("device file not loaded, device names stay empty", "error", err.Error())
+		logger.Warn("device file not loaded, device column hidden", "error", err.Error())
 	}
 
 	handler := web.NewHandler(web.Dependencies{
