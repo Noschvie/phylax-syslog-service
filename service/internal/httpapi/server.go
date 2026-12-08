@@ -147,6 +147,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	case <-done:
 		return shutdownErr
 	case <-ctx.Done():
+		// The caller closes the database and file writers next; a job still
+		// running then fails on the closed writer.
+		s.logger.Warn("Deletion jobs still running at shutdown", "error", ctx.Err())
 		return ctx.Err()
 	}
 }
@@ -195,12 +198,13 @@ type DeleteResponse struct {
 }
 
 // DeletionStatus is the last in-memory job for a host, retained until the next
-// deletion of that host or a service restart.
+// deletion of that host or a service restart. State is running, done or
+// failed; the status route answers state "none" for a host without a job.
 type DeletionStatus struct {
 	DeleteResponse
 	State     string    `json:"state"`
-	Variant   string    `json:"variant"`
-	StartedAt time.Time `json:"startedAt"`
+	Variant   string    `json:"variant,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
 	Error     string    `json:"error,omitempty"`
 }
 
@@ -237,7 +241,9 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 		job, ok := s.jobs[hostname]
 		s.jobsMu.Unlock()
 		if !ok {
-			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("No deletion for host\n"))
+			// 200 with state "none", so that 404 keeps meaning "route
+			// unknown or deleting disabled (no SERVICE_API_TOKEN)".
+			s.sendDeletion(w, r, http.StatusOK, DeletionStatus{State: "none"})
 			return
 		}
 		if job.State == "running" {
@@ -291,16 +297,18 @@ func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatu
 		job.DeletedFiles, err = s.fileWriter.DeleteHostFiles(hostname)
 	}
 	job.State = "done"
+	job.DurationMs = time.Since(job.StartedAt).Milliseconds()
 	if err != nil {
 		job.State = "failed"
 		job.Error = err.Error()
-		s.logger.Error("Host deletion failed", "hostname", hostname, "error", err, "deleted", job.DeletedMessages,
-			"deletedFiles", job.DeletedFiles, "deletedHistoryRows", job.DeletedHistoryRows)
+		s.logger.Error("Host deletion failed", "hostname", hostname, "variant", job.Variant, "error", err,
+			"deleted", job.DeletedMessages, "deletedFiles", job.DeletedFiles,
+			"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs)
+	} else {
+		s.logger.Info("Deleted host messages", "hostname", hostname, "variant", job.Variant,
+			"deleted", job.DeletedMessages, "deletedFiles", job.DeletedFiles,
+			"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs)
 	}
-	job.DurationMs = time.Since(job.StartedAt).Milliseconds()
-	s.logger.Info("Deleted host messages", "hostname", hostname, "variant", job.Variant, "state", job.State,
-		"deleted", job.DeletedMessages, "deletedFiles", job.DeletedFiles,
-		"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs, "error", job.Error)
 	s.jobsMu.Lock()
 	s.jobs[hostname] = job
 	s.jobsMu.Unlock()

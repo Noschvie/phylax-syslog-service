@@ -6,7 +6,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -847,9 +846,10 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 			defer cancel()
 			_, recountErr := db.ExecContext(cleanup, `UPDATE hosts SET message_count =
 				(SELECT count(*) FROM messages WHERE hostname = ?) WHERE hostname = ?`, hostname, hostname)
+			// A failed recount only leaves a stale count in the hosts list; it
+			// does not fail a deletion whose batches were committed.
 			if recountErr != nil {
 				w.logger.Error("Failed to recount host messages", "hostname", hostname, "err", recountErr)
-				err = errors.Join(err, fmt.Errorf("recount host messages: %w", recountErr))
 			}
 		}
 	}()

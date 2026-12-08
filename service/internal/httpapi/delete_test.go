@@ -81,6 +81,7 @@ func TestDeletionRoutes(t *testing.T) {
 					case "wrong":
 						want = http.StatusForbidden
 					case "secret":
+						want = http.StatusOK // GET without a job: state "none"
 						if method == http.MethodDelete {
 							want = http.StatusAccepted
 						}
@@ -99,6 +100,19 @@ func TestDeletionRoutes(t *testing.T) {
 		if err := s.Shutdown(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestDeletionStatusWithoutJob(t *testing.T) {
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))}
+	s := NewServer(&config.Config{ServiceAPIToken: "secret"}, log, nil, nil, nil, nil)
+	defer s.Shutdown(context.Background())
+	rec := deletionRequest(s, http.MethodGet, "/api/hosts/never-deleted/deletion", "secret")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status without job: %d", rec.Code)
+	}
+	if body := strings.TrimSpace(rec.Body.String()); body != `{"deletedMessages":0,"deletedFiles":0,"deletedHistoryRows":0,"durationMs":0,"state":"none"}` {
+		t.Fatalf("status without job: %s", body)
 	}
 }
 
@@ -245,8 +259,15 @@ func TestDeletionJobLifecycle(t *testing.T) {
 			}
 			// Joining jobs also makes the log buffer safe to read.
 			s.jobsWG.Wait()
-			if !strings.Contains(logs.String(), "Host deletion started") || !strings.Contains(logs.String(), "Deleted host messages") {
+			finished, other := "Deleted host messages", "Host deletion failed"
+			if shutdown {
+				finished, other = other, finished
+			}
+			if !strings.Contains(logs.String(), "Host deletion started") || !strings.Contains(logs.String(), finished) {
 				t.Fatalf("missing lifecycle logs: %s", logs.String())
+			}
+			if strings.Contains(logs.String(), other) {
+				t.Fatalf("%q logged for a %s job: %s", other, job.State, logs.String())
 			}
 			if shutdown && !strings.Contains(logs.String(), "deleted=5000") {
 				t.Fatalf("partial count not logged: %s", logs.String())
