@@ -40,7 +40,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 					<tbody>
 						for _, host := range view.Hosts {
 							<tr class={ templ.KV("quiet", host.Quiet) }>
-								<td class="col-host"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
+								<td class="col-host" data-sort={ host.Hostname }><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
 								if devicesEnabled(ctx) {
 									if name := hostDeviceName(ctx, host.Hostname, host.Sender); name != "" {
 										<td class="col-device"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ name }</a></td>
@@ -75,7 +75,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 			if len(view.Hosts) == 0 && view.Unavailable == "" && view.Error == "" {
 				<p class="empty-hint pager">No host has sent a message yet.</p>
 			}
-			<div class="pager"><span>Message counts since first seen; retention does not reduce them.</span></div>
+			<div class="pager"><span>Message counts are the messages stored now; the retention removes old ones.</span></div>
 		</section>
 		if view.CanDelete {
 			@deleteHostDialog(meta)

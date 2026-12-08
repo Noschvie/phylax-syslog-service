@@ -94,6 +94,12 @@ for (const closeDialog of [false, true]) {
       await expect(
         page.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
       ).toBeVisible();
+      // A second line in the host cell with the progress, not in the narrow
+      // actions column.
+      const marker = page
+        .locator('.host-table tr', { has: page.getByRole('link', { name: 'nas', exact: true }) })
+        .locator('td.col-host [data-deletion-state]');
+      await expect(marker).toHaveText(/^deleting… [0-3] messages?$/);
       await page.reload();
       await expect(
         page.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
@@ -107,6 +113,7 @@ for (const closeDialog of [false, true]) {
     await expect(page.locator('.toast').last()).toHaveText(
       'Removed nas: 4 messages, 2 files, 3 history rows.',
     );
+    await expect(page.locator('[data-deletion-state]')).toHaveCount(0);
     expect(await serviceDeletions(request)).toEqual([{ host: 'nas', removeHost: true }]);
     expect(problems).toEqual([]);
     await clearServiceDeletions(request);

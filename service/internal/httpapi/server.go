@@ -41,7 +41,10 @@ type Server struct {
 	jobsCtx    context.Context
 	cancelJobs context.CancelFunc
 	jobsWG     sync.WaitGroup
-	stopping   bool
+	// progressLogInterval is the least time between two "Host deletion
+	// progress" lines of a job.
+	progressLogInterval time.Duration
+	stopping            bool
 }
 
 // NewServer creates a new HTTP API server; getHealth builds the report of
@@ -56,6 +59,8 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 		gatherer:   gatherer,
 		fileWriter: fileWriter,
 		jobs:       make(map[string]DeletionStatus),
+
+		progressLogInterval: DeletionProgressLogInterval,
 	}
 	if dbWriter != nil {
 		s.dbWriter = dbWriter
@@ -320,10 +325,16 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 	s.sendDeletion(w, r, http.StatusAccepted, job)
 }
 
+// DeletionProgressLogInterval is the least time between two "Host deletion
+// progress" log lines of a running deletion job.
+const DeletionProgressLogInterval = 30 * time.Second
+
 func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatus) {
 	defer s.jobsWG.Done()
 	var err error
 	if s.dbWriter != nil {
+		// The callback runs in this goroutine, after each committed batch.
+		lastLog := job.StartedAt
 		job.DeletedMessages, job.DeletedHistoryRows, job.HostEntryKept, err = s.dbWriter.DeleteHostMessagesProgress(s.jobsCtx, hostname, removeHost, func(messages, history int) {
 			s.jobsMu.Lock()
 			current := s.jobs[hostname]
@@ -331,6 +342,12 @@ func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatu
 			current.DeletedHistoryRows = history
 			s.jobs[hostname] = current
 			s.jobsMu.Unlock()
+			if now := time.Now(); now.Sub(lastLog) >= s.progressLogInterval {
+				lastLog = now
+				s.logger.Info("Host deletion progress", "hostname", hostname, "variant", job.Variant,
+					"deleted", messages, "deletedHistoryRows", history,
+					"durationMs", now.Sub(job.StartedAt).Milliseconds())
+			}
 		})
 	}
 	if err == nil {

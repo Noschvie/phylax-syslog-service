@@ -745,17 +745,26 @@ document.addEventListener("htmx:beforeSwap", () => {
 		return result;
 	};
 
+	// The marker of a running deletion is a second line in the host cell: the
+	// actions column is only as wide as the delete button. The host cell sorts
+	// by its data-sort value, so the marker does not change the order.
 	const showProgress = (host, result) => {
 		for (const button of document.querySelectorAll(".delete-host-btn")) {
 			if (button.dataset.hostname !== host) continue;
-			let marker = button.parentElement.querySelector("[data-deletion-state]");
+			const cell = button.closest("tr")?.querySelector(".col-host");
+			if (!cell) continue;
+			let marker = cell.querySelector("[data-deletion-state]");
+			if (result.state !== "running") {
+				marker?.remove();
+				continue;
+			}
 			if (!marker) {
 				marker = document.createElement("span");
 				marker.dataset.deletionState = "";
 				marker.className = "cell-sub";
-				button.after(marker);
+				cell.append(marker);
 			}
-			marker.textContent = result.state === "running" ? "deleting…" : "";
+			marker.textContent = `deleting… ${plural(result.deletedMessages || 0, "message")}`;
 		}
 		const dialog = dialogOf();
 		const form = dialog?.querySelector("form");
