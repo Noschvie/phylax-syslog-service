@@ -92,7 +92,10 @@ deleted messages in `phylax_syslog_db_rows_deleted_total`. Each committed
 deletion batch updates the host's stored-message count atomically. Every job
 logs `Host deletion started` at info level and ends with either
 `Deleted host messages` (info) or `Host deletion failed` (error, with `error`),
-each with variant, counts and `durationMs`.
+each with variant, counts and `durationMs`. While it runs, it logs
+`Host deletion progress` (info, `deleted`, `deletedHistoryRows`, `durationMs`)
+at most every 30 seconds, after a committed batch; a job that ends within 30
+seconds logs none.
 
 `hosts.message_count` is the number of messages currently stored for the host.
 Every flush adds to it, and both database retention and host deletion decrement

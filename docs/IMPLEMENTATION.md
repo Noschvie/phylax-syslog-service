@@ -66,7 +66,8 @@ A *Remove host* job of a host that sent new messages during the deletion ends
 with `"hostEntryKept": true`: the entry stays for these messages, with
 `first_seen` set to the oldest of them.
 Every job logs `Host deletion started` (info) and then either `Deleted host messages`
-(info) or `Host deletion failed` (error), with duration and counts.
+(info) or `Host deletion failed` (error), with duration and counts. In between it
+logs `Host deletion progress` (info) at most every 30 seconds.
 
 ### Viewer (Go)
 The viewer forwards delete requests to the service with proper authorization and CSRF protection.
@@ -129,8 +130,11 @@ with "A deletion of this host is already running."
 - Shows `Deleting… n messages` and polls every 1.5 seconds until done or failed
 - On 409 (the same host is already being deleted, e.g. from another tab) follows
   that job instead of showing an error
-- Closing the dialog does not stop the job; the host row is marked `deleting…`,
-  including after a page reload, and the dialog can be reopened to view progress
+- Closing the dialog does not stop the job; the host cell shows a second line
+  `deleting… n messages` (not the actions column, which is only as wide as the
+  delete button), including after a page reload, and the dialog can be reopened
+  to view progress; the host cell sorts by its `data-sort` hostname, so the line
+  does not change the order
 - Shows a toast with the deleted messages, files and history rows; with
   `hostEntryKept` it adds that the host sent new messages and stays in the list
 - Reloads the hosts page content via htmx instead of a full page reload
@@ -203,7 +207,7 @@ Browser/End-to-End Tests (Playwright):
 
 ## Logging
 
-**Service**: Logs `Host deletion started` (info), then `Deleted host messages` (info) or `Host deletion failed` (error), with:
+**Service**: Logs `Host deletion started` (info), `Host deletion progress` (info, at most every 30 s while the job runs), then `Deleted host messages` (info) or `Host deletion failed` (error), with:
 - `hostname`
 - `variant` (`deleteMessages` or `removeHost`)
 - `deleted` (messages), `deletedFiles`, `deletedHistoryRows`
