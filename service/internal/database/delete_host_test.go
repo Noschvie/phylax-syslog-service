@@ -172,7 +172,7 @@ func TestCancelledHistoryDeletionKeepsCommittedCounts(t *testing.T) {
 	before := countRows(t, w.db, "SELECT count(*) FROM message_stats_history WHERE hostname = 'host-a'")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	deleted, history, err := w.DeleteHostMessagesProgress(ctx, "host-a", true, func(messages, history int) {
+	deleted, history, _, err := w.DeleteHostMessagesProgress(ctx, "host-a", true, func(messages, history int) {
 		if history > 0 {
 			cancel()
 		}

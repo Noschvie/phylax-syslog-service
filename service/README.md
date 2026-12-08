@@ -88,16 +88,20 @@ Disconnecting or closing the viewer dialog does not stop deletion. A concurrent
 DELETE for the same host returns **409 Conflict**. Shutdown cancels running jobs
 before closing writers. If jobs are still running when the shutdown timeout ends, the service logs
 `Deletion jobs still running at shutdown`. Even a failed job records already
-deleted messages in `phylax_syslog_db_rows_deleted_total` and recounts the
-remaining host messages; a failed recount is only logged and does not fail the
-job. Every job logs `Host deletion started` at info level and ends with either
+deleted messages in `phylax_syslog_db_rows_deleted_total`. Each committed
+deletion batch updates the host's stored-message count atomically. Every job
+logs `Host deletion started` at info level and ends with either
 `Deleted host messages` (info) or `Host deletion failed` (error, with `error`),
 each with variant, counts and `durationMs`.
 
-`hosts.message_count` is a running total of received messages: every flush adds
-to it and the database retention does not subtract. *Delete messages* and a
-failed or cancelled deletion set it to the number of messages left in the
-database. Whether the retention should adjust it as well is open (#169).
+`hosts.message_count` is the number of messages currently stored for the host.
+Every flush adds to it, and both database retention and host deletion decrement
+it as they delete messages. Messages still buffered in memory are not counted.
+If new messages are stored while *Remove host* is deleting its history (a host
+that keeps sending), the host entry remains for those messages: its `first_seen`
+moves to the oldest of them, so the host appears as new, and the job result
+carries `"hostEntryKept": true`. The viewer then says that the host stays in the
+list.
 
 ## Binaries
 

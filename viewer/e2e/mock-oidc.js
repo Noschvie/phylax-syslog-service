@@ -35,6 +35,7 @@ let deletions = [];
 const deletionJobs = new Map();
 let deletionDurationMs = 50;
 let deletionFailure = '';
+let deletionKeepsHost = false;
 const serviceToken = 'e2e-service-token';
 const deletePrefix = '/test/service/api/hosts/';
 
@@ -55,6 +56,7 @@ function deletionStatus(job) {
     deletedHistoryRows: finished && job.removeHost ? 3 : 0,
     durationMs: elapsed,
     error: finished ? job.error : '',
+    hostEntryKept: finished && job.removeHost && !job.error && job.keepsHost,
   };
 }
 
@@ -149,6 +151,7 @@ const server = http.createServer(async (req, res) => {
         started: Date.now(),
         duration: deletionDurationMs,
         error: deletionFailure,
+        keepsHost: deletionKeepsHost,
       };
       deletionJobs.set(host, job);
       return json(res, 202, deletionStatus(job));
@@ -158,6 +161,7 @@ const server = http.createServer(async (req, res) => {
       const params = await form(req);
       deletionDurationMs = Number(params.get('durationMs')) || 50;
       deletionFailure = params.get('error') || '';
+      deletionKeepsHost = params.get('keepsHost') === 'true';
       return json(res, 200, {});
     }
     if (p === '/test/deletions' && req.method === 'DELETE') {
@@ -165,6 +169,7 @@ const server = http.createServer(async (req, res) => {
       deletionJobs.clear();
       deletionDurationMs = 50;
       deletionFailure = '';
+      deletionKeepsHost = false;
       return json(res, 200, {});
     }
     if (p === '/test/logouts' && req.method === 'GET') return json(res, 200, logouts);
