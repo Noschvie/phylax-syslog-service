@@ -603,8 +603,8 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .day-table a { color: var(--ink); }
 @media (hover: hover) { .day-table a:hover { color: var(--accent); } }
 
-/* Overview panels: both charts side by side, the most active hosts below;
-   on very wide screens the hosts as a third column. */
+/* Overview panels: both charts side by side, the most active hosts below the
+   hourly chart (first column); on very wide screens the hosts as a third column. */
 .panel-grid.overview-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .overview-panels > .hosts-panel { align-self: start; }
 /* the open table makes the daily panel tall; the others keep their height */

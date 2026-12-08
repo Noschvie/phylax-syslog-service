@@ -15,6 +15,7 @@ const { addMessage, openUserMenu, signIn, watchConsole } = require('./helpers');
 const pages = ['/', '/messages', '/live', '/hosts', '/service', '/messages/10'];
 
 test('overview panels keep their columns and natural host height', async ({ page }) => {
+  const problems = watchConsole(page);
   await page.goto('/');
   await signIn(page);
   const hourly = page.locator('.overview-panels > .panel').first();
@@ -63,6 +64,7 @@ test('overview panels keep their columns and natural host height', async ({ page
     await table.locator('summary').click();
     await expect(table).not.toHaveAttribute('open');
   }
+  expect(problems).toEqual([]);
 });
 
 test('message table: secondary line on the iPad in portrait, columns on wider screens', async ({
