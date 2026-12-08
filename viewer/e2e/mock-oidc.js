@@ -118,7 +118,7 @@ const server = http.createServer(async (req, res) => {
       }
       const host = decodeURIComponent(p.slice(deletePrefix.length, -'/deletion'.length));
       const job = deletionJobs.get(host);
-      return job ? json(res, 200, deletionStatus(job)) : json(res, 404, {});
+      return json(res, 200, job ? deletionStatus(job) : { state: 'none' });
     }
     if (p.startsWith(deletePrefix) && req.method === 'DELETE') {
       if (req.headers.authorization !== `Bearer ${serviceToken}`) {

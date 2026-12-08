@@ -858,6 +858,11 @@ document.addEventListener("htmx:beforeSwap", () => {
 				credentials: "same-origin",
 				headers: { Accept: "application/json" },
 			});
+			if (response.status === 409) {
+				// Started elsewhere (another tab or person): follow that job.
+				void monitor(host, statusURL, { state: "running", variant: body.get("variant"), deletedMessages: 0 });
+				return;
+			}
 			const result = await readResponse(response);
 			void monitor(host, statusURL, result);
 		} catch (err) {

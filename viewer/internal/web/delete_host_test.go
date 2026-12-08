@@ -231,12 +231,20 @@ func TestDeleteHostServiceErrors(t *testing.T) {
 }
 
 func TestHostDeletionStatusResults(t *testing.T) {
-	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusServiceUnavailable} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status int
+		state  string
+	}{
+		"failed job":            {http.StatusOK, "failed"},
+		"no job":                {http.StatusOK, "none"},
+		"deleting disabled":     {http.StatusNotFound, ""},
+		"service not available": {http.StatusServiceUnavailable, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(status)
+				w.WriteHeader(tc.status)
 				_ = json.NewEncoder(w).Encode(service.DeleteHostResponse{
-					State: "failed", Variant: "removeHost", DeletedMessages: 5000,
+					State: tc.state, Variant: "removeHost", DeletedMessages: 5000,
 					DeletedHistoryRows: 100, Error: "context canceled",
 				})
 			}))
@@ -248,7 +256,7 @@ func TestHostDeletionStatusResults(t *testing.T) {
 			client := browser(t)
 			signedInHostsPage(t, viewer, "", provider, client)
 			resp, raw := fetch(t, client, http.MethodGet, viewer.URL+"/api/host-deletion?hostname=nas", nil, nil)
-			if status == http.StatusNotFound {
+			if tc.state == "none" {
 				if resp.StatusCode != http.StatusNoContent || raw != "" {
 					t.Fatalf("no job: %d %q", resp.StatusCode, raw)
 				}
@@ -258,9 +266,12 @@ func TestHostDeletionStatusResults(t *testing.T) {
 			if err := json.Unmarshal([]byte(raw), &result); err != nil {
 				t.Fatal(err)
 			}
-			if status == http.StatusOK {
-				if resp.StatusCode != http.StatusOK || result.State != "failed" || result.DeletedMessages != 5000 || result.DeletedHistoryRows != 100 || result.Error != "context canceled" {
+			if tc.state == "failed" {
+				if resp.StatusCode != http.StatusOK || result.State != "failed" || result.DeletedMessages != 5000 || result.DeletedHistoryRows != 100 {
 					t.Fatalf("failed job lost partial result: %d %+v", resp.StatusCode, result)
+				}
+				if result.Error != deletionFailedText {
+					t.Fatalf("service error text passed to the browser: %q", result.Error)
 				}
 			} else if resp.StatusCode != http.StatusBadGateway || result.Error == "" {
 				t.Fatalf("service error: %d %+v", resp.StatusCode, result)

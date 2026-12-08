@@ -88,15 +88,51 @@ test('failed host deletion keeps its partial result and refreshes on close', asy
   await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete host' });
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(dialog.locator('.dialog-error')).toHaveText('disk error');
+  // The service's error text stays in its log; the dialog shows a fixed text.
+  const failed =
+    'The deletion stopped before it finished (database or file error, or a service restart); see the service log.';
+  await expect(dialog.locator('.dialog-error')).toHaveText(failed);
   await expect(dialog.locator('.dialog-progress')).toHaveText('Deleted 4 messages');
   await expect(page.locator('.toast').last()).toHaveText(
-    'Deletion of nas failed after deleting 4 messages, 2 files, 3 history rows: disk error',
+    `Deletion of nas failed after deleting 4 messages, 2 files, 3 history rows: ${failed}`,
   );
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/hosts'));
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await refreshed;
   expect(problems).toEqual([]);
+  await clearServiceDeletions(request);
+});
+
+test('host deletion started elsewhere is followed instead of failing with 409', async ({
+  page,
+  request,
+}) => {
+  const problems = watchConsole(page);
+  await clearServiceDeletions(request);
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { durationMs: '3000' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  await page.goto('/hosts');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Delete host nas', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete host' });
+  await expect(dialog).toBeVisible();
+  // Another tab starts the same deletion while this dialog is open.
+  const started = await request.delete('http://127.0.0.1:4174/test/service/api/hosts/nas', {
+    headers: { Authorization: 'Bearer e2e-service-token' },
+  });
+  expect(started.status()).toBe(202);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.locator('.dialog-progress')).toHaveText(/Deleting… [0-3] messages/);
+  await expect(dialog.locator('.dialog-error')).toBeHidden();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.toast').last()).toHaveText(
+    'Removed nas: 4 messages, 2 files, 3 history rows.',
+  );
+  expect(await serviceDeletions(request)).toEqual([{ host: 'nas', removeHost: true }]);
+  // The browser logs the expected 409 of /api/delete-host as a failed resource.
+  expect(problems.filter((p) => !p.includes('409 (Conflict)'))).toEqual([]);
   await clearServiceDeletions(request);
 });
 

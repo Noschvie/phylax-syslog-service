@@ -427,18 +427,26 @@ func (h *handler) hostDeletion(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := h.Service.HostDeletion(r.Context(), hostname, h.ServiceToken)
 	if err != nil {
-		var status *service.StatusError
-		if errors.As(err, &status) && status.Code == http.StatusNotFound {
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
 		h.Logger.Error("host deletion status failed", "hostname", hostname, "error", err)
 		writeDeleteResult(w, http.StatusBadGateway, deleteHostResult{Error: deleteErrorText(err)})
 		return
 	}
+	switch resp.State {
+	case "none":
+		// No deletion of this host since the service started.
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case "failed":
+		// The service's error text (database or file errors, "context
+		// canceled") stays in its log, like the other errors of this dialog.
+		resp.Error = deletionFailedText
+	}
 	writeDeleteResult(w, http.StatusOK, resp)
 }
+
+// deletionFailedText is shown for a deletion job that ended with an error.
+const deletionFailedText = "The deletion stopped before it finished (database or file error, or a service restart); see the service log."
 
 // deleteErrorText is the message shown in the dialog for a failed deletion;
 // details stay in the log.
