@@ -116,6 +116,49 @@ func TestDeletionStatusWithoutJob(t *testing.T) {
 	}
 }
 
+func TestDeletionCollection(t *testing.T) {
+	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))}
+	disabled := NewServer(&config.Config{}, log, nil, nil, nil, nil)
+	defer disabled.Shutdown(context.Background())
+	if rec := deletionRequest(disabled, http.MethodGet, "/api/deletions", "secret"); rec.Code != http.StatusNotFound {
+		t.Fatalf("disabled: %d", rec.Code)
+	}
+	s := NewServer(&config.Config{ServiceAPIToken: "secret"}, log, nil, nil, nil, nil)
+	defer s.Shutdown(context.Background())
+	for token, want := range map[string]int{"": http.StatusUnauthorized, "wrong": http.StatusForbidden} {
+		if rec := deletionRequest(s, http.MethodGet, "/api/deletions", token); rec.Code != want {
+			t.Errorf("token %q: %d, want %d", token, rec.Code, want)
+		}
+	}
+	if rec := deletionRequest(s, http.MethodGet, "/api/deletions", "secret"); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "{}" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("empty collection: %d %s", rec.Code, rec.Body.String())
+	}
+	started := time.Now().Add(-2 * time.Second)
+	s.jobsMu.Lock()
+	s.jobs["a/b"] = DeletionStatus{State: "running", Variant: "removeHost", StartedAt: started, DeleteResponse: DeleteResponse{DeletedMessages: 42}}
+	s.jobs["finished"] = DeletionStatus{State: "done", Variant: "deleteMessages", StartedAt: started, DeleteResponse: DeleteResponse{DeletedFiles: 3, DurationMs: 123}}
+	s.jobsMu.Unlock()
+	for _, tc := range []struct {
+		path string
+		size int
+	}{{"/api/deletions", 2}, {"/api/deletions?state=running", 1}} {
+		rec := deletionRequest(s, http.MethodGet, tc.path, "secret")
+		var jobs map[string]DeletionStatus
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", tc.path, rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
+			t.Fatal(err)
+		}
+		if len(jobs) != tc.size || jobs["a/b"].State != "running" || jobs["a/b"].DeletedMessages != 42 || jobs["a/b"].DurationMs < 2000 {
+			t.Fatalf("%s: %+v", tc.path, jobs)
+		}
+		if tc.size == 2 && (jobs["finished"].State != "done" || jobs["finished"].DeletedFiles != 3 || jobs["finished"].DurationMs != 123) {
+			t.Fatalf("finished job: %+v", jobs["finished"])
+		}
+	}
+}
+
 func deletedMetric(t *testing.T) float64 {
 	t.Helper()
 	var metric dto.Metric

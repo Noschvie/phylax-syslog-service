@@ -18,7 +18,7 @@ templ deleteHostDialog(meta PageMeta) {
 				<div><dt>First seen</dt><dd data-field="firstSeen"></dd></div>
 				<div><dt>Last seen</dt><dd data-field="lastSeen"></dd></div>
 			</dl>
-			<form id="delete-host-form" method="post" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) } data-status-url={ appURL(ctx, "/api/host-deletion") } hx-boost="false">
+			<form id="delete-host-form" method="post" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) } data-status-url={ appURL(ctx, "/api/host-deletion") } data-discovery-url={ appURL(ctx, "/api/host-deletions") } hx-boost="false">
 				<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
 				<input type="hidden" name="hostname" value=""/>
 				<fieldset>

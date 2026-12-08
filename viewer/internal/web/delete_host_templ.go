@@ -60,20 +60,33 @@ func deleteHostDialog(meta PageMeta) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" hx-boost=\"false\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" data-discovery-url=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var4 string
-		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.CSRFToken).Resolve(ctx)
+		templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(appURL(ctx, "/api/host-deletions")).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 22, Col: 65}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 21, Col: 212}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\"> <input type=\"hidden\" name=\"hostname\" value=\"\"><fieldset><legend>What do you want to delete?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\"> <span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span></label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\" checked> <span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span></label></fieldset><div class=\"warning-box\"><strong>This cannot be undone.</strong><p id=\"delete-warning\">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p></div><p class=\"dialog-error\" role=\"alert\" hidden></p><p class=\"dialog-progress\" role=\"status\" hidden></p><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" data-dialog-close>Cancel</button> <button type=\"submit\" class=\"danger\">Delete</button></div></form></div></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" hx-boost=\"false\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var5 string
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(meta.CSRFToken).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `delete_host.templ`, Line: 22, Col: 65}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"> <input type=\"hidden\" name=\"hostname\" value=\"\"><fieldset><legend>What do you want to delete?</legend> <label><input type=\"radio\" name=\"variant\" value=\"deleteMessages\"> <span><strong>Delete messages</strong> – messages and log files; the host stays in the list and its counts in the daily chart are kept</span></label> <label><input type=\"radio\" name=\"variant\" value=\"removeHost\" checked> <span><strong>Remove host completely</strong> – also the host entry and its counts in the daily chart</span></label></fieldset><div class=\"warning-box\"><strong>This cannot be undone.</strong><p id=\"delete-warning\">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p></div><p class=\"dialog-error\" role=\"alert\" hidden></p><p class=\"dialog-progress\" role=\"status\" hidden></p><div class=\"dialog-buttons\"><button type=\"button\" class=\"secondary\" data-dialog-close>Cancel</button> <button type=\"submit\" class=\"danger\">Delete</button></div></form></div></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
