@@ -14,6 +14,57 @@ const { addMessage, openUserMenu, signIn, watchConsole } = require('./helpers');
 
 const pages = ['/', '/messages', '/live', '/hosts', '/service', '/messages/10'];
 
+test('overview panels keep their columns and natural host height', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  const hourly = page.locator('.overview-panels > .panel').first();
+  const daily = page.locator('.daily-panel');
+  const hosts = page.locator('.hosts-panel');
+  const table = daily.locator('.daily-table');
+
+  for (const viewport of [
+    { width: 820, height: 1180, columns: 1 },
+    { width: 900, height: 1024, columns: 1 },
+    { width: 901, height: 1024, columns: 2 },
+    { width: 1024, height: 768, columns: 2 },
+    { width: 1366, height: 1024, columns: 2 },
+    { width: 1599, height: 900, columns: 2 },
+    { width: 1600, height: 900, columns: 3 },
+    { width: 1920, height: 1080, columns: 3 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const closedHosts = await hosts.boundingBox();
+    await table.locator('summary').click();
+    await expect(table).toHaveAttribute('open');
+
+    const [hourlyBox, dailyBox, hostsBox] = await Promise.all(
+      [hourly, daily, hosts].map((panel) => panel.boundingBox()),
+    );
+    expect(Math.abs(hostsBox.height - closedHosts.height)).toBeLessThan(2);
+    if (viewport.columns === 1) {
+      expect(Math.abs(hourlyBox.x - dailyBox.x)).toBeLessThan(2);
+      expect(Math.abs(hourlyBox.x - hostsBox.x)).toBeLessThan(2);
+      expect(dailyBox.y).toBeGreaterThan(hourlyBox.y + hourlyBox.height);
+      expect(hostsBox.y).toBeGreaterThan(dailyBox.y + dailyBox.height);
+      expect(Math.abs(hostsBox.width - hourlyBox.width)).toBeLessThan(2);
+    } else {
+      expect(Math.abs(hourlyBox.y - dailyBox.y)).toBeLessThan(2);
+      expect(dailyBox.x).toBeGreaterThanOrEqual(hourlyBox.x + hourlyBox.width);
+      if (viewport.columns === 2) {
+        expect(Math.abs(hostsBox.x - hourlyBox.x)).toBeLessThan(2);
+        expect(Math.abs(hostsBox.width - hourlyBox.width)).toBeLessThan(2);
+        expect(hostsBox.y).toBeGreaterThan(dailyBox.y + dailyBox.height);
+      } else {
+        expect(Math.abs(hostsBox.y - hourlyBox.y)).toBeLessThan(2);
+        expect(hostsBox.x).toBeGreaterThanOrEqual(dailyBox.x + dailyBox.width);
+        expect(Math.abs(hostsBox.width / hourlyBox.width - 2 / 3)).toBeLessThan(0.01);
+      }
+    }
+    await table.locator('summary').click();
+    await expect(table).not.toHaveAttribute('open');
+  }
+});
+
 test('message table: secondary line on the iPad in portrait, columns on wider screens', async ({
   page,
 }) => {
