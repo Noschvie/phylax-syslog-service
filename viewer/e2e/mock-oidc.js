@@ -117,8 +117,11 @@ const server = http.createServer(async (req, res) => {
         return json(res, 401, { error: 'unauthorized' });
       }
       const state = url.searchParams.get('state');
-      const jobs = Object.fromEntries([...deletionJobs].map(([host, job]) => [host, deletionStatus(job)])
-        .filter(([, job]) => !state || job.state === state));
+      const jobs = Object.fromEntries(
+        [...deletionJobs]
+          .map(([host, job]) => [host, deletionStatus(job)])
+          .filter(([, job]) => !state || job.state === state),
+      );
       return json(res, 200, jobs);
     }
     if (p.startsWith(deletePrefix) && req.method === 'GET' && p.endsWith('/deletion')) {

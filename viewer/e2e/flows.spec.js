@@ -30,7 +30,11 @@ test('sign-in protects the pages and returns to the requested page', async ({ pa
   expect(problems).toEqual([]);
 });
 
-test('hosts discover running deletions with one request and poll only the running host', async ({ page, context, request }) => {
+test('hosts discover running deletions with one request and poll only the running host', async ({
+  page,
+  context,
+  request,
+}) => {
   await clearServiceDeletions(request);
   await page.goto('/hosts');
   await signIn(page);
@@ -55,7 +59,9 @@ test('hosts discover running deletions with one request and poll only the runnin
     if (url.pathname === '/api/host-deletion') polls.push(url.searchParams.get('hostname'));
   });
   await hostsPage.goto('/hosts');
-  await expect(hostsPage.locator('[data-deletion-state]').filter({ hasText: 'deleting…' })).toBeVisible();
+  await expect(
+    hostsPage.locator('[data-deletion-state]').filter({ hasText: 'deleting…' }),
+  ).toBeVisible();
   await expect.poll(() => polls.length).toBeGreaterThan(0);
   expect(discoveries).toEqual(['?state=running']);
   expect(polls).toEqual(['nas']);
