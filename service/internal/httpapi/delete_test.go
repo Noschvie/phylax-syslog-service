@@ -324,3 +324,45 @@ func TestDeletionJobLifecycle(t *testing.T) {
 		})
 	}
 }
+
+func TestDeletionLogsProgressAtMostOncePerInterval(t *testing.T) {
+	for name, interval := range map[string]time.Duration{"every batch": 0, "default": DeletionProgressLogInterval} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+			cfg := &config.Config{
+				ServiceAPIToken: "secret", SyslogDBPath: filepath.Join(t.TempDir(), "syslog.db"),
+				SyslogDBFlushInterval: 3600000,
+			}
+			dbw := database.New(cfg, log)
+			if err := dbw.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer dbw.Stop()
+			for i := 0; i < database.RetentionBatchSize*2+1; i++ {
+				dbw.Add(message.Parse("<134>Dec  1 12:00:00 host-a app: test", time.Now(), ""))
+			}
+			if _, err := dbw.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			s := NewServer(cfg, log, nil, nil, nil, dbw)
+			s.progressLogInterval = interval
+			if rec := deletionRequest(s, http.MethodDelete, "/api/hosts/host-a/messages", "secret"); rec.Code != http.StatusAccepted {
+				t.Fatalf("delete: %d", rec.Code)
+			}
+			s.jobsWG.Wait()
+			if err := s.Shutdown(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Count(logs.String(), "Host deletion progress")
+			if interval == 0 {
+				// One line per committed batch: 5000, 10000, 10001.
+				if lines != 3 || !strings.Contains(logs.String(), "deleted=10000") {
+					t.Fatalf("%d progress lines: %s", lines, logs.String())
+				}
+			} else if lines != 0 {
+				t.Fatalf("progress logged within the interval: %s", logs.String())
+			}
+		})
+	}
+}
