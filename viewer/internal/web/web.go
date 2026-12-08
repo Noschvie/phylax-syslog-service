@@ -95,6 +95,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /messages/{id}", h.detail)
 	pages.HandleFunc("GET /hosts", h.hosts)
 	pages.HandleFunc("POST /api/delete-host", h.deleteHost)
+	pages.HandleFunc("GET /api/host-deletion", h.hostDeletion)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
 	pages.HandleFunc("GET /service", h.service)
@@ -352,10 +353,7 @@ func (h *handler) canDeleteHosts() bool {
 }
 
 // deleteHostResult is the JSON answer of POST /api/delete-host.
-type deleteHostResult struct {
-	service.DeleteHostResponse
-	Error string `json:"error,omitempty"`
-}
+type deleteHostResult = service.DeleteHostResponse
 
 // deleteHost handles POST /api/delete-host (form: csrf_token, hostname,
 // variant deleteMessages|removeHost): it checks the session's CSRF token and
@@ -396,19 +394,50 @@ func (h *handler) deleteHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
-	defer cancel()
-	resp, err := h.Service.DeleteHostMessages(ctx, hostname, h.ServiceToken, removeHost)
+	resp, err := h.Service.DeleteHostMessages(r.Context(), hostname, h.ServiceToken, removeHost)
 	if err != nil {
 		h.Logger.Error("host deletion failed", "hostname", hostname, "removeHost", removeHost,
 			"user", session.Username, "error", err)
+		status := http.StatusBadGateway
+		var serviceStatus *service.StatusError
+		if errors.As(err, &serviceStatus) && serviceStatus.Code == http.StatusConflict {
+			status = http.StatusConflict
+		}
+		writeDeleteResult(w, status, deleteHostResult{Error: deleteErrorText(err)})
+		return
+	}
+	h.Logger.Info("host deletion started", "hostname", hostname, "removeHost", removeHost, "user", session.Username)
+	writeDeleteResult(w, http.StatusAccepted, resp)
+}
+
+func (h *handler) hostDeletion(w http.ResponseWriter, r *http.Request) {
+	if !h.canDeleteHosts() {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	session := sessionFrom(r)
+	if session == nil || !session.Authorized {
+		writeDeleteResult(w, http.StatusUnauthorized, deleteHostResult{Error: "Sign in again to view deletions."})
+		return
+	}
+	hostname := r.URL.Query().Get("hostname")
+	if hostname == "" {
+		writeDeleteResult(w, http.StatusBadRequest, deleteHostResult{Error: "No host given."})
+		return
+	}
+	resp, err := h.Service.HostDeletion(r.Context(), hostname, h.ServiceToken)
+	if err != nil {
+		var status *service.StatusError
+		if errors.As(err, &status) && status.Code == http.StatusNotFound {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h.Logger.Error("host deletion status failed", "hostname", hostname, "error", err)
 		writeDeleteResult(w, http.StatusBadGateway, deleteHostResult{Error: deleteErrorText(err)})
 		return
 	}
-	h.Logger.Info("host deleted", "hostname", hostname, "removeHost", removeHost,
-		"deletedMessages", resp.DeletedMessages, "deletedFiles", resp.DeletedFiles,
-		"deletedHistoryRows", resp.DeletedHistoryRows, "durationMs", resp.DurationMs, "user", session.Username)
-	writeDeleteResult(w, http.StatusOK, deleteHostResult{DeleteHostResponse: resp})
+	writeDeleteResult(w, http.StatusOK, resp)
 }
 
 // deleteErrorText is the message shown in the dialog for a failed deletion;

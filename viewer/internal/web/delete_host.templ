@@ -18,7 +18,7 @@ templ deleteHostDialog(meta PageMeta) {
 				<div><dt>First seen</dt><dd data-field="firstSeen"></dd></div>
 				<div><dt>Last seen</dt><dd data-field="lastSeen"></dd></div>
 			</dl>
-			<form id="delete-host-form" method="post" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) } hx-boost="false">
+			<form id="delete-host-form" method="post" action={ templ.SafeURL(appURL(ctx, "/api/delete-host")) } data-status-url={ appURL(ctx, "/api/host-deletion") } hx-boost="false">
 				<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
 				<input type="hidden" name="hostname" value=""/>
 				<fieldset>
@@ -37,6 +37,7 @@ templ deleteHostDialog(meta PageMeta) {
 					<p id="delete-warning">All log files of the host on disk (current, rotated and compressed) are deleted as well. A host that keeps sending appears again with its next message.</p>
 				</div>
 				<p class="dialog-error" role="alert" hidden></p>
+				<p class="dialog-progress" role="status" hidden></p>
 				<div class="dialog-buttons">
 					<button type="button" class="secondary" data-dialog-close>Cancel</button>
 					<button type="submit" class="danger">Delete</button>

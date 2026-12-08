@@ -38,7 +38,12 @@ func fakeDeleteService(t *testing.T, status int) (*service.Client, func() []dele
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(service.DeleteHostResponse{DeletedMessages: 12, DeletedFiles: 3, DeletedHistoryRows: 5, DurationMs: 7})
+		state := "done"
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusAccepted)
+			state = "running"
+		}
+		_ = json.NewEncoder(w).Encode(service.DeleteHostResponse{State: state, Variant: "removeHost", DeletedMessages: 12, DeletedFiles: 3, DeletedHistoryRows: 5, DurationMs: 7})
 	}))
 	t.Cleanup(srv.Close)
 	return service.New(srv.URL), func() []deleteRequest {
@@ -159,11 +164,11 @@ func TestDeleteHostDialogAndForwarding(t *testing.T) {
 			}
 
 			resp, result := post(url.Values{"csrf_token": {token}, "hostname": {"nas"}, "variant": {"deleteMessages"}})
-			if resp.StatusCode != http.StatusOK || result.DeletedMessages != 12 || result.DeletedFiles != 3 || result.Error != "" {
+			if resp.StatusCode != http.StatusAccepted || result.State != "running" || result.DeletedMessages != 12 || result.DeletedFiles != 3 || result.Error != "" {
 				t.Errorf("delete messages: status %d, %+v", resp.StatusCode, result)
 			}
 			resp, _ = post(url.Values{"csrf_token": {token}, "hostname": {"tasmota 1/2"}, "variant": {"removeHost"}})
-			if resp.StatusCode != http.StatusOK {
+			if resp.StatusCode != http.StatusAccepted {
 				t.Errorf("remove host: status %d", resp.StatusCode)
 			}
 			want := []deleteRequest{
@@ -178,6 +183,19 @@ func TestDeleteHostDialogAndForwarding(t *testing.T) {
 				if got[i] != want[i] {
 					t.Errorf("request %d = %+v, want %+v", i, got[i], want[i])
 				}
+			}
+			resp, raw := fetch(t, client, http.MethodGet, viewer.URL+basePath+"/api/host-deletion?hostname=tasmota+1%2F2", nil, nil)
+			var progress deleteHostResult
+			if err := json.Unmarshal([]byte(raw), &progress); err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != http.StatusOK || progress.State != "done" || progress.DeletedHistoryRows != 5 {
+				t.Fatalf("status proxy: %d %+v", resp.StatusCode, progress)
+			}
+			got = requests()
+			last := got[len(got)-1]
+			if last.Method != http.MethodGet || last.Path != "/api/hosts/tasmota%201%2F2/deletion" || last.Authorization != "Bearer "+"s3cret" {
+				t.Fatalf("status request: %+v", last)
 			}
 		})
 	}
@@ -201,8 +219,52 @@ func TestDeleteHostServiceErrors(t *testing.T) {
 			url.Values{"csrf_token": {token}, "hostname": {"nas"}, "variant": {"removeHost"}}, nil)
 		var result deleteHostResult
 		_ = json.Unmarshal([]byte(raw), &result)
-		if resp.StatusCode != http.StatusBadGateway || !strings.Contains(result.Error, want) {
+		wantStatus := http.StatusBadGateway
+		if status == http.StatusConflict {
+			wantStatus = http.StatusConflict
+		}
+
+		if resp.StatusCode != wantStatus || !strings.Contains(result.Error, want) {
 			t.Errorf("service %d: status %d, error %q", status, resp.StatusCode, result.Error)
 		}
+	}
+}
+
+func TestHostDeletionStatusResults(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(service.DeleteHostResponse{
+					State: "failed", Variant: "removeHost", DeletedMessages: 5000,
+					DeletedHistoryRows: 100, Error: "context canceled",
+				})
+			}))
+			defer srv.Close()
+			viewer, provider := authServerWith(t, "", func(d *Dependencies) {
+				d.Service = service.New(srv.URL)
+				d.ServiceToken = "s3cret"
+			})
+			client := browser(t)
+			signedInHostsPage(t, viewer, "", provider, client)
+			resp, raw := fetch(t, client, http.MethodGet, viewer.URL+"/api/host-deletion?hostname=nas", nil, nil)
+			if status == http.StatusNotFound {
+				if resp.StatusCode != http.StatusNoContent || raw != "" {
+					t.Fatalf("no job: %d %q", resp.StatusCode, raw)
+				}
+				return
+			}
+			var result deleteHostResult
+			if err := json.Unmarshal([]byte(raw), &result); err != nil {
+				t.Fatal(err)
+			}
+			if status == http.StatusOK {
+				if resp.StatusCode != http.StatusOK || result.State != "failed" || result.DeletedMessages != 5000 || result.DeletedHistoryRows != 100 || result.Error != "context canceled" {
+					t.Fatalf("failed job lost partial result: %d %+v", resp.StatusCode, result)
+				}
+			} else if resp.StatusCode != http.StatusBadGateway || result.Error == "" {
+				t.Fatalf("service error: %d %+v", resp.StatusCode, result)
+			}
+		})
 	}
 }

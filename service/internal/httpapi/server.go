@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/noschvie/phylax-syslog-service/internal/config"
@@ -21,6 +23,10 @@ import (
 // HealthFunc returns the current health report.
 type HealthFunc func() health.Report
 
+type hostMessageDeleter interface {
+	DeleteHostMessagesProgress(context.Context, string, bool, func(int, int)) (int, int, error)
+}
+
 // Server handles HTTP endpoints
 type Server struct {
 	config     *config.Config
@@ -28,8 +34,14 @@ type Server struct {
 	health     HealthFunc
 	gatherer   prometheus.Gatherer
 	fileWriter *writer.FileWriter
-	dbWriter   *database.Writer
+	dbWriter   hostMessageDeleter
 	httpServer *http.Server
+	jobsMu     sync.Mutex
+	jobs       map[string]DeletionStatus
+	jobsCtx    context.Context
+	cancelJobs context.CancelFunc
+	jobsWG     sync.WaitGroup
+	stopping   bool
 }
 
 // NewServer creates a new HTTP API server; getHealth builds the report of
@@ -43,8 +55,12 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 		health:     getHealth,
 		gatherer:   gatherer,
 		fileWriter: fileWriter,
-		dbWriter:   dbWriter,
+		jobs:       make(map[string]DeletionStatus),
 	}
+	if dbWriter != nil {
+		s.dbWriter = dbWriter
+	}
+	s.jobsCtx, s.cancelJobs = context.WithCancel(context.Background())
 
 	addr := fmt.Sprintf("%s:%d", s.config.HealthHost, s.config.HealthPort)
 	s.httpServer = &http.Server{
@@ -61,12 +77,13 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 //	GET|HEAD /metrics  Prometheus text format
 //	DELETE /api/hosts/{host}/messages  delete messages and log files
 //	DELETE /api/hosts/{host}           delete messages, log files and host entry
+//	GET /api/hosts/{host}/deletion     latest deletion job and progress
 //
 // Other methods get 405, other paths 404.
 // Delete routes require SERVICE_API_TOKEN authorization.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Delete routes are disabled (404) unless a token is configured
-	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/hosts/") {
+	if strings.HasPrefix(r.URL.Path, "/api/hosts/") && (r.Method == http.MethodDelete || r.Method == http.MethodGet) {
 		if s.config.ServiceAPIToken == "" {
 			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
 			return
@@ -113,10 +130,25 @@ func (s *Server) ListenAndServe() error {
 
 // Shutdown gracefully shuts down the HTTP server
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.jobsMu.Lock()
+	s.stopping = true
+	s.cancelJobs()
+	s.jobsMu.Unlock()
+	var shutdownErr error
 	if s.httpServer != nil {
-		return s.httpServer.Shutdown(ctx)
+		shutdownErr = s.httpServer.Shutdown(ctx)
 	}
-	return nil
+	done := make(chan struct{})
+	go func() {
+		s.jobsWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return shutdownErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // handleHealth handles GET /health
@@ -162,7 +194,17 @@ type DeleteResponse struct {
 	DurationMs         int64 `json:"durationMs"`
 }
 
-// handleDeleteHost handles DELETE /api/hosts/{host} and /api/hosts/{host}/messages
+// DeletionStatus is the last in-memory job for a host, retained until the next
+// deletion of that host or a service restart.
+type DeletionStatus struct {
+	DeleteResponse
+	State     string    `json:"state"`
+	Variant   string    `json:"variant"`
+	StartedAt time.Time `json:"startedAt"`
+	Error     string    `json:"error,omitempty"`
+}
+
+// handleDeleteHost handles starting deletions and reading their status.
 func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 	// Check authorization token
 	auth := r.Header.Get("Authorization")
@@ -178,62 +220,98 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Extract hostname from path: /api/hosts/{host}/messages or /api/hosts/{host}
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/hosts/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
+	parts := strings.Split(strings.TrimPrefix(r.URL.EscapedPath(), "/api/hosts/"), "/")
+	hostname, err := url.PathUnescape(parts[0])
+	if err != nil || hostname == "" {
 		send(w, r, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("Bad request\n"))
 		return
 	}
 
-	hostname := parts[0]
-	deleteHostEntry := len(parts) == 1
-
-	start := time.Now()
-
-	// Delete messages from database
-	var deletedMessages, deletedHistoryRows int
-	if s.dbWriter != nil {
-		var err error
-		deletedMessages, deletedHistoryRows, err = s.dbWriter.DeleteHostMessages(r.Context(), hostname, deleteHostEntry)
-		if err != nil {
-			s.logger.Error("Failed to delete messages",
-				logging.Any("hostname", hostname),
-				logging.Any("error", err))
-			send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
-				[]byte("Failed to delete messages\n"))
-			return
-		}
-	}
-
-	// Delete log files
-	var deletedFiles int
-	if s.fileWriter != nil {
-		var err error
-		deletedFiles, err = s.fileWriter.DeleteHostFiles(hostname)
-		if err != nil {
-			s.logger.Error("Failed to delete files",
-				logging.Any("hostname", hostname),
-				logging.Any("error", err))
-			send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
-				[]byte("Failed to delete files\n"))
-			return
-		}
-	}
-
-	duration := time.Since(start)
-	resp := DeleteResponse{
-		DeletedMessages:    deletedMessages,
-		DeletedFiles:       deletedFiles,
-		DeletedHistoryRows: deletedHistoryRows,
-		DurationMs:         duration.Milliseconds(),
-	}
-
-	body, err := json.MarshalIndent(resp, "", "  ")
-	if err != nil {
-		s.logger.Error("Error marshaling response", logging.Any("error", err))
-		send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8",
-			[]byte("Internal error\n"))
+	statusRequest := r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "deletion"
+	if !statusRequest && (r.Method != http.MethodDelete || (len(parts) != 1 && (len(parts) != 2 || parts[1] != "messages"))) {
+		send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
 		return
 	}
+	s.jobsMu.Lock()
+	if statusRequest {
+		job, ok := s.jobs[hostname]
+		s.jobsMu.Unlock()
+		if !ok {
+			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("No deletion for host\n"))
+			return
+		}
+		if job.State == "running" {
+			job.DurationMs = time.Since(job.StartedAt).Milliseconds()
+		}
+		s.sendDeletion(w, r, http.StatusOK, job)
+		return
+	}
+	if s.stopping {
+		s.jobsMu.Unlock()
+		send(w, r, http.StatusServiceUnavailable, "text/plain; charset=utf-8", []byte("Service shutting down\n"))
+		return
+	}
+	if s.jobs[hostname].State == "running" {
+		s.jobsMu.Unlock()
+		send(w, r, http.StatusConflict, "text/plain; charset=utf-8", []byte("A deletion of this host is already running.\n"))
+		return
+	}
+	deleteHostEntry := len(parts) == 1
+	variant := "deleteMessages"
+	if deleteHostEntry {
+		variant = "removeHost"
+	}
+	job := DeletionStatus{State: "running", Variant: variant, StartedAt: time.Now()}
+	s.jobs[hostname] = job
+	s.logger.Info("Host deletion started", "hostname", hostname, "variant", variant)
+	s.jobsWG.Add(1)
+	s.jobsMu.Unlock()
+	go s.runDeletion(hostname, deleteHostEntry, job)
+	w.Header().Set("Location", "/api/hosts/"+url.PathEscape(hostname)+"/deletion")
+	s.sendDeletion(w, r, http.StatusAccepted, job)
+}
 
-	send(w, r, http.StatusOK, "application/json; charset=utf-8", append(body, '\n'))
+func (s *Server) runDeletion(hostname string, removeHost bool, job DeletionStatus) {
+	defer s.jobsWG.Done()
+	var err error
+	if s.dbWriter != nil {
+		job.DeletedMessages, job.DeletedHistoryRows, err = s.dbWriter.DeleteHostMessagesProgress(s.jobsCtx, hostname, removeHost, func(messages, history int) {
+			s.jobsMu.Lock()
+			current := s.jobs[hostname]
+			current.DeletedMessages = messages
+			current.DeletedHistoryRows = history
+			s.jobs[hostname] = current
+			s.jobsMu.Unlock()
+		})
+	}
+	if err == nil {
+		err = s.jobsCtx.Err()
+	}
+	if err == nil && s.fileWriter != nil {
+		job.DeletedFiles, err = s.fileWriter.DeleteHostFiles(hostname)
+	}
+	job.State = "done"
+	if err != nil {
+		job.State = "failed"
+		job.Error = err.Error()
+		s.logger.Error("Host deletion failed", "hostname", hostname, "error", err, "deleted", job.DeletedMessages,
+			"deletedFiles", job.DeletedFiles, "deletedHistoryRows", job.DeletedHistoryRows)
+	}
+	job.DurationMs = time.Since(job.StartedAt).Milliseconds()
+	s.logger.Info("Deleted host messages", "hostname", hostname, "variant", job.Variant, "state", job.State,
+		"deleted", job.DeletedMessages, "deletedFiles", job.DeletedFiles,
+		"deletedHistoryRows", job.DeletedHistoryRows, "durationMs", job.DurationMs, "error", job.Error)
+	s.jobsMu.Lock()
+	s.jobs[hostname] = job
+	s.jobsMu.Unlock()
+}
+
+func (s *Server) sendDeletion(w http.ResponseWriter, r *http.Request, status int, job DeletionStatus) {
+	body, err := json.Marshal(job)
+	if err != nil {
+		s.logger.Error("Error marshaling deletion status", "error", err)
+		send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8", []byte("Internal error\n"))
+		return
+	}
+	send(w, r, status, "application/json; charset=utf-8", append(body, '\n'))
 }

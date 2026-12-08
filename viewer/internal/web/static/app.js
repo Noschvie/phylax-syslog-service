@@ -676,6 +676,8 @@ document.addEventListener("htmx:beforeSwap", () => {
 // and only when deleting is possible (sign-in, service, SERVICE_API_TOKEN).
 (() => {
 	const dialogOf = () => document.getElementById("delete-host-dialog");
+	const jobs = new Map();
+	let refreshPending = false;
 
 	const toast = (text) => {
 		const el = document.createElement("div");
@@ -703,16 +705,26 @@ document.addEventListener("htmx:beforeSwap", () => {
 		form.reset();
 		form.elements.hostname.value = data.hostname || "";
 		form.dataset.busy = "false";
+		form.querySelector("fieldset").disabled = false;
+		form.querySelector('button[type="submit"]').disabled = false;
+		form.querySelector('button[type="submit"]').textContent = "Delete";
+		dialog.querySelector(".dialog-progress").hidden = true;
 		const error = dialog.querySelector(".dialog-error");
 		error.hidden = true;
 		error.textContent = "";
 		dialog.showModal();
+		if (jobs.has(data.hostname)) showProgress(data.hostname, jobs.get(data.hostname).result);
 		// Focus on Cancel: an Enter right after opening must not delete.
 		dialog.querySelector("[data-dialog-close]").focus();
 	};
 
 	// Reloads the content of the hosts page without a full page load.
 	const refresh = () => {
+		if (dialogOf()?.open) {
+			refreshPending = true;
+			return;
+		}
+		refreshPending = false;
 		const url = window.location.pathname + window.location.search;
 		if (window.htmx && document.querySelector(".page-body")) {
 			window.htmx.ajax("GET", url, { target: ".page-body", select: ".page-body", swap: "outerHTML" });
@@ -721,10 +733,120 @@ document.addEventListener("htmx:beforeSwap", () => {
 		}
 	};
 
+	const readResponse = async (response) => {
+		let result = {};
+		try {
+			result = await response.json();
+		} catch {
+			throw new Error(`The viewer answered ${response.status} without a valid deletion status.`);
+		}
+		if (!response.ok) throw new Error(result.error || `The viewer answered ${response.status}.`);
+		if (!["running", "done", "failed"].includes(result.state)) throw new Error("The service returned an invalid deletion state.");
+		return result;
+	};
+
+	const showProgress = (host, result) => {
+		for (const button of document.querySelectorAll(".delete-host-btn")) {
+			if (button.dataset.hostname !== host) continue;
+			let marker = button.parentElement.querySelector("[data-deletion-state]");
+			if (!marker) {
+				marker = document.createElement("span");
+				marker.dataset.deletionState = "";
+				marker.className = "cell-sub";
+				button.after(marker);
+			}
+			marker.textContent = result.state === "running" ? "deleting…" : "";
+		}
+		const dialog = dialogOf();
+		const form = dialog?.querySelector("form");
+		if (!form || form.elements.hostname.value !== host) return;
+		const running = result.state === "running";
+		form.dataset.busy = String(running);
+		form.querySelector("fieldset").disabled = running;
+		const button = form.querySelector('button[type="submit"]');
+		button.disabled = running;
+		button.textContent = running ? "Deleting…" : "Delete";
+		const progress = dialog.querySelector(".dialog-progress");
+		progress.hidden = false;
+		progress.textContent = `${running ? "Deleting…" : "Deleted"} ${plural(result.deletedMessages || 0, "message")}`;
+		const error = dialog.querySelector(".dialog-error");
+		error.hidden = !result.error;
+		error.textContent = result.error || "";
+	};
+
+	const monitor = async (host, statusURL, initial) => {
+		if (jobs.has(host)) return;
+		const job = { result: initial };
+		jobs.set(host, job);
+		let reportedError = false;
+		while (job.result.state === "running") {
+			showProgress(host, job.result);
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			try {
+				const response = await fetch(`${statusURL}?hostname=${encodeURIComponent(host)}`, {
+					credentials: "same-origin", headers: { Accept: "application/json" },
+				});
+				if (response.status === 204) {
+					job.result = { ...job.result, state: "failed", error: "The service no longer has this deletion's status (it may have restarted). Counts reflect the last reported progress." };
+					break;
+				}
+				job.result = await readResponse(response);
+				reportedError = false;
+			} catch (err) {
+				const text = `Deletion status for ${host} is unavailable; retrying. ${err.message}`;
+				if (!reportedError) toast(text);
+				reportedError = true;
+				showProgress(host, { ...job.result, error: text });
+			}
+		}
+		const result = job.result;
+		jobs.delete(host);
+		showProgress(host, result);
+		const parts = [plural(result.deletedMessages || 0, "message"), plural(result.deletedFiles || 0, "file")];
+		if (result.variant === "removeHost") parts.push(plural(result.deletedHistoryRows || 0, "history row"));
+		if (result.state === "failed") {
+			toast(`Deletion of ${host} failed after deleting ${parts.join(", ")}: ${result.error}`);
+		} else {
+			const dialog = dialogOf();
+			if (dialog?.querySelector("form").elements.hostname.value === host) dialog.close();
+			toast(`${result.variant === "removeHost" ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.`);
+		}
+		refresh();
+	};
+
+	// Discover jobs after navigation/reload as well as jobs started in this tab.
+	const discover = async (event) => {
+		if (event?.type === "htmx:afterSettle" && event.target instanceof Element && !event.target.contains(dialogOf())) return;
+		const statusURL = dialogOf()?.querySelector("form").dataset.statusUrl;
+		if (!statusURL) return;
+		let reportedError = false;
+		await Promise.all(Array.from(document.querySelectorAll(".delete-host-btn"), async (button) => {
+			const host = button.dataset.hostname;
+			if (jobs.has(host)) {
+				showProgress(host, jobs.get(host).result);
+				return;
+			}
+			try {
+				const response = await fetch(`${statusURL}?hostname=${encodeURIComponent(host)}`, {
+					credentials: "same-origin", headers: { Accept: "application/json" },
+				});
+				if (response.status === 204) return; // No previous job for this host.
+				const result = await readResponse(response);
+				if (result.state === "running") void monitor(host, statusURL, result);
+			} catch (err) {
+				if (!reportedError) toast(`Host deletion status could not be loaded: ${err.message}`);
+				reportedError = true;
+			}
+		}));
+	};
+
 	const submit = async (dialog, form) => {
 		const button = form.querySelector('button[type="submit"]');
 		const error = dialog.querySelector(".dialog-error");
 		const label = button.textContent;
+		const host = form.elements.hostname.value;
+		const statusURL = form.dataset.statusUrl;
+		const body = new URLSearchParams(new FormData(form));
 		form.dataset.busy = "true";
 		button.disabled = true;
 		button.textContent = "Deleting…";
@@ -732,33 +854,23 @@ document.addEventListener("htmx:beforeSwap", () => {
 		try {
 			const response = await fetch(form.action, {
 				method: "POST",
-				body: new URLSearchParams(new FormData(form)),
+				body,
 				credentials: "same-origin",
 				headers: { Accept: "application/json" },
 			});
-			let result = {};
-			try {
-				result = await response.json();
-			} catch {
-				// not JSON (e.g. a proxy error page)
-			}
-			if (!response.ok) {
-				throw new Error(result.error || `The viewer answered ${response.status}.`);
-			}
-			const host = form.elements.hostname.value;
-			const removed = form.elements.variant.value === "removeHost";
-			dialog.close();
-			const parts = [plural(result.deletedMessages || 0, "message"), plural(result.deletedFiles || 0, "file")];
-			if (removed) parts.push(plural(result.deletedHistoryRows || 0, "history row"));
-			toast(`${removed ? "Removed" : "Deleted the messages of"} ${host}: ${parts.join(", ")}.`);
-			refresh();
+			const result = await readResponse(response);
+			void monitor(host, statusURL, result);
 		} catch (err) {
-			error.textContent = err instanceof Error && err.message ? err.message : "The deletion failed.";
-			error.hidden = false;
+			if (form.elements.hostname.value === host) {
+				error.textContent = err instanceof Error && err.message ? err.message : "The deletion failed.";
+				error.hidden = false;
+			}
 		} finally {
-			form.dataset.busy = "false";
-			button.textContent = label;
-			button.disabled = false;
+			if (form.elements.hostname.value === host && !jobs.has(host)) {
+				form.dataset.busy = "false";
+				button.textContent = label;
+				button.disabled = false;
+			}
 		}
 	};
 
@@ -774,7 +886,7 @@ document.addEventListener("htmx:beforeSwap", () => {
 		const close = target.closest("#delete-host-dialog [data-dialog-close]");
 		if (close) {
 			const dialog = dialogOf();
-			if (dialog && dialog.querySelector("form").dataset.busy !== "true") dialog.close();
+			if (dialog) dialog.close();
 		}
 	});
 
@@ -787,13 +899,13 @@ document.addEventListener("htmx:beforeSwap", () => {
 		submit(dialog, form);
 	});
 
-	// Esc while a deletion runs must not hide the dialog with its result.
-	document.addEventListener("cancel", (event) => {
-		const dialog = event.target;
-		if (dialog instanceof HTMLDialogElement && dialog.id === "delete-host-dialog" && dialog.querySelector("form").dataset.busy === "true") {
-			event.preventDefault();
-		}
+	document.addEventListener("close", (event) => {
+		if (event.target.id === "delete-host-dialog" && refreshPending) refresh();
 	}, true);
+	document.addEventListener("DOMContentLoaded", discover);
+	document.addEventListener("htmx:afterSettle", discover);
+	document.addEventListener("htmx:historyRestore", discover);
+	if (document.readyState !== "loading") void discover();
 })();
 
 // Hosts page: sortable columns. A click on a header button sorts the rows in
