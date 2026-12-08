@@ -76,15 +76,24 @@ DELETE starts a background job and immediately answers **202 Accepted**, with a
 `startedAt`, `durationMs`, `deletedMessages`, `deletedFiles`, `deletedHistoryRows`
 and, on failure, `error`. Counts reflect committed batches; `deletedHistoryRows`
 is 0 for *Delete messages*. The last result per host is retained in memory until
-the next deletion of that host or a restart; the status route returns 404 if
-there is no result.
+the next deletion of that host or a restart. Without a result the status route
+answers 200 with `{"state": "none", …}`; 404 means only that the route is unknown
+or deleting is disabled (no `SERVICE_API_TOKEN`).
 
 Disconnecting or closing the viewer dialog does not stop deletion. A concurrent
 DELETE for the same host returns **409 Conflict**. Shutdown cancels running jobs
-before closing writers. Even a failed job records already deleted messages in
-`phylax_syslog_db_rows_deleted_total` and recounts the remaining host messages.
-Every job logs `Host deletion started` and `Deleted host messages` at info level,
-including its final state and counts.
+before closing writers. If jobs are still running when the shutdown timeout ends, the service logs
+`Deletion jobs still running at shutdown`. Even a failed job records already
+deleted messages in `phylax_syslog_db_rows_deleted_total` and recounts the
+remaining host messages; a failed recount is only logged and does not fail the
+job. Every job logs `Host deletion started` at info level and ends with either
+`Deleted host messages` (info) or `Host deletion failed` (error, with `error`),
+each with variant, counts and `durationMs`.
+
+`hosts.message_count` is a running total of received messages: every flush adds
+to it and the database retention does not subtract. *Delete messages* and a
+failed or cancelled deletion set it to the number of messages left in the
+database. Whether the retention should adjust it as well is open (#169).
 
 ## Binaries
 

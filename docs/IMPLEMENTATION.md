@@ -9,7 +9,7 @@ This document describes the implementation of the host deletion feature for the 
 The service provides two DELETE API endpoints for authenticated requests:
 - `DELETE /api/hosts/{host}/messages` - Delete messages and log files for a host
 - `DELETE /api/hosts/{host}` - Delete messages, log files, and host entry
-- `GET /api/hosts/{host}/deletion` - Read the latest deletion job (same authorization); 404 if none exists
+- `GET /api/hosts/{host}/deletion` - Read the latest deletion job (same authorization); `state: "none"` if none exists (404 only for an unknown route or without token)
 
 DELETE returns **202 Accepted** immediately. A background job owned by the service,
 not the HTTP request, performs the deletion; disconnects and proxy timeouts do not
@@ -34,6 +34,8 @@ for that host or a restart. Shutdown cancels and joins jobs before closing write
 - Runs `PRAGMA incremental_vacuum` after successful deletion
 - Counts committed batches in `DBRowsDeleted`, including on failure or shutdown;
   recounts `hosts.message_count` after partial deletion and after *Delete messages*
+  (a failed recount is logged, not reported as a failed job); the retention does
+  not adjust the column, see #169
 
 **File Deletion**:
 - Closes and flushes the HostLogger before deletion
@@ -60,8 +62,8 @@ for that host or a restart. Shutdown cancels and joins jobs before closing write
 ```
 
 Failed jobs additionally include `error` and retain all counts already deleted.
-Every job logs `Host deletion started` and `Deleted host messages` at info level,
-including its final state, duration and counts.
+Every job logs `Host deletion started` (info) and then either `Deleted host messages`
+(info) or `Host deletion failed` (error), with duration and counts.
 
 ### Viewer (Go)
 The viewer forwards delete requests to the service with proper authorization and CSRF protection.
@@ -74,7 +76,9 @@ The viewer forwards delete requests to the service with proper authorization and
 5. Viewer forwards request to service with `SERVICE_API_TOKEN`; the hostname is path-escaped
 
 The POST answer is 202 with the initial job status. `GET /api/host-deletion?hostname=…`
-proxies status with the session's authorization (204 if no job exists). Both use
+proxies status with the session's authorization (204 for the service's
+`state: "none"`). For a failed job it replaces the service's `error` with a fixed
+text; the details stay in the service log. Both use
 the service client's short timeout; there is no long-running viewer request.
 Service errors are answered with 502 and a short explanation (404: unknown host
 or token missing in the service, 401/403: tokens differ); conflicts remain 409
@@ -117,6 +121,8 @@ with "A deletion of this host is already running."
 - Preselects *Remove host completely*; no hostname confirmation field (#132 follow-up)
 - Sends the form via fetch (form `action` already contains `BASE_PATH`)
 - Shows `Deleting… n messages` and polls every 1.5 seconds until done or failed
+- On 409 (the same host is already being deleted, e.g. from another tab) follows
+  that job instead of showing an error
 - Closing the dialog does not stop the job; the host row is marked `deleting…`,
   including after a page reload, and the dialog can be reopened to view progress
 - Shows a toast with the deleted messages, files and history rows
@@ -190,7 +196,7 @@ Browser/End-to-End Tests (Playwright):
 
 ## Logging
 
-**Service**: Logs `Host deletion started` and `Deleted host messages` at info level, with:
+**Service**: Logs `Host deletion started` (info), then `Deleted host messages` (info) or `Host deletion failed` (error), with:
 - `hostname`
 - `variant` (`deleteMessages` or `removeHost`)
 - `deleted` (messages), `deletedFiles`, `deletedHistoryRows`
