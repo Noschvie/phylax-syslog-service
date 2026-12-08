@@ -30,6 +30,40 @@ test('sign-in protects the pages and returns to the requested page', async ({ pa
   expect(problems).toEqual([]);
 });
 
+test('hosts discover running deletions with one request and poll only the running host', async ({ page, context, request }) => {
+  await clearServiceDeletions(request);
+  await page.goto('/hosts');
+  await signIn(page);
+  await expect(page.getByRole('button', { name: 'Delete host nas', exact: true })).toBeVisible();
+  await page.close();
+  const configured = await request.post('http://127.0.0.1:4174/test/deletions', {
+    form: { durationMs: '30000' },
+  });
+  expect(configured.ok()).toBeTruthy();
+  const started = await request.delete('http://127.0.0.1:4174/test/service/api/hosts/nas', {
+    headers: { Authorization: 'Bearer ' + 'e2e-service-token' },
+  });
+  expect(started.status()).toBe(202);
+
+  const hostsPage = await context.newPage();
+  const problems = watchConsole(hostsPage);
+  const discoveries = [];
+  const polls = [];
+  hostsPage.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.pathname === '/api/host-deletions') discoveries.push(url.search);
+    if (url.pathname === '/api/host-deletion') polls.push(url.searchParams.get('hostname'));
+  });
+  await hostsPage.goto('/hosts');
+  await expect(hostsPage.locator('[data-deletion-state]').filter({ hasText: 'deleting…' })).toBeVisible();
+  await expect.poll(() => polls.length).toBeGreaterThan(0);
+  expect(discoveries).toEqual(['?state=running']);
+  expect(polls).toEqual(['nas']);
+  expect(problems).toEqual([]);
+  await hostsPage.close();
+  await clearServiceDeletions(request);
+});
+
 for (const closeDialog of [false, true]) {
   test(`slow host deletion reports progress${closeDialog ? ' after closing the dialog and reloading' : ' and its result'}`, async ({
     page,

@@ -100,34 +100,55 @@ func (c *Client) DeleteHostMessages(ctx context.Context, hostname, token string,
 	return c.deletionRequest(ctx, http.MethodDelete, path, token, http.StatusAccepted)
 }
 
-// HostDeletion returns the most recent deletion of this host (404 if none).
+// HostDeletion returns the most recent deletion of this host (state "none" if absent).
 func (c *Client) HostDeletion(ctx context.Context, hostname, token string) (DeleteHostResponse, error) {
 	return c.deletionRequest(ctx, http.MethodGet, "/api/hosts/"+url.PathEscape(hostname)+"/deletion", token, http.StatusOK)
 }
 
 func (c *Client) deletionRequest(ctx context.Context, method, path, token string, expectedStatus int) (DeleteHostResponse, error) {
 	var resp DeleteHostResponse
+	err := c.requestDeletion(ctx, method, path, token, expectedStatus, &resp)
+	return resp, err
+}
+
+// HostDeletions returns the service's retained deletion jobs, optionally filtered by state.
+func (c *Client) HostDeletions(ctx context.Context, token, state string) (map[string]DeleteHostResponse, error) {
+	path := "/api/deletions"
+	if state != "" {
+		path += "?state=" + url.QueryEscape(state)
+	}
+	var jobs map[string]DeleteHostResponse
+	if err := c.requestDeletion(ctx, http.MethodGet, path, token, http.StatusOK, &jobs); err != nil {
+		return nil, err
+	}
+	if jobs == nil {
+		return nil, fmt.Errorf("invalid response: expected deletion jobs object")
+	}
+	return jobs, nil
+}
+
+func (c *Client) requestDeletion(ctx context.Context, method, path, token string, expectedStatus int, result any) error {
 	if !c.Configured() {
-		return resp, fmt.Errorf("service not configured")
+		return fmt.Errorf("service not configured")
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, nil)
 	if err != nil {
-		return resp, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	httpResp, err := c.HTTP.Do(req)
 	if err != nil {
-		return resp, err
+		return err
 	}
 	defer httpResp.Body.Close()
 
 	if httpResp.StatusCode != expectedStatus {
 		body, _ := io.ReadAll(io.LimitReader(httpResp.Body, 1024))
-		return resp, &StatusError{Code: httpResp.StatusCode, Body: strings.TrimSpace(string(body))}
+		return &StatusError{Code: httpResp.StatusCode, Body: strings.TrimSpace(string(body))}
 	}
-	if err := json.NewDecoder(io.LimitReader(httpResp.Body, 1<<20)).Decode(&resp); err != nil {
-		return resp, fmt.Errorf("invalid response: %w", err)
+	if err := json.NewDecoder(io.LimitReader(httpResp.Body, 1<<20)).Decode(result); err != nil {
+		return fmt.Errorf("invalid response: %w", err)
 	}
-	return resp, nil
+	return nil
 }

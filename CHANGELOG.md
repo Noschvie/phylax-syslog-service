@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **Hosts page: one request for the deletion status of all hosts** (#168): the viewer discovers running deletion jobs with one request instead of one per host on page load, list refresh and history restore. The service provides `GET /api/deletions` (optionally filtered by `state=running`); the session-protected viewer proxy is `GET /api/host-deletions`. Running jobs are still polled individually. **Deployment:** update the service before or together with the viewer.
+
 ### Fixed
 - **Host deletion no longer aborts for hosts with many messages** (#166): *Remove host* and *Delete messages* now start a background job and immediately return `202 Accepted`, so browser disconnects and proxy timeouts cannot cancel deletion. The viewer polls progress, marks running hosts as *deleting…* and lets the dialog be closed and reopened without stopping the job. Concurrent deletion of the same host returns `409 Conflict`; the dialog then follows the running job. Failed or shutdown-cancelled jobs retain committed deletion counts in the result, logs and metrics, and reconcile the host's remaining message count; the dialog shows a fixed text for failed jobs, the details stay in the service log. **Deployment:** update service and viewer together because the DELETE response contract changed.
 

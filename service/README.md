@@ -58,10 +58,11 @@ The service reads `.env` from its working directory; environment variables win.
 | `DELETE /api/hosts/{host}/messages` | *Delete messages* of a host (see below); needs `SERVICE_API_TOKEN` |
 | `DELETE /api/hosts/{host}` | *Remove host* (see below); needs `SERVICE_API_TOKEN` |
 | `GET /api/hosts/{host}/deletion` | Latest deletion job and progress; needs `SERVICE_API_TOKEN` |
+| `GET /api/deletions` | Retained deletion jobs keyed by hostname; optional `state=running`; needs `SERVICE_API_TOKEN` |
 
 ### Deleting a host
 
-Both endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
+The deletion endpoints require `Authorization: Bearer <SERVICE_API_TOKEN>`; without the variable they answer 404. The viewer calls them from the delete dialog on its hosts page.
 
 | Variant | Messages | Log files | `hosts` entry | `message_stats_history` |
 | --- | --- | --- | --- | --- |
@@ -79,6 +80,9 @@ is 0 for *Delete messages*. The last result per host is retained in memory until
 the next deletion of that host or a restart. Without a result the status route
 answers 200 with `{"state": "none", …}`; 404 means only that the route is unknown
 or deleting is disabled (no `SERVICE_API_TOKEN`).
+`GET /api/deletions` returns the retained jobs as an object keyed by hostname
+(`{}` when there are none); `?state=running` returns only running jobs. Each
+value has the same fields as the individual status route.
 
 Disconnecting or closing the viewer dialog does not stop deletion. A concurrent
 DELETE for the same host returns **409 Conflict**. Shutdown cancels running jobs

@@ -10,6 +10,7 @@ The service provides two DELETE API endpoints for authenticated requests:
 - `DELETE /api/hosts/{host}/messages` - Delete messages and log files for a host
 - `DELETE /api/hosts/{host}` - Delete messages, log files, and host entry
 - `GET /api/hosts/{host}/deletion` - Read the latest deletion job (same authorization); `state: "none"` if none exists (404 only for an unknown route or without token)
+- `GET /api/deletions` - Retained jobs keyed by hostname; `state=running` filters to running jobs
 
 DELETE returns **202 Accepted** immediately. A background job owned by the service,
 not the HTTP request, performs the deletion; disconnects and proxy timeouts do not
@@ -78,7 +79,10 @@ The viewer forwards delete requests to the service with proper authorization and
 The POST answer is 202 with the initial job status. `GET /api/host-deletion?hostname=…`
 proxies status with the session's authorization (204 for the service's
 `state: "none"`). For a failed job it replaces the service's `error` with a fixed
-text; the details stay in the service log. Both use
+text; the details stay in the service log. `GET /api/host-deletions` proxies
+the hostname-keyed collection with the same session requirement and error
+redaction. The hosts page requests `?state=running` once per discovery and
+polls the individual status only for running jobs on the page. These routes use
 the service client's short timeout; there is no long-running viewer request.
 Service errors are answered with 502 and a short explanation (404: unknown host
 or token missing in the service, 401/403: tokens differ); conflicts remain 409

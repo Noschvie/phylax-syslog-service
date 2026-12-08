@@ -115,6 +115,8 @@ All paths below are relative to `BASE_PATH`: with `BASE_PATH=/syslog` the overvi
 | `/messages/{id}` | Message detail with context; 404 when retention has deleted the message |
 | `/hosts` | Host list |
 | `/api/delete-host` | POST (form `csrf_token`, `hostname`, `variant` = `deleteMessages` or `removeHost`): forwards a deletion to the service and answers JSON; 404 when deleting is not enabled, see [Deleting hosts](#deleting-hosts) |
+| `/api/host-deletions` | GET: session-protected proxy of retained deletion jobs keyed by hostname; `state=running` filters running jobs |
+| `/api/host-deletion` | GET with `hostname`: session-protected status for polling one job; 204 if no job exists |
 | `/live` | Live view. Query: `host`, `sev`, `q` (every word must occur in message, tag or host name) |
 | `/live/stream` | Server-sent events for the live view (same query); one event per message with the rendered table row and the message id |
 | `/healthz` | JSON `{"status":"ok"\|"fail", …}`, 503 when the database cannot be read (no sign-in needed). With `BASE_PATH` also at the root `/healthz`, so the Docker health check stays the same |

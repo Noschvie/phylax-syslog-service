@@ -817,27 +817,33 @@ document.addEventListener("htmx:beforeSwap", () => {
 	// Discover jobs after navigation/reload as well as jobs started in this tab.
 	const discover = async (event) => {
 		if (event?.type === "htmx:afterSettle" && event.target instanceof Element && !event.target.contains(dialogOf())) return;
-		const statusURL = dialogOf()?.querySelector("form").dataset.statusUrl;
-		if (!statusURL) return;
-		let reportedError = false;
-		await Promise.all(Array.from(document.querySelectorAll(".delete-host-btn"), async (button) => {
+		const form = dialogOf()?.querySelector("form");
+		const statusURL = form?.dataset.statusUrl;
+		const discoveryURL = form?.dataset.discoveryUrl;
+		if (!statusURL || !discoveryURL) return;
+		const buttons = Array.from(document.querySelectorAll(".delete-host-btn"));
+		for (const button of buttons) {
 			const host = button.dataset.hostname;
 			if (jobs.has(host)) {
 				showProgress(host, jobs.get(host).result);
-				return;
 			}
-			try {
-				const response = await fetch(`${statusURL}?hostname=${encodeURIComponent(host)}`, {
-					credentials: "same-origin", headers: { Accept: "application/json" },
-				});
-				if (response.status === 204) return; // No previous job for this host.
-				const result = await readResponse(response);
-				if (result.state === "running") void monitor(host, statusURL, result);
-			} catch (err) {
-				if (!reportedError) toast(`Host deletion status could not be loaded: ${err.message}`);
-				reportedError = true;
+		}
+		try {
+			const response = await fetch(`${discoveryURL}?state=running`, {
+				credentials: "same-origin", headers: { Accept: "application/json" },
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || `The viewer answered ${response.status}.`);
+			if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("The service returned invalid deletion statuses.");
+			for (const button of buttons) {
+				const host = button.dataset.hostname;
+				if (Object.hasOwn(result, host) && result[host]?.state === "running") {
+					void monitor(host, statusURL, result[host]);
+				}
 			}
-		}));
+		} catch (err) {
+			toast(`Host deletion status could not be loaded: ${err.message}`);
+		}
 	};
 
 	const submit = async (dialog, form) => {
@@ -907,10 +913,13 @@ document.addEventListener("htmx:beforeSwap", () => {
 	document.addEventListener("close", (event) => {
 		if (event.target.id === "delete-host-dialog" && refreshPending) refresh();
 	}, true);
-	document.addEventListener("DOMContentLoaded", discover);
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", discover, { once: true });
+	} else {
+		void discover();
+	}
 	document.addEventListener("htmx:afterSettle", discover);
 	document.addEventListener("htmx:historyRestore", discover);
-	if (document.readyState !== "loading") void discover();
 })();
 
 // Hosts page: sortable columns. A click on a header button sorts the rows in

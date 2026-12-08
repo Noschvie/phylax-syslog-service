@@ -96,6 +96,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /hosts", h.hosts)
 	pages.HandleFunc("POST /api/delete-host", h.deleteHost)
 	pages.HandleFunc("GET /api/host-deletion", h.hostDeletion)
+	pages.HandleFunc("GET /api/host-deletions", h.hostDeletions)
 	pages.HandleFunc("GET /live", h.live)
 	pages.HandleFunc("GET /live/stream", h.liveStream)
 	pages.HandleFunc("GET /service", h.service)
@@ -443,6 +444,33 @@ func (h *handler) hostDeletion(w http.ResponseWriter, r *http.Request) {
 		resp.Error = deletionFailedText
 	}
 	writeDeleteResult(w, http.StatusOK, resp)
+}
+
+func (h *handler) hostDeletions(w http.ResponseWriter, r *http.Request) {
+	if !h.canDeleteHosts() {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	session := sessionFrom(r)
+	if session == nil || !session.Authorized {
+		writeDeleteResult(w, http.StatusUnauthorized, deleteHostResult{Error: "Sign in again to view deletions."})
+		return
+	}
+	jobs, err := h.Service.HostDeletions(r.Context(), h.ServiceToken, r.URL.Query().Get("state"))
+	if err != nil {
+		h.Logger.Error("host deletion statuses failed", "error", err)
+		writeDeleteResult(w, http.StatusBadGateway, deleteHostResult{Error: deleteErrorText(err)})
+		return
+	}
+	for host, job := range jobs {
+		if job.State == "failed" {
+			job.Error = deletionFailedText
+			jobs[host] = job
+		}
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(jobs)
 }
 
 // deletionFailedText is shown for a deletion job that ended with an error.

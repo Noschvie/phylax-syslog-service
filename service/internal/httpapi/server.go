@@ -78,10 +78,21 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 //	DELETE /api/hosts/{host}/messages  delete messages and log files
 //	DELETE /api/hosts/{host}           delete messages, log files and host entry
 //	GET /api/hosts/{host}/deletion     latest deletion job and progress
+//	GET /api/deletions                 deletion jobs, optionally filtered by state
 //
 // Other methods get 405, other paths 404.
 // Delete routes require SERVICE_API_TOKEN authorization.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/deletions" && r.Method == http.MethodGet {
+		if s.config.ServiceAPIToken == "" {
+			send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
+			return
+		}
+		if s.authorizeDeletion(w, r) {
+			s.handleDeletions(w, r)
+		}
+		return
+	}
 	// Delete routes are disabled (404) unless a token is configured
 	if strings.HasPrefix(r.URL.Path, "/api/hosts/") && (r.Method == http.MethodDelete || r.Method == http.MethodGet) {
 		if s.config.ServiceAPIToken == "" {
@@ -208,18 +219,50 @@ type DeletionStatus struct {
 	Error     string    `json:"error,omitempty"`
 }
 
-// handleDeleteHost handles starting deletions and reading their status.
-func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
-	// Check authorization token
+func (s *Server) authorizeDeletion(w http.ResponseWriter, r *http.Request) bool {
 	auth := r.Header.Get("Authorization")
 	if auth == "" || !strings.HasPrefix(auth, "Bearer ") {
 		send(w, r, http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Unauthorized\n"))
-		return
+		return false
 	}
 
 	token := strings.TrimPrefix(auth, "Bearer ")
 	if token != s.config.ServiceAPIToken {
 		send(w, r, http.StatusForbidden, "text/plain; charset=utf-8", []byte("Forbidden\n"))
+		return false
+	}
+	return true
+}
+
+func currentDeletionStatus(job DeletionStatus) DeletionStatus {
+	if job.State == "running" {
+		job.DurationMs = time.Since(job.StartedAt).Milliseconds()
+	}
+	return job
+}
+
+func (s *Server) handleDeletions(w http.ResponseWriter, r *http.Request) {
+	jobs := make(map[string]DeletionStatus)
+	state := r.URL.Query().Get("state")
+	s.jobsMu.Lock()
+	for host, job := range s.jobs {
+		if state == "" || state == job.State {
+			jobs[host] = currentDeletionStatus(job)
+		}
+	}
+	s.jobsMu.Unlock()
+	body, err := json.Marshal(jobs)
+	if err != nil {
+		s.logger.Error("Error marshaling deletion statuses", "error", err)
+		send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8", []byte("Internal error\n"))
+		return
+	}
+	send(w, r, http.StatusOK, "application/json; charset=utf-8", append(body, '\n'))
+}
+
+// handleDeleteHost handles starting deletions and reading their status.
+func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
+	if !s.authorizeDeletion(w, r) {
 		return
 	}
 
@@ -246,10 +289,7 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 			s.sendDeletion(w, r, http.StatusOK, DeletionStatus{State: "none"})
 			return
 		}
-		if job.State == "running" {
-			job.DurationMs = time.Since(job.StartedAt).Milliseconds()
-		}
-		s.sendDeletion(w, r, http.StatusOK, job)
+		s.sendDeletion(w, r, http.StatusOK, currentDeletionStatus(job))
 		return
 	}
 	if s.stopping {

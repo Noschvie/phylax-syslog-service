@@ -108,8 +108,8 @@ func TestDeleteHostMessages(t *testing.T) {
 }
 
 func TestDeletionRequestsUseShortClientTimeout(t *testing.T) {
-	for _, statusRequest := range []bool{false, true} {
-		t.Run(fmt.Sprint(statusRequest), func(t *testing.T) {
+	for _, kind := range []string{"delete", "single", "collection"} {
+		t.Run(fmt.Sprint(kind), func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()
 			}))
@@ -117,13 +117,31 @@ func TestDeletionRequestsUseShortClientTimeout(t *testing.T) {
 			c := New(srv.URL)
 			c.HTTP.Timeout = 20 * time.Millisecond
 			var err error
-			if statusRequest {
+			switch kind {
+			case "single":
 				_, err = c.HostDeletion(context.Background(), "nas", "tok")
-			} else {
+			case "collection":
+				_, err = c.HostDeletions(context.Background(), "tok", "running")
+			default:
 				_, err = c.DeleteHostMessages(context.Background(), "nas", "tok", false)
 			}
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("short timeout not applied: %v", err)
+			}
+
+		})
+	}
+}
+
+func TestHostDeletionsRejectsInvalidResponse(t *testing.T) {
+	for _, body := range []string{`null`, `[]`, `invalid`} {
+		t.Run(body, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.WriteString(w, body)
+			}))
+			defer srv.Close()
+			if _, err := New(srv.URL).HostDeletions(context.Background(), "tok", ""); err == nil {
+				t.Fatal("invalid collection accepted")
 			}
 		})
 	}
