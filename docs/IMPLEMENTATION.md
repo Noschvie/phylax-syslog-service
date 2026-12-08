@@ -62,6 +62,9 @@ for that host or a restart. Shutdown cancels and joins jobs before closing write
 ```
 
 Failed jobs additionally include `error` and retain all counts already deleted.
+A *Remove host* job of a host that sent new messages during the deletion ends
+with `"hostEntryKept": true`: the entry stays for these messages, with
+`first_seen` set to the oldest of them.
 Every job logs `Host deletion started` (info) and then either `Deleted host messages`
 (info) or `Host deletion failed` (error), with duration and counts.
 
@@ -128,7 +131,8 @@ with "A deletion of this host is already running."
   that job instead of showing an error
 - Closing the dialog does not stop the job; the host row is marked `deleting…`,
   including after a page reload, and the dialog can be reopened to view progress
-- Shows a toast with the deleted messages, files and history rows
+- Shows a toast with the deleted messages, files and history rows; with
+  `hostEntryKept` it adds that the host sent new messages and stays in the list
 - Reloads the hosts page content via htmx instead of a full page reload
 - Shows errors inside the dialog
 - Refreshes the list on failure as well, preserving the partial result in the

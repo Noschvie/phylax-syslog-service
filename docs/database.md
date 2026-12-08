@@ -95,6 +95,27 @@ counted until they are written; other host metadata remains historical. If
 messages have no corresponding host entry (possible with older host deletion),
 the migration recreates it using the stored messages.
 
+Notes on `message_count` and host deletion:
+
+- There is no update trigger for `message_count`. The service never updates
+  messages; the e2e seed (`viewer/e2e/seed`) only moves `received_at` and
+  `timestamp`, which does not change the count. A future change that updates
+  `messages.hostname` needs a trigger that moves the count, like
+  `messages_stats_update` does for `message_stats_hourly`.
+- *Remove host* deletes the entry only if no messages of the host are left. If
+  the host sent new messages while its history was being deleted, the entry
+  stays with the count of these messages and `first_seen` set to the oldest of
+  them (`sender`, `last_seen` and `last_severity` already come from them).
+- In that case the last step of *Remove host* still deletes all
+  `message_stats_history` rows of the host from the last batch on, including the
+  hours of the messages that arrived meanwhile. The daily chart misses these few
+  messages, although they and the host entry remain.
+- Migration 5 counts all messages per host once, in the transaction of the
+  migration, while the service starts. The UDP receiver only starts after the
+  database writer, so syslog messages sent during the migration are lost. With a
+  few million messages on a Raspberry Pi 4 this takes some seconds up to a few
+  tens of seconds; it happens once.
+
 ### `message_stats_hourly`
 
 Message counts per hour, host and severity (version 3), so that the overview of the viewer does not read the messages of the last 24 h. Triggers on `messages` keep it in sync: `messages_stats_insert` increments, `messages_stats_delete` decrements and removes a row whose count drops to 0, `messages_stats_update` moves a message when `received_at`, `hostname` or `severity` change (the service never updates messages; the e2e seed does). The migration fills the table from the existing messages.

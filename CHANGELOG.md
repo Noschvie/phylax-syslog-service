@@ -9,7 +9,7 @@ Unreleased
 ----------
 
 ### Changed
-- **Host message counts reflect stored messages** (#169): database retention and host deletion now adjust `hosts.message_count` atomically with each deletion batch. Schema version 5 recalculates existing counts from the messages table; buffered messages are counted on flush. **Deployment:** update service and viewer together; older viewers reject the new schema.
+- **Host message counts reflect stored messages** (#169): database retention and host deletion now adjust `hosts.message_count` atomically with each deletion batch. Schema version 5 recalculates existing counts from the messages table; buffered messages are counted on flush. *Remove host* of a host that keeps sending keeps its entry for the new messages, with a new *First seen*, and the viewer says so. **Deployment:** update service and viewer together; older viewers reject the new schema. The migration counts all stored messages once on the first start; on a Raspberry Pi 4 with a few million messages this can take up to a few tens of seconds, during which the UDP port is not yet open and syslog messages are lost.
 - **Hosts page: one request for the deletion status of all hosts** (#168): the viewer discovers running deletion jobs with one request instead of one per host on page load, list refresh and history restore. The service provides `GET /api/deletions` (optionally filtered by `state=running`); the session-protected viewer proxy is `GET /api/host-deletions`. Running jobs are still polled individually. **Deployment:** update the service before or together with the viewer.
 
 ### Fixed

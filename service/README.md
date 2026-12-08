@@ -97,8 +97,11 @@ each with variant, counts and `durationMs`.
 `hosts.message_count` is the number of messages currently stored for the host.
 Every flush adds to it, and both database retention and host deletion decrement
 it as they delete messages. Messages still buffered in memory are not counted.
-If new messages are stored while *Remove host* is deleting its history, the
-host entry remains for those messages.
+If new messages are stored while *Remove host* is deleting its history (a host
+that keeps sending), the host entry remains for those messages: its `first_seen`
+moves to the oldest of them, so the host appears as new, and the job result
+carries `"hostEntryKept": true`. The viewer then says that the host stays in the
+list.
 
 ## Binaries
 
