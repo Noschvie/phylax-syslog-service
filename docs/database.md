@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `4` | Schema version = number of applied migrations |
+| `user_version` | `5` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 4)
+## Schema (version 5)
 
 ### `messages`
 
@@ -84,8 +84,16 @@ One row per hostname, updated by the writer with every batch.
 | `sender` | `TEXT` | Last sender address |
 | `first_seen` | `INTEGER NOT NULL` | First reception, Unix milliseconds UTC |
 | `last_seen` | `INTEGER NOT NULL` | Last reception, Unix milliseconds UTC |
-| `message_count` | `INTEGER NOT NULL` | Messages since first seen; **not** reduced by the retention |
+| `message_count` | `INTEGER NOT NULL` | Messages currently stored for this host |
 | `last_severity` | `INTEGER` | Severity of the last message |
+
+The writer increments `message_count` with each message batch. The
+`messages_host_count_delete` trigger decrements it in the same transaction as
+each message deletion, including retention and host deletion. Schema version 5
+recalculates existing counts from `messages` once. Buffered messages are not
+counted until they are written; other host metadata remains historical. If
+messages have no corresponding host entry (possible with older host deletion),
+the migration recreates it using the stored messages.
 
 ### `message_stats_hourly`
 

@@ -34,9 +34,8 @@ for that host or a restart. Shutdown cancels and joins jobs before closing write
 - `message_stats_history` is kept for *Delete messages*; *Remove host* deletes the host's rows in batches, the last ones in one transaction with the `hosts` entry
 - Runs `PRAGMA incremental_vacuum` after successful deletion
 - Counts committed batches in `DBRowsDeleted`, including on failure or shutdown;
-  recounts `hosts.message_count` after partial deletion and after *Delete messages*
-  (a failed recount is logged, not reported as a failed job); the retention does
-  not adjust the column, see #169
+  a delete trigger updates `hosts.message_count` atomically for both host deletion
+  and database retention
 
 **File Deletion**:
 - Closes and flushes the HostLogger before deletion

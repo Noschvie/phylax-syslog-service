@@ -27,7 +27,7 @@ import (
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 4
+	SchemaVersion      = 5
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -596,6 +596,28 @@ SELECT bucket, hostname, severity, count
 ON CONFLICT (bucket, hostname, severity) DO NOTHING;
 `
 	}
+	if version == 5 {
+		return `
+INSERT INTO hosts (hostname, sender, first_seen, last_seen, message_count, last_severity)
+SELECT grouped.hostname, last.sender, grouped.first_seen, grouped.last_seen,
+       grouped.message_count, last.severity
+FROM (
+  SELECT hostname, min(received_at) AS first_seen, max(received_at) AS last_seen,
+         count(*) AS message_count, max(id) AS last_id
+  FROM messages
+  WHERE hostname NOT IN (SELECT hostname FROM hosts)
+  GROUP BY hostname
+) AS grouped
+JOIN messages AS last ON last.id = grouped.last_id;
+
+UPDATE hosts SET message_count =
+  (SELECT count(*) FROM messages WHERE hostname = hosts.hostname);
+
+CREATE TRIGGER messages_host_count_delete AFTER DELETE ON messages BEGIN
+  UPDATE hosts SET message_count = message_count - 1 WHERE hostname = old.hostname;
+END;
+`
+	}
 	return ""
 }
 
@@ -839,19 +861,6 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 
 	defer func() {
 		metrics.DBRowsDeleted.Add(float64(deleted))
-		if err != nil || !deleteHostEntry {
-			// The job context may already be cancelled. One UPDATE keeps the
-			// recount atomic with respect to concurrent ingestion.
-			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_, recountErr := db.ExecContext(cleanup, `UPDATE hosts SET message_count =
-				(SELECT count(*) FROM messages WHERE hostname = ?) WHERE hostname = ?`, hostname, hostname)
-			// A failed recount only leaves a stale count in the hosts list; it
-			// does not fail a deletion whose batches were committed.
-			if recountErr != nil {
-				w.logger.Error("Failed to recount host messages", "hostname", hostname, "err", recountErr)
-			}
-		}
 	}()
 	report := func() {
 		if progress != nil {
@@ -913,7 +922,8 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 // RetentionBatchSize rows along the primary key (bucket first), so each batch
 // continues after the previous one instead of scanning the table again. The
 // rows of messages arriving meanwhile are deleted in the last step, in one
-// transaction with the hosts entry; a message after that starts a new history.
+// transaction with the hosts entry. The entry is kept if new messages arrived
+// after the message deletion, so they remain represented in the hosts table.
 func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, hostname string, progress func(int)) (int, error) {
 	deleted := 0
 	var from int64 = math.MinInt64
@@ -957,7 +967,8 @@ func (w *Writer) deleteHostHistoryAndEntry(ctx context.Context, db *sql.DB, host
 		return deleted, err
 	}
 	changes, _ := result.RowsAffected()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM hosts WHERE hostname = ?", hostname); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hosts WHERE hostname = ?
+		AND NOT EXISTS (SELECT 1 FROM messages WHERE hostname = ?)`, hostname, hostname); err != nil {
 		return deleted, err
 	}
 	if err := tx.Commit(); err != nil {
