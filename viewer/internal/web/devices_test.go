@@ -75,6 +75,11 @@ func TestMessageRowDeviceColumn(t *testing.T) {
 		t.Errorf("device column without device file:\n%s\n%s", head, row)
 	}
 
+	head, row = renderRow(t, contextWithDevices(&devices.Directory{}), message)
+	if strings.Contains(head, "DEVICE") || strings.Contains(row, "col-device") {
+		t.Errorf("device column without loaded devices:\n%s\n%s", head, row)
+	}
+
 	ctx := contextWithDevices(testDirectory(t))
 	head, row = renderRow(t, ctx, message)
 	if !strings.Contains(head, `<th>HOST</th><th class="col-device">DEVICE NAME</th><th>SEVERITY</th>`) {
@@ -138,5 +143,23 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	}
 	if _, body = get(t, h, "/messages/"+id[1]); strings.Contains(body, "<dt>Device</dt>") {
 		t.Error("detail page of an unknown device shows a device field")
+	}
+}
+
+func TestPagesHideDeviceColumnWithoutLoadedDevices(t *testing.T) {
+	h := NewHandler(Dependencies{
+		Store:    fixtureStore(t),
+		Service:  service.New(""),
+		Location: time.UTC,
+		Devices:  &devices.Directory{},
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:      func() time.Time { return fixtureNow },
+	})
+
+	for _, path := range []string{"/messages", "/live", "/hosts"} {
+		_, body := get(t, h, path)
+		if strings.Contains(body, "DEVICE NAME") || strings.Contains(body, "col-device") {
+			t.Errorf("%s shows device column without loaded devices", path)
+		}
 	}
 }

@@ -28,11 +28,11 @@ func withDevices(directory *devices.Directory, next http.Handler) http.Handler {
 	})
 }
 
-// devicesEnabled reports whether a device file is configured; only then the
-// message tables have a device column.
+// devicesEnabled reports whether the device directory contains known devices;
+// without loaded entries, device columns have no useful content.
 func devicesEnabled(ctx context.Context) bool {
 	directory, _ := ctx.Value(devicesKey{}).(*devices.Directory)
-	return directory != nil
+	return directory != nil && directory.Len() > 0
 }
 
 // deviceOf returns the known device of a message.

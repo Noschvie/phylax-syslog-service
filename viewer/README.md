@@ -42,7 +42,7 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
 | `BASE_PATH` | (empty) | Path prefix when a reverse proxy publishes the viewer below a path, e.g. `/syslog` for `https://server.example.com/syslog/`. Empty: the viewer is at the root. Leading and trailing slashes are optional. See [Below a path (BASE_PATH)](#below-a-path-base_path) |
-| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host. Empty: no column. See [Device names](#device-names-devices_file) |
+| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host when it contains entries. Empty: no column. See [Device names](#device-names-devices_file) |
 | `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
 | `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
 | `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
@@ -84,7 +84,7 @@ Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file
 
 Other fields are ignored, so the file can carry more data. `version` must be `1`. Example: [devices.example.json](devices.example.json).
 
-Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without device names.
+Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without the device column.
 
 With Compose, put the file next to the database and point to it in `.env`; it must be readable for `USER_ID`:
 
