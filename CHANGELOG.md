@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Host deletion no longer aborts for hosts with many messages** (#166): *Remove host* and *Delete messages* now start a background job and immediately return `202 Accepted`, so browser disconnects and proxy timeouts cannot cancel deletion. The viewer polls progress, marks running hosts as *deleting…* and lets the dialog be closed and reopened without stopping the job. Concurrent deletion of the same host returns `409 Conflict`. Failed or shutdown-cancelled jobs retain committed deletion counts in the result, logs and metrics, and reconcile the host's remaining message count. **Deployment:** update service and viewer together because the DELETE response contract changed.
+
 2026-12-07
 ----------
 
