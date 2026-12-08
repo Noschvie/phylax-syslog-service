@@ -12,7 +12,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
-const { URL } = require('node:url');
+const nodeUrl = require('node:url');
 const paths = require('./paths');
 
 const origin = 'http://127.0.0.1:4174';
@@ -97,7 +97,7 @@ function validAuthRequest(q) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, origin);
+    const url = new nodeUrl.URL(req.url, origin);
     const p = url.pathname;
     if (p === '/test/health') return json(res, 200, { ok: true });
     if (p === '/test/service/health') {
@@ -217,7 +217,7 @@ const server = http.createServer(async (req, res) => {
         challenge: q.get('code_challenge'),
         redirectUri: q.get('redirect_uri'),
       });
-      const dest = new URL(q.get('redirect_uri'));
+      const dest = new nodeUrl.URL(q.get('redirect_uri'));
       dest.searchParams.set('state', q.get('state'));
       dest.searchParams.set('code', code);
       return redirect(res, dest.toString());
