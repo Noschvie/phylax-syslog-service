@@ -585,7 +585,7 @@ document.addEventListener("htmx:beforeSwap", () => {
 		area.className = "copy-buffer";
 		document.body.append(area);
 		area.select();
-		let copied = false;
+		let copied;
 		try {
 			copied = document.execCommand("copy");
 		} catch {
