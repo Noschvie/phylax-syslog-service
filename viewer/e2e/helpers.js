@@ -81,6 +81,19 @@ function nav(page, name) {
     .getByRole('link', { name, exact: true });
 }
 
+// htmx restores history asynchronously when its history cache is disabled.
+async function restoreHistory(page, direction) {
+  await page.evaluate(() => {
+    window.historyRestored = false;
+    document.addEventListener('htmx:historyRestore', () => (window.historyRestored = true), {
+      once: true,
+    });
+  });
+  if (direction === 'back') await page.goBack();
+  else await page.goForward();
+  await expect.poll(() => page.evaluate(() => window.historyRestored)).toBe(true);
+}
+
 // Opens the user menu at the right end of the top bar.
 async function openUserMenu(page) {
   const menu = page.locator('details.usermenu');
@@ -105,4 +118,5 @@ module.exports = {
   clearServiceDeletions,
   deleteHost,
   nav,
+  restoreHistory,
 };

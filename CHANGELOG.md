@@ -8,6 +8,12 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-11
+----------
+
+### Changed
+- **Host links open recent messages** (#77): host links in the hosts list, overview, live view and message detail open the host's messages with *Last 15 minutes* selected (`range=15m` in the URL). The overview's host counts still cover 24 hours. Host links within a filtered message list retain its filters, and links promising a specific range keep that range. The selection can be changed as usual.
+
 2026-12-08
 ----------
 

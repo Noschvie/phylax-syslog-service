@@ -36,7 +36,9 @@ func TestDetailPage(t *testing.T) {
 		"3 lines",
 		"Phylax ISO",
 		"192.168.1.10",
-		`href="/messages?host=nas&amp;range=all"`,
+		`<dt>Host</dt><dd><a href="/messages?host=nas&amp;range=15m">nas</a></dd>`,
+		`<a href="/messages?host=nas&amp;range=all">All messages of nas</a>`,
+		`<td class="col-host"><a href="/messages?host=nas&amp;range=15m"`,
 		// context: nas messages 1, 8, 9 before, current 10 highlighted
 		`data-id="1"`, `data-id="9"`, `<tr data-id="10" data-href="/messages/10" class="current">`,
 		`href="/live?host=nas"`,
@@ -90,7 +92,7 @@ func TestHostsPage(t *testing.T) {
 	// between 10:02 and 10:11 UTC.
 	assertContains(t, body,
 		"6 hosts, all sent a message within 30 min.",
-		`href="/messages?host=tasmota-9FBF00&amp;range=all"`,
+		`href="/messages?host=tasmota-9FBF00&amp;range=15m"`,
 		"192.168.1.22",
 		"Active",
 		// sortable columns (#134): the server order is marked, cells carry raw sort keys
@@ -102,6 +104,25 @@ func TestHostsPage(t *testing.T) {
 	if strings.Count(body, `class="sort-btn"`) != 7 {
 		t.Errorf("sort buttons = %d, want 7 (no Device column, no Actions)", strings.Count(body, `class="sort-btn"`))
 	}
+}
+
+func TestHostsLinkOpensRecentMessages(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+
+	_, body := get(t, h, "/messages?host=nas&range=15m")
+	assertContains(t, body,
+		`<option value="15m" selected>Last 15 minutes</option>`,
+		`<option value="nas" selected>nas</option>`,
+		"Last 15 minutes from nas",
+	)
+	if strings.Contains(body, "Backup finished") {
+		t.Error("15-minute range includes an older message")
+	}
+
+	_, body = get(t, h, "/messages?host=nas&range=all")
+	assertContains(t, body, `<option value="all" selected>All</option>`, "Backup finished")
+	_, body = get(t, h, "/messages?host=nas")
+	assertContains(t, body, `<option value="24h" selected>Last 24 hours</option>`, "Backup finished")
 }
 
 func TestHostSortKeys(t *testing.T) {
@@ -302,6 +323,7 @@ func TestLiveStreamBacklogAndNewMessages(t *testing.T) {
 	if !strings.HasPrefix(backlog[0].data, `<tr data-id="2"`) {
 		t.Errorf("event data is not a table row: %.80s", backlog[0].data)
 	}
+	assertContains(t, backlog[0].data, `href="/messages?host=router&amp;range=15m"`)
 
 	insertMessage(t, path, "nas", 6, "not for this stream")
 	insertMessage(t, path, "router", 3, "line one\nline two <b>escaped</b>")
@@ -312,6 +334,7 @@ func TestLiveStreamBacklogAndNewMessages(t *testing.T) {
 	if !strings.Contains(received[0].data, "line one\nline two &lt;b&gt;escaped&lt;/b&gt;") {
 		t.Errorf("multi-line message not transported or not escaped: %s", received[0].data)
 	}
+	assertContains(t, received[0].data, `href="/messages?host=router&amp;range=15m"`)
 }
 
 func TestLiveStreamResumesFromLastEventID(t *testing.T) {

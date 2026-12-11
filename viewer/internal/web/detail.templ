@@ -65,7 +65,7 @@ templ DetailPage(meta PageMeta, view DetailView) {
 						<dt>Message time</dt>
 						<dd><time datetime={ view.Message.Timestamp.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.Timestamp) }</time> { meta.ZoneAbbr } <span class="field-note">{ view.Delay() }</span></dd>
 						<dt>Host</dt>
-						<dd><a href={ appURL(ctx, allOfHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
+						<dd><a href={ appURL(ctx, recentHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
 						<dt>Sender</dt>
 						<dd>{ orDash(view.Message.Sender) }</dd>
 						if deviceName(ctx, view.Message) != "" {
@@ -110,11 +110,11 @@ templ DetailPage(meta PageMeta, view DetailView) {
 						</thead>
 						<tbody>
 							for _, message := range view.Context.Before {
-								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false)
+								@messageRow(message, view.location, detailLink(message.ID), recentHostLink(message.Hostname), false, false)
 							}
-							@messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true, false)
+							@messageRow(view.Message, view.location, detailLink(view.Message.ID), recentHostLink(view.Message.Hostname), true, false)
 							for _, message := range view.Context.After {
-								@messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false)
+								@messageRow(message, view.location, detailLink(message.ID), recentHostLink(message.Hostname), false, false)
 							}
 						</tbody>
 					</table>

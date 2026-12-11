@@ -11,6 +11,7 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
+  restoreHistory,
   openUserMenu,
   signOut,
 } = require('./helpers');
@@ -229,7 +230,55 @@ test('navigation, filters and message detail', async ({ page }) => {
   await nav(page, 'Hosts').click();
   await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
   await page.getByRole('link', { name: 'kitchen-display' }).click();
+  await expect(page).toHaveURL(/\/messages\?host=kitchen-display&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.locator('.message-table tbody')).toContainText('Grüße aus der Küche');
+  expect(problems).toEqual([]);
+});
+
+test('host and device links start with a bookmarkable 15-minute range', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages?host=nas&range=all');
+  await signIn(page);
+  await nav(page, 'Hosts').click();
+  await page.locator('.host-table').getByRole('link', { name: 'nas', exact: true }).click();
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Host')).toHaveValue('nas');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(3);
+  await expect(page.locator('.message-table tbody tr[data-id="1"]')).toHaveCount(0);
+
+  await restoreHistory(page, 'back');
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+  await restoreHistory(page, 'forward');
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+
+  await page.reload();
+  await expect(page.getByLabel('Host')).toHaveValue('nas');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/range=all/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(4);
+  await expect(page.locator('.message-table tbody tr[data-id="1"]')).toHaveCount(1);
+
+  await nav(page, 'Messages').click();
+  await expect(page.getByLabel('Time range')).toHaveValue('24h');
+  await nav(page, 'Hosts').click();
+  await page
+    .locator('.host-table')
+    .getByRole('link', { name: 'Garden Control', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=15m$/);
+  await expect(page.getByLabel('Host')).toHaveValue('tasmota-A1B2C3');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await restoreHistory(page, 'back');
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -273,7 +322,8 @@ test('message detail: whole row, older and newer, JSON and copy', async ({ page,
   // The host link in a row keeps its own target.
   await page.goto('/messages?range=all&host=tasmota-9FBF00');
   await page.locator('.message-table tbody tr').last().locator('.col-host a').click();
-  await expect(page).toHaveURL(/\/messages\?.*host=tasmota-9FBF00/);
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-9FBF00&range=all$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('all');
 
   // Tasmota JSON: formatted by default, the raw text one click away.
   await page.goto('/messages/3');
@@ -305,6 +355,41 @@ test('message detail: whole row, older and newer, JSON and copy', async ({ page,
   await expect(
     page.getByRole('link', { name: /messages with tag tasmota in the last 24 h/ }),
   ).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('host links in detail and live open recent messages', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages/10');
+  await signIn(page);
+  const fields = page.getByRole('region', { name: 'Fields' });
+  await expect(fields.getByRole('link', { name: 'nas' })).toHaveAttribute(
+    'href',
+    '/messages?host=nas&range=15m',
+  );
+  await expect(page.getByRole('link', { name: 'All messages of nas' })).toHaveAttribute(
+    'href',
+    '/messages?host=nas&range=all',
+  );
+  await fields.getByRole('link', { name: 'nas' }).click();
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+
+  await page.goto('/messages/10');
+  await page.getByRole('region', { name: 'Context' }).locator('.col-host a').first().click();
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+
+  await page.goto('/live');
+  await expect(page.locator('[data-live-rows] tr')).toHaveCount(14);
+  const link = page.locator('[data-live-rows] .col-host a').first();
+  const host = await link.textContent();
+  await link.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/messages\\?host=${encodeURIComponent(host)}&range=15m$`),
+  );
+  await expect(page.getByLabel('Host')).toHaveValue(host);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
   expect(problems).toEqual([]);
 });
 
@@ -400,9 +485,18 @@ test('overview links open their page: most active host and 24 h count', async ({
   // the boosted request selects #overview-content from the messages page,
   // finds nothing and leaves an empty page.
   const host = await hosts.first().getAttribute('title');
+  await expect(hosts.first()).toHaveAttribute(
+    'href',
+    `/messages?host=${encodeURIComponent(host)}&range=15m`,
+  );
   await hosts.first().click();
-  await expect(page).toHaveURL(new RegExp(`/messages\\?.*host=${encodeURIComponent(host)}`));
+  await expect(page).toHaveURL(
+    new RegExp(`/messages\\?host=${encodeURIComponent(host)}&range=15m$`),
+  );
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.getByLabel('Host')).toHaveValue(host);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.message-table tbody tr').first()).toBeVisible();
 
   await page.goBack();
@@ -712,8 +806,13 @@ test('hosts: the device name opens the messages of its host', async ({ page }) =
     await table.getByRole('link', { name: 'tasmota-A1B2C3', exact: true }).getAttribute('href'),
   );
   await link.click();
-  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=all$/);
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=15m$/);
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.getByLabel('Host')).toHaveValue('tasmota-A1B2C3');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/range=all/);
   const rows = page.locator('.message-table tbody tr');
   await expect(rows.first()).toBeVisible();
   for (const host of await rows.locator('.col-host').allTextContents()) {
