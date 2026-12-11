@@ -413,9 +413,9 @@ func DetailPage(meta PageMeta, view DetailView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var23 string
-				templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(appURL(ctx, allOfHostLink(view.Message.Hostname))).ResolveURL(ctx)
+				templ_7745c5c3_Var23, templ_7745c5c3_Err = templruntime.NewAttributeExpression(appURL(ctx, recentHostLink(view.Message.Hostname))).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `detail.templ`, Line: 68, Col: 69}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `detail.templ`, Line: 68, Col: 70}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var23)
 				if templ_7745c5c3_Err != nil {
@@ -428,7 +428,7 @@ func DetailPage(meta PageMeta, view DetailView) templ.Component {
 				var templ_7745c5c3_Var24 string
 				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(view.Message.Hostname)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `detail.templ`, Line: 68, Col: 95}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `detail.templ`, Line: 68, Col: 96}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 				if templ_7745c5c3_Err != nil {
@@ -743,17 +743,17 @@ func DetailPage(meta PageMeta, view DetailView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				for _, message := range view.Context.Before {
-					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), recentHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = messageRow(view.Message, view.location, detailLink(view.Message.ID), allOfHostLink(view.Message.Hostname), true, false).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = messageRow(view.Message, view.location, detailLink(view.Message.ID), recentHostLink(view.Message.Hostname), true, false).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, message := range view.Context.After {
-					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), allOfHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = messageRow(message, view.location, detailLink(message.ID), recentHostLink(message.Hostname), false, false).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

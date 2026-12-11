@@ -722,11 +722,7 @@ func appendFilterParts(parts []string, host, severity string) []string {
 	return parts
 }
 
-func hostLink(host string) string {
-	return "/messages?" + url.Values{"range": {defaultRange}, "host": {host}}.Encode()
-}
-
-// recentHostLink opens the recent messages of a host from the hosts list.
+// recentHostLink opens the recent messages of a host.
 func recentHostLink(host string) string {
 	return "/messages?" + url.Values{"range": {"15m"}, "host": {host}}.Encode()
 }

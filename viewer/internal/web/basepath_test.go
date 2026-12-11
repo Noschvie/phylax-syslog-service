@@ -75,11 +75,14 @@ func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 
 	_, body := get(t, h, "/syslog/")
 	assertContains(t, body, `href="/syslog/static/app.css?v=`, `src="/syslog/static/htmx.min.js?v=`,
-		`href="/syslog/"`, `href="/syslog/messages"`, `href="/syslog/live"`, `href="/syslog/hosts"`)
+		`href="/syslog/"`, `href="/syslog/messages"`, `href="/syslog/live"`, `href="/syslog/hosts"`,
+		`href="/syslog/messages?host=router&amp;range=15m"`)
 	_, body = get(t, h, "/syslog/messages?range=all")
 	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`, `data-href="/syslog/messages/`)
 	_, body = get(t, h, "/syslog/messages/1")
-	assertContains(t, body, `data-copy-url="/syslog/messages/1"`)
+	assertContains(t, body, `data-copy-url="/syslog/messages/1"`,
+		`<dt>Host</dt><dd><a href="/syslog/messages?host=nas&amp;range=15m">nas</a></dd>`,
+		`<a href="/syslog/messages?host=nas&amp;range=all">All messages of nas</a>`)
 	_, body = get(t, h, "/syslog/hosts")
 	assertContains(t, body, `href="/syslog/messages?host=nas&amp;range=15m"`)
 	_, body = get(t, h, "/syslog/live?host=nas")
