@@ -40,10 +40,10 @@ templ HostsPage(meta PageMeta, view HostsView) {
 					<tbody>
 						for _, host := range view.Hosts {
 							<tr class={ templ.KV("quiet", host.Quiet) }>
-								<td class="col-host" data-sort={ host.Hostname }><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
+								<td class="col-host" data-sort={ host.Hostname }><a href={ appURL(ctx, recentHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
 								if devicesEnabled(ctx) {
 									if name := hostDeviceName(ctx, host.Hostname, host.Sender); name != "" {
-										<td class="col-device"><a href={ appURL(ctx, allOfHostLink(host.Hostname)) }>{ name }</a></td>
+										<td class="col-device"><a href={ appURL(ctx, recentHostLink(host.Hostname)) }>{ name }</a></td>
 									} else {
 										<td class="col-device">–</td>
 									}

@@ -90,7 +90,7 @@ func TestHostsPage(t *testing.T) {
 	// between 10:02 and 10:11 UTC.
 	assertContains(t, body,
 		"6 hosts, all sent a message within 30 min.",
-		`href="/messages?host=tasmota-9FBF00&amp;range=all"`,
+		`href="/messages?host=tasmota-9FBF00&amp;range=15m"`,
 		"192.168.1.22",
 		"Active",
 		// sortable columns (#134): the server order is marked, cells carry raw sort keys
@@ -102,6 +102,25 @@ func TestHostsPage(t *testing.T) {
 	if strings.Count(body, `class="sort-btn"`) != 7 {
 		t.Errorf("sort buttons = %d, want 7 (no Device column, no Actions)", strings.Count(body, `class="sort-btn"`))
 	}
+}
+
+func TestHostsLinkOpensRecentMessages(t *testing.T) {
+	h := newTestHandler(t, fixtureStore(t), service.New(""))
+
+	_, body := get(t, h, "/messages?host=nas&range=15m")
+	assertContains(t, body,
+		`<option value="15m" selected>Last 15 minutes</option>`,
+		`<option value="nas" selected>nas</option>`,
+		"Last 15 minutes from nas",
+	)
+	if strings.Contains(body, "Backup finished") {
+		t.Error("15-minute range includes an older message")
+	}
+
+	_, body = get(t, h, "/messages?host=nas&range=all")
+	assertContains(t, body, `<option value="all" selected>All</option>`, "Backup finished")
+	_, body = get(t, h, "/messages?host=nas")
+	assertContains(t, body, `<option value="24h" selected>Last 24 hours</option>`, "Backup finished")
 }
 
 func TestHostSortKeys(t *testing.T) {

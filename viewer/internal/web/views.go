@@ -726,6 +726,11 @@ func hostLink(host string) string {
 	return "/messages?" + url.Values{"range": {defaultRange}, "host": {host}}.Encode()
 }
 
+// recentHostLink opens the recent messages of a host from the hosts list.
+func recentHostLink(host string) string {
+	return "/messages?" + url.Values{"range": {"15m"}, "host": {host}}.Encode()
+}
+
 // allOfHostLink is the message list of one host without time limit.
 func allOfHostLink(host string) string {
 	return "/messages?" + url.Values{"range": {"all"}, "host": {host}}.Encode()
