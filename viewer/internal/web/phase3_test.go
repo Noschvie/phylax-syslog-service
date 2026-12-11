@@ -36,7 +36,9 @@ func TestDetailPage(t *testing.T) {
 		"3 lines",
 		"Phylax ISO",
 		"192.168.1.10",
-		`href="/messages?host=nas&amp;range=all"`,
+		`<dt>Host</dt><dd><a href="/messages?host=nas&amp;range=15m">nas</a></dd>`,
+		`<a href="/messages?host=nas&amp;range=all">All messages of nas</a>`,
+		`<td class="col-host"><a href="/messages?host=nas&amp;range=15m"`,
 		// context: nas messages 1, 8, 9 before, current 10 highlighted
 		`data-id="1"`, `data-id="9"`, `<tr data-id="10" data-href="/messages/10" class="current">`,
 		`href="/live?host=nas"`,
@@ -321,6 +323,7 @@ func TestLiveStreamBacklogAndNewMessages(t *testing.T) {
 	if !strings.HasPrefix(backlog[0].data, `<tr data-id="2"`) {
 		t.Errorf("event data is not a table row: %.80s", backlog[0].data)
 	}
+	assertContains(t, backlog[0].data, `href="/messages?host=router&amp;range=15m"`)
 
 	insertMessage(t, path, "nas", 6, "not for this stream")
 	insertMessage(t, path, "router", 3, "line one\nline two <b>escaped</b>")
@@ -331,6 +334,7 @@ func TestLiveStreamBacklogAndNewMessages(t *testing.T) {
 	if !strings.Contains(received[0].data, "line one\nline two &lt;b&gt;escaped&lt;/b&gt;") {
 		t.Errorf("multi-line message not transported or not escaped: %s", received[0].data)
 	}
+	assertContains(t, received[0].data, `href="/messages?host=router&amp;range=15m"`)
 }
 
 func TestLiveStreamResumesFromLastEventID(t *testing.T) {

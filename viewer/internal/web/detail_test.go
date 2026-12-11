@@ -133,6 +133,7 @@ func TestRowsOpenTheDetailPage(t *testing.T) {
 	assertContains(t, body,
 		`<tr data-id="10" data-href="/messages/10?host=nas&amp;range=all"`,
 		`<td class="col-time"><a href="/messages/10?host=nas&amp;range=all" title="Show details">`,
+		`<td class="col-host"><a href="/messages?host=nas&amp;range=all"`,
 	)
 
 	// The context table uses permalinks.
