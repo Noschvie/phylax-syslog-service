@@ -15,7 +15,6 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
-  openUserMenu,
   signOut,
 } = require('./helpers');
 
@@ -90,6 +89,10 @@ test('navigation, filters, detail and assets below /syslog', async ({ page }) =>
   await nav(page, 'Hosts').click();
   await expect(page).toHaveURL(`${app}/hosts`);
   await page.getByRole('link', { name: 'kitchen-display' }).click();
+  await expect(page).toHaveURL(`${app}/messages?host=kitchen-display&range=15m`);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.locator('.message-table tbody')).toContainText('Grüße aus der Küche');
 
   await page.goBack();

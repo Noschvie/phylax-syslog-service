@@ -80,6 +80,8 @@ func TestBasePathPagesLinkBelowBasePath(t *testing.T) {
 	assertContains(t, body, `action="/syslog/messages"`, `href="/syslog/messages/`, `data-href="/syslog/messages/`)
 	_, body = get(t, h, "/syslog/messages/1")
 	assertContains(t, body, `data-copy-url="/syslog/messages/1"`)
+	_, body = get(t, h, "/syslog/hosts")
+	assertContains(t, body, `href="/syslog/messages?host=nas&amp;range=15m"`)
 	_, body = get(t, h, "/syslog/live?host=nas")
 	assertContains(t, body, `action="/syslog/live"`, `data-live-stream="/syslog/live/stream?host=nas"`)
 	_, body = get(t, h, "/syslog/service")

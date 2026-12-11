@@ -229,7 +229,42 @@ test('navigation, filters and message detail', async ({ page }) => {
   await nav(page, 'Hosts').click();
   await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
   await page.getByRole('link', { name: 'kitchen-display' }).click();
+  await expect(page).toHaveURL(/\/messages\?host=kitchen-display&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.locator('.message-table tbody')).toContainText('Grüße aus der Küche');
+  expect(problems).toEqual([]);
+});
+
+test('host and device links start with a bookmarkable 15-minute range', async ({ page }) => {
+  const problems = watchConsole(page);
+  await page.goto('/messages?host=nas&range=all');
+  await signIn(page);
+  await nav(page, 'Hosts').click();
+  await page.getByRole('link', { name: 'nas', exact: true }).click();
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Host')).toHaveValue('nas');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(3);
+  await expect(page.locator('.message-table tbody tr[data-id="1"]')).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByLabel('Host')).toHaveValue('nas');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/range=all/);
+  await expect(page.locator('.message-table tbody tr')).toHaveCount(4);
+  await expect(page.locator('.message-table tbody tr[data-id="1"]')).toHaveCount(1);
+
+  await nav(page, 'Messages').click();
+  await expect(page.getByLabel('Time range')).toHaveValue('24h');
+  await nav(page, 'Hosts').click();
+  await page.getByRole('link', { name: 'Garden Control', exact: true }).click();
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=15m$/);
+  await expect(page.getByLabel('Host')).toHaveValue('tasmota-A1B2C3');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
   expect(problems).toEqual([]);
 });
 
