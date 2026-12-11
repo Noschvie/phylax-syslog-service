@@ -15,7 +15,6 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
-  openUserMenu,
   signOut,
 } = require('./helpers');
 
