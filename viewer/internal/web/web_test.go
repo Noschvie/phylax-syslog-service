@@ -125,6 +125,8 @@ func TestOverviewShowsCountsAndServiceHealth(t *testing.T) {
 		`href="/service"`, // the service card links to the service page
 		"<svg",            // hourly chart
 		"router", "tasmota-9FBF00",
+		`href="/messages?host=router&amp;range=15m"`,
+		`href="/messages?range=24h"`,
 		"Europe/Vienna (CET)",
 	)
 	if strings.Contains(body, "Database not available") {

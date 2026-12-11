@@ -9,7 +9,7 @@ Unreleased
 ----------
 
 ### Changed
-- **Host links open recent messages** (#77): clicking a hostname or device name in the hosts list opens its messages with *Last 15 minutes* selected (`range=15m` in the URL). The range can be changed as usual; other routes to the message list are unchanged.
+- **Host links open recent messages** (#77): clicking a hostname or device name in the hosts list or a most active host on the overview opens its messages with *Last 15 minutes* selected (`range=15m` in the URL). The overview's host counts still cover 24 hours. The range can be changed as usual; other routes to the message list are unchanged.
 
 2026-12-08
 ----------

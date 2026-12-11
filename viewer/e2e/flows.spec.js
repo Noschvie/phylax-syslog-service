@@ -11,6 +11,7 @@ const {
   clearServiceDeletions,
   deleteHost,
   nav,
+  restoreHistory,
   openUserMenu,
   signOut,
 } = require('./helpers');
@@ -242,12 +243,19 @@ test('host and device links start with a bookmarkable 15-minute range', async ({
   await page.goto('/messages?host=nas&range=all');
   await signIn(page);
   await nav(page, 'Hosts').click();
-  await page.getByRole('link', { name: 'nas', exact: true }).click();
+  await page.locator('.host-table').getByRole('link', { name: 'nas', exact: true }).click();
   await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
   await expect(page.getByLabel('Host')).toHaveValue('nas');
   await expect(page.getByLabel('Time range')).toHaveValue('15m');
   await expect(page.locator('.message-table tbody tr')).toHaveCount(3);
   await expect(page.locator('.message-table tbody tr[data-id="1"]')).toHaveCount(0);
+
+  await restoreHistory(page, 'back');
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
+  await restoreHistory(page, 'forward');
+  await expect(page).toHaveURL(/\/messages\?host=nas&range=15m$/);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
 
   await page.reload();
   await expect(page.getByLabel('Host')).toHaveValue('nas');
@@ -261,10 +269,16 @@ test('host and device links start with a bookmarkable 15-minute range', async ({
   await nav(page, 'Messages').click();
   await expect(page.getByLabel('Time range')).toHaveValue('24h');
   await nav(page, 'Hosts').click();
-  await page.getByRole('link', { name: 'Garden Control', exact: true }).click();
+  await page
+    .locator('.host-table')
+    .getByRole('link', { name: 'Garden Control', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=15m$/);
   await expect(page.getByLabel('Host')).toHaveValue('tasmota-A1B2C3');
   await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await restoreHistory(page, 'back');
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -435,9 +449,18 @@ test('overview links open their page: most active host and 24 h count', async ({
   // the boosted request selects #overview-content from the messages page,
   // finds nothing and leaves an empty page.
   const host = await hosts.first().getAttribute('title');
+  await expect(hosts.first()).toHaveAttribute(
+    'href',
+    `/messages?host=${encodeURIComponent(host)}&range=15m`,
+  );
   await hosts.first().click();
-  await expect(page).toHaveURL(new RegExp(`/messages\\?.*host=${encodeURIComponent(host)}`));
+  await expect(page).toHaveURL(
+    new RegExp(`/messages\\?host=${encodeURIComponent(host)}&range=15m$`),
+  );
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.getByLabel('Host')).toHaveValue(host);
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.message-table tbody tr').first()).toBeVisible();
 
   await page.goBack();
@@ -747,8 +770,13 @@ test('hosts: the device name opens the messages of its host', async ({ page }) =
     await table.getByRole('link', { name: 'tasmota-A1B2C3', exact: true }).getAttribute('href'),
   );
   await link.click();
-  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=all$/);
+  await expect(page).toHaveURL(/\/messages\?host=tasmota-A1B2C3&range=15m$/);
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await expect(page.getByLabel('Host')).toHaveValue('tasmota-A1B2C3');
+  await expect(page.getByLabel('Time range')).toHaveValue('15m');
+  await page.getByLabel('Time range').selectOption('all');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page).toHaveURL(/range=all/);
   const rows = page.locator('.message-table tbody tr');
   await expect(rows.first()).toBeVisible();
   for (const host of await rows.locator('.col-host').allTextContents()) {
