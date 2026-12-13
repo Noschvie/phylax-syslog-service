@@ -40,11 +40,16 @@ type Filter struct {
 	MaxSeverity int
 	// Facility is an exact facility number.
 	Facility int
-	// Tag is an exact tag.
+	// Tag is an exact tag; NoTag selects messages without tag.
 	Tag string
 	// Text is a full-text search: every word is searched as a prefix, all must match.
 	Text string
 }
+
+// NoTag as Filter.Tag (and as the tag query parameter) selects messages
+// without tag. RFC 5424 uses "-" as its nil value, and the parser never
+// stores it as a tag of an RFC 5424 message.
+const NoTag = "-"
 
 // NoFilter returns a filter without restrictions.
 func NoFilter() Filter {
@@ -105,75 +110,38 @@ func MatchQuery(text string) string {
 	return strings.Join(terms, " AND ")
 }
 
+// indexThreshold is the largest estimated number of matching messages for
+// which Messages reads the matches through an index and sorts them by id.
+// Above it the matches are dense enough that walking the table backwards by
+// id finds a page after a few rows.
+const indexThreshold = 20000
+
 // Messages returns one page of messages matching the filter, newest first.
+//
+// Without a selective filter the page comes from walking the table backwards
+// by id (newest first) until limit+1 rows match. That is fast while matches
+// are dense, but with few matches (errors only, a quiet host) the walk does
+// not stop at the start of the time range: SQLite does not know that id and
+// received_at grow together, so it reads the whole table. For a host or
+// severity filter Messages therefore estimates the number of matches from
+// message_stats_hourly and, if it is small, reads them through the index of
+// that column instead (see messageIndex).
 func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limit int, now time.Time) (Page, error) {
 	db, err := s.conn(ctx)
 	if err != nil {
 		return Page{}, err
 	}
-
-	var where []string
-	var args []any
-	if filter.Since > 0 {
-		where = append(where, "received_at >= ?")
-		args = append(args, now.Add(-filter.Since).UnixMilli())
-	}
-	if !filter.From.IsZero() {
-		where = append(where, "received_at >= ?")
-		args = append(args, filter.From.UnixMilli())
-	}
-	if !filter.Until.IsZero() {
-		where = append(where, "received_at < ?")
-		args = append(args, filter.Until.UnixMilli())
-	}
-	if filter.Host != "" {
-		where = append(where, "hostname = ?")
-		args = append(args, filter.Host)
-	}
-	if filter.MaxSeverity >= 0 {
-		where = append(where, "severity <= ?")
-		args = append(args, filter.MaxSeverity)
-	}
-	if filter.Facility >= 0 {
-		where = append(where, "facility = ?")
-		args = append(args, filter.Facility)
-	}
-	if filter.Tag != "" {
-		where = append(where, "tag = ?")
-		args = append(args, filter.Tag)
-	}
-	if match := MatchQuery(filter.Text); match != "" {
-		where = append(where, "id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
-		args = append(args, match)
-	}
-
-	order := "DESC"
-	switch {
-	case cursor.After > 0:
-		where = append(where, "id > ?")
-		args = append(args, cursor.After)
-		order = "ASC"
-	case cursor.Before > 0:
-		where = append(where, "id < ?")
-		args = append(args, cursor.Before)
-	}
-
-	query := selectMessages
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	// One more row than requested shows whether there is a further page.
-	query += fmt.Sprintf(" ORDER BY id %s LIMIT ?", order)
-	args = append(args, limit+1)
-
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return Page{}, err
-	}
-
-	messages, err := scanMessages(rows)
-	if err != nil {
-		return Page{}, err
+	query, args, order := messagesQuery(filter, cursor, limit, now, s.messageIndex(ctx, db, filter, now))
+	var messages []Message
+	if !s.tagOutOfRange(ctx, db, filter, now) {
+		rows, err := db.QueryContext(ctx, query, args...)
+		if err != nil {
+			return Page{}, err
+		}
+		messages, err = scanMessages(rows)
+		if err != nil {
+			return Page{}, err
+		}
 	}
 
 	page := Page{}
@@ -193,6 +161,161 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 	}
 	page.Messages = messages
 	return page, nil
+}
+
+// messagesQuery builds the query of Messages. index names the index that
+// selects the matches ("" for the backward walk by id); order is "DESC" or
+// "ASC" (paging towards newer messages).
+func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index string) (query string, args []any, order string) {
+	var where []string
+	if lower := lowerBound(filter, now); lower > 0 {
+		where = append(where, "received_at >= ?")
+		args = append(args, lower)
+	}
+	if !filter.Until.IsZero() {
+		where = append(where, "received_at < ?")
+		args = append(args, filter.Until.UnixMilli())
+	}
+	if filter.Host != "" {
+		where = append(where, "hostname = ?")
+		args = append(args, filter.Host)
+	}
+	if filter.MaxSeverity >= 0 {
+		where = append(where, "severity <= ?")
+		args = append(args, filter.MaxSeverity)
+	}
+	if filter.Facility >= 0 {
+		where = append(where, "facility = ?")
+		args = append(args, filter.Facility)
+	}
+	switch filter.Tag {
+	case "":
+	case NoTag:
+		where = append(where, "coalesce(tag, '') = ''")
+	default:
+		where = append(where, "tag = ?")
+		args = append(args, filter.Tag)
+	}
+	if match := MatchQuery(filter.Text); match != "" {
+		where = append(where, "id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
+		args = append(args, match)
+	}
+
+	order = "DESC"
+	switch {
+	case cursor.After > 0:
+		where = append(where, "id > ?")
+		args = append(args, cursor.After)
+		order = "ASC"
+	case cursor.Before > 0:
+		where = append(where, "id < ?")
+		args = append(args, cursor.Before)
+	}
+
+	conditions := ""
+	if len(where) > 0 {
+		conditions = " WHERE " + strings.Join(where, " AND ")
+	}
+	// One more row than requested shows whether there is a further page.
+	limitClause := fmt.Sprintf(" ORDER BY id %s LIMIT ?", order)
+	args = append(args, limit+1)
+	if index == "" {
+		return selectMessages + conditions + limitClause, args, order
+	}
+	// The subquery finds the ids of the page in the index (sorting only the
+	// matching ids); the outer query reads just these rows.
+	return selectMessages + " WHERE id IN (SELECT id FROM messages INDEXED BY " + index +
+		conditions + limitClause + ") ORDER BY id " + order, args, order
+}
+
+// tagOutOfRange reports whether host_tags shows that no message matches the
+// tag (and host) of the filter within its time range: the tag is unknown,
+// its newest message is older than the range or its oldest one is not
+// before the range's end. Messages then returns an empty page without
+// reading the messages table, which would otherwise walk the whole table for
+// a tag that went silent (a tag has no index). On an error it reports false.
+func (s *Store) tagOutOfRange(ctx context.Context, db *sql.DB, filter Filter, now time.Time) bool {
+	if filter.Tag == "" {
+		return false
+	}
+	tag := filter.Tag
+	if tag == NoTag {
+		tag = ""
+	}
+	query := `SELECT min(first_seen), max(last_seen) FROM host_tags WHERE tag = ?`
+	args := []any{tag}
+	if filter.Host != "" {
+		query += " AND hostname = ?"
+		args = append(args, filter.Host)
+	}
+	var first, last sql.NullInt64
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&first, &last); err != nil {
+		return false
+	}
+	if !last.Valid {
+		return true
+	}
+	if lower := lowerBound(filter, now); lower > 0 && last.Int64 < lower {
+		return true
+	}
+	return !filter.Until.IsZero() && first.Int64 >= filter.Until.UnixMilli()
+}
+
+// lowerBound returns the start of the time range in Unix milliseconds, 0 if open.
+func lowerBound(filter Filter, now time.Time) int64 {
+	var lower int64
+	if filter.Since > 0 {
+		lower = now.Add(-filter.Since).UnixMilli()
+	}
+	if !filter.From.IsZero() && filter.From.UnixMilli() > lower {
+		lower = filter.From.UnixMilli()
+	}
+	return lower
+}
+
+// messageIndex returns the index Messages reads the matches through, or ""
+// for the backward walk by id. It chooses an index only for a host or
+// severity filter without full-text search, and only if message_stats_hourly
+// counts at most indexThreshold matches in the time range. The count is an
+// estimate: it covers whole hours and ignores facility and tag.
+func (s *Store) messageIndex(ctx context.Context, db *sql.DB, filter Filter, now time.Time) string {
+	if MatchQuery(filter.Text) != "" || (filter.Host == "" && filter.MaxSeverity < 0) {
+		return ""
+	}
+	const hourMs = int64(time.Hour / time.Millisecond)
+	var where []string
+	var args []any
+	if lower := lowerBound(filter, now); lower > 0 {
+		where = append(where, "bucket >= ?")
+		args = append(args, lower-lower%hourMs)
+	}
+	if !filter.Until.IsZero() {
+		where = append(where, "bucket < ?")
+		args = append(args, filter.Until.UnixMilli())
+	}
+	if filter.Host != "" {
+		where = append(where, "hostname = ?")
+		args = append(args, filter.Host)
+	}
+	if filter.MaxSeverity >= 0 {
+		// -1 counts messages without severity, which severity <= ? never matches.
+		where = append(where, "severity BETWEEN 0 AND ?")
+		args = append(args, filter.MaxSeverity)
+	}
+	var estimate int64
+	if err := db.QueryRowContext(ctx,
+		"SELECT coalesce(sum(count), 0) FROM message_stats_hourly WHERE "+strings.Join(where, " AND "),
+		args...).Scan(&estimate); err != nil {
+		// Without an estimate the backward walk is still correct, only slower.
+		return ""
+	}
+	if estimate > indexThreshold {
+		return ""
+	}
+	if filter.Host != "" {
+		return "messages_hostname_received_at_severity"
+	}
+	return "messages_severity_received_at"
 }
 
 // Hostnames returns all known hostnames, sorted.

@@ -82,7 +82,7 @@ for (const theme of ['light', 'dark']) {
 
     test('hosts', async ({ page }) => {
       await page.goto('/hosts');
-      await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
+      await expect(page.locator('.host-table tbody tr.host-row')).toHaveCount(6);
       await screenshot(page, `hosts-${theme}.png`);
     });
 

@@ -8,6 +8,17 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-13
+----------
+
+### Added
+- **Tags per host in the hosts list** (#183, viewer part of #182): a host with one tag shows it as a label next to the hostname (`(no tag)` for messages without tag). A host with more tags gets a disclosure button (*n tags*, `aria-expanded`, Enter and Space); expanded, one row per tag, most recently seen first, with status (*Active*/*Quiet* after `HOST_QUIET_AFTER`), last seen, first seen and message count in the columns of the host row. More than ten tags end with *+n more*. Each tag links to the messages of the host and tag, with the shortest time range that still holds the tag's newest message, so a service that went silent opens with its last messages. Expanded hosts are kept in `localStorage` and survive the refresh of the list; sorting by a column keeps the tag rows with their host (one `tbody` per host). On a phone, count and age stand below the tag; the controls have 44 px hit areas below 75rem. Reads `host_tags`; without it the list still shows the hosts.
+- **Filter for messages without tag**: `tag=-` (the RFC 5424 nil value) selects messages without tag; the filter summary and the subtitle of the message list name the tag filter (*tag mosquitto*, *no tag*). With a tag filter the list answers from `host_tags` without reading the messages table when the tag has no message in the time range (unknown tag, or a service that went silent), instead of walking the whole table.
+- **Messages per host and tag** (#182, service part; the hosts list follows in a separate issue): schema version 6 adds the table `host_tags` (`hostname`, `tag`, `first_seen`, `last_seen`, `message_count`), so it is visible which service of a host still sends (e.g. `mosquitto` and `smart-irrigation` on `hadersdorf`) without a `GROUP BY` over all messages. The writer upserts one row per host and tag and batch; the trigger `messages_host_tags_delete` subtracts deleted messages in the same transaction (retention, *Delete messages*, *Remove host*) and removes rows that drop to 0; the retention moves `first_seen` to the oldest remaining message. Messages without tag are counted under the empty tag. Tags keep the normalization of the parser (RFC 3164 without `[pid]` and `:`, RFC 5424 APP-NAME, `-` = no tag); stored messages are not rewritten. No visible change in the viewer. **Migration:** viewer and service must be updated together; an older viewer refuses schema version 6. The migration reads all stored messages once in the transaction of the migration and logs `Host tags filled from stored messages` with its duration; meanwhile the UDP port is not yet open and syslog messages are lost. Details: `docs/database.md`, section `host_tags`.
+
+### Fixed
+- **Error and host filters no longer time out on large databases**: with few matches in the selected time range (for example *errors or worse* in the last 24 hours, or a quiet host), the message list walked the whole messages table backwards by id and failed with *Query failed* after the 5-second query timeout. The viewer now estimates the number of matches from `message_stats_hourly` and, for at most 20,000 matches, reads them through the severity or hostname index instead. Lists without these filters, full-text search and facility or tag filters are read as before. Viewer only; no schema change.
+
 2026-12-11
 ----------
 

@@ -53,3 +53,8 @@ service/phylax-syslog-service
 # Core dumps of crashed processes (e.g. browsers in the e2e container)
 core
 core.[0-9]*
+
+# Playwright artifacts
+viewer/e2e/test-results/
+viewer/e2e/playwright-report/
+viewer/e2e/blob-report/

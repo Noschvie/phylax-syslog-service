@@ -956,26 +956,31 @@ document.addEventListener("htmx:beforeSwap", () => {
 		return value === "-" || value === "–" ? "" : value;
 	};
 
+	// A table with data-sort-groups has one tbody per item (hosts page: the
+	// host row and the rows of its tags); the tbodies are sorted by their
+	// first row, so a host keeps its tag rows.
 	const sortBy = (header, direction) => {
 		const table = header.closest("table");
+		const groups = table.hasAttribute("data-sort-groups");
 		const body = table.tBodies[0];
 		if (!body) return;
 		const index = header.cellIndex;
 		const numeric = header.dataset.sortType === "number";
 		const sign = direction === "descending" ? -1 : 1;
-		const rows = Array.from(body.rows);
-		rows.sort((a, b) => {
-			const va = valueOf(a, index);
-			const vb = valueOf(b, index);
+		const items = groups ? Array.from(table.tBodies) : Array.from(body.rows);
+		const rowOf = (item) => (groups ? item.rows[0] : item);
+		items.sort((a, b) => {
+			const va = valueOf(rowOf(a), index);
+			const vb = valueOf(rowOf(b), index);
 			if (va === "" || vb === "") {
 				if (va !== vb) return va === "" ? 1 : -1;
 			} else {
 				const order = numeric ? Number(va) - Number(vb) : collator.compare(va, vb);
 				if (order !== 0) return sign * order;
 			}
-			return collator.compare(valueOf(a, 0), valueOf(b, 0));
+			return collator.compare(valueOf(rowOf(a), 0), valueOf(rowOf(b), 0));
 		});
-		body.append(...rows);
+		(groups ? table : body).append(...items);
 		for (const cell of header.parentElement.cells) {
 			if (cell !== header) cell.removeAttribute("aria-sort");
 		}
@@ -993,4 +998,86 @@ document.addEventListener("htmx:beforeSwap", () => {
 		const next = current === "ascending" ? "descending" : current === "descending" ? "ascending" : first;
 		sortBy(header, next);
 	});
+})();
+
+// Hosts page: tags per host (#183). The button in the host cell shows or
+// hides the tag rows of its tbody; more than ten tags end with "+n more",
+// which reveals the rest. Expanded hosts are kept in localStorage (if
+// available) and applied again after the list is swapped (refresh after a
+// deletion, boosted navigation, history restore); "+n more" lasts for the
+// page view. Delegated, so it works after every swap.
+(() => {
+	const key = "phylax-syslog-hosts-expanded";
+	const showAll = new Set();
+	const readExpanded = () => {
+		try {
+			const value = JSON.parse(localStorage.getItem(key) || "[]");
+			return new Set(Array.isArray(value) ? value : []);
+		} catch {
+			return new Set();
+		}
+	};
+	let expanded = readExpanded();
+	const save = () => {
+		try {
+			if (expanded.size === 0) localStorage.removeItem(key);
+			else localStorage.setItem(key, JSON.stringify([...expanded]));
+		} catch {
+			// storage unavailable: the state lasts for the page view
+		}
+	};
+
+	const render = (button) => {
+		const group = button.closest("tbody");
+		if (!group) return;
+		const host = button.dataset.tagToggle;
+		const open = expanded.has(host);
+		const all = showAll.has(host);
+		button.setAttribute("aria-expanded", String(open));
+		for (const row of group.querySelectorAll("tr[data-tag-row]")) {
+			if (row.hasAttribute("data-tag-more-row")) row.hidden = !open || all;
+			else row.hidden = !open || (row.hasAttribute("data-tag-extra") && !all);
+		}
+	};
+	const renderIn = (root) => {
+		root.querySelectorAll("button[data-tag-toggle]").forEach(render);
+	};
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const toggle = target.closest("button[data-tag-toggle]");
+		if (toggle) {
+			const host = toggle.dataset.tagToggle;
+			if (expanded.has(host)) expanded.delete(host);
+			else expanded.add(host);
+			save();
+			render(toggle);
+			return;
+		}
+		const more = target.closest("button[data-tag-more]");
+		if (!more) return;
+		const group = more.closest("tbody");
+		const button = group?.querySelector("button[data-tag-toggle]");
+		if (!button) return;
+		showAll.add(button.dataset.tagToggle);
+		render(button);
+		// The button disappears: focus moves to the first revealed tag.
+		group.querySelector("tr[data-tag-extra] a")?.focus();
+	});
+	// Another tab may have changed the stored state.
+	window.addEventListener("storage", (event) => {
+		if (event.key !== key) return;
+		expanded = readExpanded();
+		renderIn(document);
+	});
+	document.addEventListener("htmx:load", (event) => {
+		const root = event.detail && event.detail.elt;
+		if (root instanceof Element) renderIn(root);
+	});
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", () => renderIn(document));
+	} else {
+		renderIn(document);
+	}
 })();

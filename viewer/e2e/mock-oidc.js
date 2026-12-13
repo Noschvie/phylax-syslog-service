@@ -181,7 +181,14 @@ const server = http.createServer(async (req, res) => {
       const params = await form(req);
       return execFile(
         paths.seed,
-        ['insert', paths.database, params.get('host'), params.get('severity'), params.get('text')],
+        [
+          'insert',
+          paths.database,
+          params.get('host'),
+          params.get('severity'),
+          params.get('text'),
+          ...(params.get('tag') ? [params.get('tag')] : []),
+        ],
         (error) =>
           error ? json(res, 500, { error: String(error) }) : json(res, 200, { ok: true }),
       );

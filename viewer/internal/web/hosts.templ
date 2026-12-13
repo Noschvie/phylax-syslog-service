@@ -19,7 +19,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 		}
 		<section class="info-panel panel table-panel" aria-label="Hosts">
 			<div class="table-scroll">
-				<table class="message-table host-table" data-sortable>
+				<table class="message-table host-table" data-sortable data-sort-groups>
 					<thead>
 						<tr>
 							<th data-sort-type="text"><button type="button" class="sort-btn">HOST</button></th>
@@ -37,10 +37,23 @@ templ HostsPage(meta PageMeta, view HostsView) {
 							}
 						</tr>
 					</thead>
-					<tbody>
-						for _, host := range view.Hosts {
-							<tr class={ templ.KV("quiet", host.Quiet) }>
-								<td class="col-host" data-sort={ host.Hostname }><a href={ appURL(ctx, recentHostLink(host.Hostname)) }>{ host.Hostname }</a></td>
+					// One tbody per host: the host row and the rows of its tags, so that
+					// sorting (app.js, data-sort-groups) moves them together.
+					for i, host := range view.Hosts {
+						<tbody class="host-group" data-hostname={ host.Hostname }>
+							<tr class={ "host-row", templ.KV("quiet", host.Quiet) }>
+								<td class="col-host" data-sort={ host.Hostname }>
+									<a href={ appURL(ctx, recentHostLink(host.Hostname)) }>{ host.Hostname }</a>
+									if tag := host.SingleTag(); tag != "" {
+										<span class="tag-label">{ tag }</span>
+									}
+									if host.HasTagRows() {
+										<button type="button" class="tag-toggle" aria-expanded="false" aria-controls={ host.TagRowIDs(i) } aria-label={ host.TagToggleLabel() } data-tag-toggle={ host.Hostname }>
+											<svg class="icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+											<span aria-hidden="true">{ fmt.Sprint(len(host.Tags)) } tags</span>
+										</button>
+									}
+								</td>
 								if devicesEnabled(ctx) {
 									if name := hostDeviceName(ctx, host.Hostname, host.Sender); name != "" {
 										<td class="col-device"><a href={ appURL(ctx, recentHostLink(host.Hostname)) }>{ name }</a></td>
@@ -49,11 +62,7 @@ templ HostsPage(meta PageMeta, view HostsView) {
 									}
 								}
 								<td>
-									if host.Quiet {
-										<span class="host-state quiet">Quiet</span>
-									} else {
-										<span class="host-state active">Active</span>
-									}
+									@hostState(host.Quiet)
 								</td>
 								<td class="col-time" data-sort={ sortMillis(host.LastSeen) }><time datetime={ host.LastSeen.Format(rfc3339Milli) }>{ host.Ago }</time><span class="cell-sub">{ view.FormatDate(host.LastSeen) }</span></td>
 								<td class="col-sender">{ orDash(host.Sender) }</td>
@@ -68,8 +77,20 @@ templ HostsPage(meta PageMeta, view HostsView) {
 									</td>
 								}
 							</tr>
-						}
-					</tbody>
+							if host.HasTagRows() {
+								for j, tag := range host.Tags {
+									@hostTagRow(view, host, tag, TagRowID(i, j))
+								}
+								if more := host.MoreTags(); more > 0 {
+									<tr class="tag-row tag-more-row" data-tag-row data-tag-more-row hidden>
+										<td colspan={ fmt.Sprint(hostColumns(ctx, view.CanDelete)) }>
+											<button type="button" class="tag-more" data-tag-more>+{ fmt.Sprint(more) } more</button>
+										</td>
+									</tr>
+								}
+							}
+						</tbody>
+					}
 				</table>
 			</div>
 			if len(view.Hosts) == 0 && view.Unavailable == "" && view.Error == "" {
@@ -81,4 +102,38 @@ templ HostsPage(meta PageMeta, view HostsView) {
 			@deleteHostDialog(meta)
 		}
 	}
+}
+
+templ hostState(quiet bool) {
+	if quiet {
+		<span class="host-state quiet">Quiet</span>
+	} else {
+		<span class="host-state active">Active</span>
+	}
+}
+
+// hostTagRow is one tag of a host (#183): its cells stand in the columns of
+// the same values of the host row. Below the phone breakpoint the count and
+// the age also stand below the tag, so they need no scrolling.
+templ hostTagRow(view HostsView, host HostRow, tag HostTagRow, id string) {
+	<tr id={ id } class={ "tag-row", templ.KV("quiet", tag.Quiet) } data-tag-row data-tag-extra?={ tag.Extra } hidden>
+		<td class="col-host">
+			<a class="tag-link" href={ appURL(ctx, tag.Link) } aria-label={ fmt.Sprintf("Messages of %s with %s", host.Hostname, tagAccessibleName(tag)) }>{ tag.Label() }</a>
+			<span class="cell-sub tag-phone-meta">{ tag.TagSummary() }</span>
+		</td>
+		if devicesEnabled(ctx) {
+			<td class="col-device"></td>
+		}
+		<td>
+			@hostState(tag.Quiet)
+		</td>
+		<td class="col-time"><time datetime={ tag.LastSeen.Format(rfc3339Milli) }>{ tag.Ago }</time><span class="cell-sub">{ view.FormatDate(tag.LastSeen) }</span></td>
+		<td class="col-sender"></td>
+		<td class="col-facility"><time datetime={ tag.FirstSeen.Format(rfc3339Milli) }>{ view.FormatDate(tag.FirstSeen) }</time></td>
+		<td class="num">{ formatCount(tag.MessageCount) }</td>
+		<td></td>
+		if view.CanDelete {
+			<td class="col-actions"></td>
+		}
+	</tr>
 }

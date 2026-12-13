@@ -4,6 +4,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"slices"
@@ -664,6 +665,9 @@ func (v MessagesView) Subtitle() string {
 	if v.Form.Host != "" {
 		label += " from " + v.Form.Host
 	}
+	if v.Form.Tag != "" {
+		label += ", " + tagFilterLabel(v.Form.Tag)
+	}
 	return label + ", newest first."
 }
 
@@ -691,7 +695,7 @@ func (v MessagesView) FilterSummary() string {
 		parts = append(parts, facilityName(facility))
 	}
 	if v.Form.Tag != "" {
-		parts = append(parts, "tag "+v.Form.Tag)
+		parts = append(parts, tagFilterLabel(v.Form.Tag))
 	}
 	if v.Form.Text != "" {
 		parts = append(parts, "“"+v.Form.Text+"”")
@@ -711,6 +715,15 @@ func (v MessagesView) KeepFilterOpen() bool {
 	return v.Error != ""
 }
 
+// tagFilterLabel describes the tag filter: "tag mosquitto", or "no tag" for
+// store.NoTag.
+func tagFilterLabel(tag string) string {
+	if tag == store.NoTag {
+		return "no tag"
+	}
+	return "tag " + tag
+}
+
 // appendFilterParts adds host and severity to a filter summary.
 func appendFilterParts(parts []string, host, severity string) []string {
 	if host != "" {
@@ -725,6 +738,24 @@ func appendFilterParts(parts []string, host, severity string) []string {
 // recentHostLink opens the recent messages of a host.
 func recentHostLink(host string) string {
 	return "/messages?" + url.Values{"range": {"15m"}, "host": {host}}.Encode()
+}
+
+// tagMessagesLink is the message list of one host and tag (#183), store.NoTag
+// for messages without tag. The time range is the shortest of the fixed
+// ranges that still holds the tag's newest message, so a service that went
+// silent opens with its last messages instead of an empty list.
+func tagMessagesLink(host, tag string, lastSeen, now time.Time) string {
+	if tag == "" {
+		tag = store.NoTag
+	}
+	value := "all"
+	for _, option := range timeRanges {
+		if option.Duration > 0 && now.Sub(lastSeen) <= option.Duration {
+			value = option.Value
+			break
+		}
+	}
+	return "/messages?" + url.Values{"range": {value}, "host": {host}, "tag": {tag}}.Encode()
 }
 
 // allOfHostLink is the message list of one host without time limit.
@@ -952,6 +983,73 @@ type HostRow struct {
 	store.Host
 	Quiet bool
 	Ago   string
+	// Tags are the services of the host from host_tags, most recently seen
+	// first (#183). One tag is a label in the host cell; more than one get
+	// sub-rows behind a disclosure button.
+	Tags []HostTagRow
+}
+
+// HostTagRow is one tag of a host: a sub-row of the host list.
+type HostTagRow struct {
+	store.HostTag
+	Quiet bool
+	Ago   string
+	Link  string
+	// Extra marks the tags after the first maxVisibleTags, shown by "+n more".
+	Extra bool
+}
+
+// maxVisibleTags is the number of tag sub-rows shown when a host is
+// expanded; "+n more" reveals the rest.
+const maxVisibleTags = 10
+
+// Label is the tag as shown; messages without tag are "(no tag)".
+func (t HostTagRow) Label() string {
+	if t.Tag == "" {
+		return "(no tag)"
+	}
+	return t.Tag
+}
+
+// HasTagRows reports whether the host gets a disclosure with sub-rows.
+func (h HostRow) HasTagRows() bool { return len(h.Tags) > 1 }
+
+// SingleTag is the label of the only tag of a host, "" otherwise.
+func (h HostRow) SingleTag() string {
+	if len(h.Tags) != 1 {
+		return ""
+	}
+	return h.Tags[0].Label()
+}
+
+// MoreTags is the number of tags behind "+n more".
+func (h HostRow) MoreTags() int { return max(len(h.Tags)-maxVisibleTags, 0) }
+
+// TagRowID is the id of sub-row j of host i (aria-controls of the disclosure).
+func TagRowID(i, j int) string { return fmt.Sprintf("host-%d-tag-%d", i, j) }
+
+// TagRowIDs lists the ids of all sub-rows of host i.
+func (h HostRow) TagRowIDs(i int) string {
+	ids := make([]string, len(h.Tags))
+	for j := range h.Tags {
+		ids[j] = TagRowID(i, j)
+	}
+	return strings.Join(ids, " ")
+}
+
+// TagToggleLabel is the accessible name of the disclosure button.
+func (h HostRow) TagToggleLabel() string {
+	// starts with the visible text "3 tags" (WCAG 2.5.3 label in name)
+	return fmt.Sprintf("%d tags of %s", len(h.Tags), h.Hostname)
+}
+
+// TagSummary is the phone line below a tag: "1,234 messages · 5 min ago".
+func (t HostTagRow) TagSummary() string {
+	word := "messages"
+	if t.MessageCount == 1 {
+		word = "message"
+	}
+	return formatCount(t.MessageCount) + " " + word + " · " + t.Ago
 }
 
 // HostsView is the host list.
@@ -973,6 +1071,44 @@ func newHostsView(hosts []store.Host, now time.Time, quietAfter time.Duration, l
 		view.Hosts = append(view.Hosts, HostRow{Host: h, Quiet: age > quietAfter, Ago: formatAgo(age)})
 	}
 	return view
+}
+
+// withTags adds the tags of each host (store.HostTags); quiet uses the same
+// HOST_QUIET_AFTER as the hosts.
+func (v *HostsView) withTags(tags map[string][]store.HostTag, now time.Time) {
+	for i := range v.Hosts {
+		host := &v.Hosts[i]
+		for j, tag := range tags[host.Hostname] {
+			age := now.Sub(tag.LastSeen)
+			host.Tags = append(host.Tags, HostTagRow{
+				HostTag: tag,
+				Quiet:   age > v.QuietAfter,
+				Ago:     formatAgo(age),
+				Link:    tagMessagesLink(host.Hostname, tag.Tag, tag.LastSeen, now),
+				Extra:   j >= maxVisibleTags,
+			})
+		}
+	}
+}
+
+// hostColumns is the number of columns of the hosts table.
+func hostColumns(ctx context.Context, canDelete bool) int {
+	n := 7
+	if devicesEnabled(ctx) {
+		n++
+	}
+	if canDelete {
+		n++
+	}
+	return n
+}
+
+// tagAccessibleName names a tag in link labels: "tag mosquitto", "no tag".
+func tagAccessibleName(tag HostTagRow) string {
+	if tag.Tag == "" {
+		return "no tag"
+	}
+	return "tag " + tag.Tag
 }
 
 // FormatDate formats a time to the minute in the configured zone.

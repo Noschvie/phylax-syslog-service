@@ -334,13 +334,21 @@ func (h *handler) hosts(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 	hosts, err := h.Store.Hosts(ctx)
-	view := newHostsView(hosts, h.Now(), h.HostQuietAfter, h.Location)
+	now := h.Now()
+	view := newHostsView(hosts, now, h.HostQuietAfter, h.Location)
 	switch {
 	case store.IsUnavailable(err):
 		view.Unavailable = err.Error()
 	case err != nil:
 		h.Logger.Error("host query failed", "error", err)
 		view.Error = "The hosts could not be loaded."
+	default:
+		// Without the tags the list still works: hosts without tag labels.
+		tags, err := h.Store.HostTags(ctx)
+		if err != nil {
+			h.Logger.Error("host tag query failed", "error", err)
+		}
+		view.withTags(tags, now)
 	}
 	view.CanDelete = h.canDeleteHosts()
 	h.render(w, r, HostsPage(h.meta(r, "Hosts", "hosts"), view))

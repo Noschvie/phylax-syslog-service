@@ -34,12 +34,17 @@ func run(args []string) error {
 	switch {
 	case len(args) == 3 && args[0] == "prepare":
 		return prepare(args[1], args[2])
-	case len(args) == 5 && args[0] == "insert":
+	case (len(args) == 5 || len(args) == 6) && args[0] == "insert":
+		// insert <target> <host> <severity> <text> [tag]: tag defaults to e2e
 		severity, err := strconv.Atoi(args[3])
 		if err != nil {
 			return err
 		}
-		return insert(args[1], args[2], severity, args[4])
+		tag := "e2e"
+		if len(args) == 6 {
+			tag = args[5]
+		}
+		return insert(args[1], args[2], severity, args[4], tag)
 	case len(args) == 5 && args[0] == "burst":
 		// burst <target> <host> <count> <seconds>: count messages spread
 		// evenly over the given time, for the live view's load test (F-2).
@@ -54,14 +59,14 @@ func run(args []string) error {
 		step := time.Duration(seconds * float64(time.Second) / float64(max(count, 1)))
 		start := time.Now()
 		for i := range count {
-			if err := insert(args[1], args[2], 6, fmt.Sprintf("E2E burst %d", i)); err != nil {
+			if err := insert(args[1], args[2], 6, fmt.Sprintf("E2E burst %d", i), "e2e"); err != nil {
 				return err
 			}
 			time.Sleep(time.Until(start.Add(time.Duration(i+1) * step)))
 		}
 		return nil
 	default:
-		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text> | seed burst <target> <host> <count> <seconds>")
+		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text> [tag] | seed burst <target> <host> <count> <seconds>")
 	}
 }
 
@@ -96,6 +101,7 @@ func prepare(fixture, target string) error {
 	for _, statement := range []string{
 		"UPDATE messages SET received_at = received_at + ?, timestamp = timestamp + ?",
 		"UPDATE hosts SET first_seen = first_seen + ?, last_seen = last_seen + ?",
+		"UPDATE host_tags SET first_seen = first_seen + ?, last_seen = last_seen + ?",
 	} {
 		if _, err := db.Exec(statement, shift, shift); err != nil {
 			return err
@@ -115,7 +121,7 @@ func prepare(fixture, target string) error {
 	return err
 }
 
-func insert(target, host string, severity int, text string) error {
+func insert(target, host string, severity int, text, tag string) error {
 	db, err := open(target)
 	if err != nil {
 		return err
@@ -128,13 +134,19 @@ func insert(target, host string, severity int, text string) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`INSERT INTO messages (received_at, timestamp, sender, hostname, facility, severity, tag, message, format)
-		VALUES (?, ?, '192.168.1.99', ?, 1, ?, 'e2e', ?, 'rfc3164')`, now, now, host, severity, text); err != nil {
+		VALUES (?, ?, '192.168.1.99', ?, 1, ?, ?, ?, 'rfc3164')`, now, now, host, severity, tag, text); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO hosts (hostname, sender, first_seen, last_seen, message_count, last_severity)
 		VALUES (?, '192.168.1.99', ?, ?, 1, ?)
 		ON CONFLICT (hostname) DO UPDATE SET last_seen = excluded.last_seen,
 		  message_count = message_count + 1, last_severity = excluded.last_severity`, host, now, now, severity); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO host_tags (hostname, tag, first_seen, last_seen, message_count)
+		VALUES (?, ?, ?, ?, 1)
+		ON CONFLICT (hostname, tag) DO UPDATE SET last_seen = excluded.last_seen,
+		  message_count = message_count + 1`, host, tag, now, now); err != nil {
 		return err
 	}
 	return tx.Commit()
