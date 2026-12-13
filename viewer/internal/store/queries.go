@@ -40,11 +40,16 @@ type Filter struct {
 	MaxSeverity int
 	// Facility is an exact facility number.
 	Facility int
-	// Tag is an exact tag.
+	// Tag is an exact tag; NoTag selects messages without tag.
 	Tag string
 	// Text is a full-text search: every word is searched as a prefix, all must match.
 	Text string
 }
+
+// NoTag as Filter.Tag (and as the tag query parameter) selects messages
+// without tag. RFC 5424 uses "-" as its nil value, and the parser never
+// stores it as a tag of an RFC 5424 message.
+const NoTag = "-"
 
 // NoFilter returns a filter without restrictions.
 func NoFilter() Filter {
@@ -127,14 +132,16 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 		return Page{}, err
 	}
 	query, args, order := messagesQuery(filter, cursor, limit, now, s.messageIndex(ctx, db, filter, now))
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return Page{}, err
-	}
-
-	messages, err := scanMessages(rows)
-	if err != nil {
-		return Page{}, err
+	var messages []Message
+	if !s.tagOutOfRange(ctx, db, filter, now) {
+		rows, err := db.QueryContext(ctx, query, args...)
+		if err != nil {
+			return Page{}, err
+		}
+		messages, err = scanMessages(rows)
+		if err != nil {
+			return Page{}, err
+		}
 	}
 
 	page := Page{}
@@ -181,7 +188,11 @@ func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index
 		where = append(where, "facility = ?")
 		args = append(args, filter.Facility)
 	}
-	if filter.Tag != "" {
+	switch filter.Tag {
+	case "":
+	case NoTag:
+		where = append(where, "coalesce(tag, '') = ''")
+	default:
 		where = append(where, "tag = ?")
 		args = append(args, filter.Tag)
 	}
@@ -215,6 +226,39 @@ func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index
 	// matching ids); the outer query reads just these rows.
 	return selectMessages + " WHERE id IN (SELECT id FROM messages INDEXED BY " + index +
 		conditions + limitClause + ") ORDER BY id " + order, args, order
+}
+
+// tagOutOfRange reports whether host_tags shows that no message matches the
+// tag (and host) of the filter within its time range: the tag is unknown,
+// its newest message is older than the range or its oldest one is not
+// before the range's end. Messages then returns an empty page without
+// reading the messages table, which would otherwise walk the whole table for
+// a tag that went silent (a tag has no index). On an error it reports false.
+func (s *Store) tagOutOfRange(ctx context.Context, db *sql.DB, filter Filter, now time.Time) bool {
+	if filter.Tag == "" {
+		return false
+	}
+	tag := filter.Tag
+	if tag == NoTag {
+		tag = ""
+	}
+	query := `SELECT min(first_seen), max(last_seen) FROM host_tags WHERE tag = ?`
+	args := []any{tag}
+	if filter.Host != "" {
+		query += " AND hostname = ?"
+		args = append(args, filter.Host)
+	}
+	var first, last sql.NullInt64
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&first, &last); err != nil {
+		return false
+	}
+	if !last.Valid {
+		return true
+	}
+	if lower := lowerBound(filter, now); lower > 0 && last.Int64 < lower {
+		return true
+	}
+	return !filter.Until.IsZero() && first.Int64 >= filter.Until.UnixMilli()
 }
 
 // lowerBound returns the start of the time range in Unix milliseconds, 0 if open.

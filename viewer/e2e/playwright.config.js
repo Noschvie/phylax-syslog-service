@@ -40,6 +40,7 @@ module.exports = defineConfig({
         '**/flows.spec.js',
         '**/responsive.spec.js',
         '**/live-recovery.spec.js',
+        '**/tags-per-host.spec.js',
         '**/wcag-contrast.spec.js',
       ],
     },
