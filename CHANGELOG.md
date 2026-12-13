@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Error and host filters no longer time out on large databases**: with few matches in the selected time range (for example *errors or worse* in the last 24 hours, or a quiet host), the message list walked the whole messages table backwards by id and failed with *Query failed* after the 5-second query timeout. The viewer now estimates the number of matches from `message_stats_hourly` and, for at most 20,000 matches, reads them through the severity or hostname index instead. Lists without these filters, full-text search and facility or tag filters are read as before. Viewer only; no schema change.
+
 2026-12-11
 ----------
 
