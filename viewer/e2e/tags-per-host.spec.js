@@ -46,7 +46,12 @@ test('one tag is a label, more tags open and close with mouse and keyboard', asy
   await expect(tagRows(page, 'nas')).toHaveCount(4);
   for (const row of await tagRows(page, 'nas').all()) await expect(row).toBeVisible();
   // most recently seen first
-  await expect(tagRows(page, 'nas').locator('.tag-link')).toHaveText(['backup', 'systemd', 'smartd', 'cron']);
+  await expect(tagRows(page, 'nas').locator('.tag-link')).toHaveText([
+    'backup',
+    'systemd',
+    'smartd',
+    'cron',
+  ]);
 
   // keyboard: Enter and Space on the focused button
   await toggle.focus();
@@ -58,15 +63,24 @@ test('one tag is a label, more tags open and close with mouse and keyboard', asy
 
   // the expansion is remembered across a reload
   await page.reload();
-  await expect(page.getByRole('button', { name: '4 tags of nas' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: '4 tags of nas' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(tagRows(page, 'nas').first()).toBeVisible();
 
   // sorting moves the tag rows with their host
   await page.getByRole('button', { name: 'HOST', exact: true }).click();
   const hostRow = group(page, 'nas').locator('tr.host-row');
   await expect(hostRow.locator('xpath=following-sibling::tr[1]')).toHaveClass(/tag-row/);
-  const order = await page.locator('tbody.host-group').evaluateAll((groups) => groups.map((g) => g.dataset.hostname));
-  expect(order).toEqual([...order].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
+  const order = await page
+    .locator('tbody.host-group')
+    .evaluateAll((groups) => groups.map((g) => g.dataset.hostname));
+  expect(order).toEqual(
+    [...order].sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+    ),
+  );
 
   await page.getByRole('button', { name: '4 tags of nas' }).click();
   expect(problems).toEqual([]);
@@ -88,7 +102,9 @@ test('a tag link opens the messages of the host and tag', async ({ page }) => {
   await page.getByRole('link', { name: '192.168.1.30' }).first().waitFor();
   await page.goto('/messages?host=192.168.1.30&range=all&tag=-');
   await expect(page.locator('.message-table tbody tr')).toHaveCount(1);
-  await expect(page.getByText('All messages from 192.168.1.30, no tag, newest first.')).toBeVisible();
+  await expect(
+    page.getByText('All messages from 192.168.1.30, no tag, newest first.'),
+  ).toBeVisible();
 
   // the tag field can be cleared like the other filters
   await page.getByRole('textbox', { name: 'Tag' }).fill('');
@@ -138,7 +154,9 @@ test.describe('phone', () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
     // the page itself does not scroll sideways (L-3)
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
     // 44 px hit areas (T-1): the link and the widened button
     const link = await row.locator('.tag-link').boundingBox();

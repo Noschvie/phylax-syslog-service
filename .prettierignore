@@ -16,3 +16,8 @@ viewer/internal/web/static/
 
 # Mockups: the HTML files are written by build.mjs
 docs/design/mockups/**/*.html
+
+# Playwright artifacts
+viewer/e2e/test-results/
+viewer/e2e/playwright-report/
+viewer/e2e/blob-report/
