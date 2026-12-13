@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-13
+----------
+
 ### Added
 - **Tags per host in the hosts list** (#183, viewer part of #182): a host with one tag shows it as a label next to the hostname (`(no tag)` for messages without tag). A host with more tags gets a disclosure button (*n tags*, `aria-expanded`, Enter and Space); expanded, one row per tag, most recently seen first, with status (*Active*/*Quiet* after `HOST_QUIET_AFTER`), last seen, first seen and message count in the columns of the host row. More than ten tags end with *+n more*. Each tag links to the messages of the host and tag, with the shortest time range that still holds the tag's newest message, so a service that went silent opens with its last messages. Expanded hosts are kept in `localStorage` and survive the refresh of the list; sorting by a column keeps the tag rows with their host (one `tbody` per host). On a phone, count and age stand below the tag; the controls have 44 px hit areas below 75rem. Reads `host_tags`; without it the list still shows the hosts.
 - **Filter for messages without tag**: `tag=-` (the RFC 5424 nil value) selects messages without tag; the filter summary and the subtitle of the message list name the tag filter (*tag mosquitto*, *no tag*). With a tag filter the list answers from `host_tags` without reading the messages table when the tag has no message in the time range (unknown tag, or a service that went silent), instead of walking the whole table.
