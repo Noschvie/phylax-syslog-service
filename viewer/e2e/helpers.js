@@ -33,9 +33,10 @@ async function signIn(page, username = 'alice') {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-async function addMessage(request, host, severity, text) {
+// Adds a message; tag defaults to "e2e" (seed insert).
+async function addMessage(request, host, severity, text, tag) {
   const response = await request.post(`${mock}/test/messages`, {
-    form: { host, severity: String(severity), text },
+    form: { host, severity: String(severity), text, ...(tag ? { tag } : {}) },
   });
   expect(response.ok()).toBeTruthy();
 }

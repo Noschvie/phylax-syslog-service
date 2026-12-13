@@ -920,6 +920,73 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .host-state.quiet { color: var(--warn); }
 .host-state.quiet::before { background: var(--warn); }
 
+/* Tags per host (#183). One tag: a label next to the hostname. More tags: a
+   disclosure button and one sub-row per tag in the host's tbody, its values
+   in the columns of the host row. Each host is a tbody of its own, so the
+   rule that drops the line below the last row applies per host; only the
+   last visible row of the table keeps it off. */
+.host-table tr:last-child td { border-bottom: 1px solid var(--line); }
+.host-table tbody:last-of-type tr:not([hidden]):not(:has(~ tr:not([hidden]))) td { border-bottom: 0; }
+.tag-label {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 0 6px;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: var(--fs-badge);
+	vertical-align: 1px;
+}
+.tag-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin: -3px 0 -3px 8px;
+	padding: 2px 7px 2px 4px;
+	border: 1px solid var(--control-border); /* outlined: 3:1 boundary (A-3) */
+	border-radius: 5px;
+	background: none;
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: var(--fs-badge);
+	cursor: pointer;
+}
+.tag-toggle .icon { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform .16s ease; }
+.tag-toggle[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.tag-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.tag-toggle:focus-visible, .tag-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .tag-toggle:hover { border-color: var(--ink); color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .tag-toggle .icon { transition: none; } }
+.tag-row td { background: var(--surface-soft); }
+.tag-row .col-host { padding-left: 30px; }
+.host-table .tag-row .tag-link { color: var(--ink); }
+.host-table .tag-row.quiet .tag-link { color: var(--muted); }
+.tag-phone-meta { display: none; }
+.tag-more {
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
+	font-size: var(--fs-small);
+	cursor: pointer;
+}
+.tag-more-row td { padding-left: 30px; }
+@media (hover: hover) { .tag-more:hover { text-decoration: underline; } }
+/* T-1: 44 px hit areas below 75rem, widened by ::before so that the rows
+   keep their height and the controls look as on the desktop */
+@media (max-width: 74.99rem) {
+	.tag-toggle, .tag-more { position: relative; }
+	.tag-toggle::before, .tag-more::before { content: ""; position: absolute; top: -13px; right: -6px; bottom: -13px; left: -6px; }
+}
+/* Phone: count and age below the tag, in the first column */
+@media (max-width: 44.99rem) {
+	.tag-phone-meta { display: block; }
+	.tag-row .col-host { padding-left: 20px; }
+	.tag-more-row td { padding-left: 20px; }
+}
+
 /* Live view */
 .live-filter { grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1.6fr) auto; }
 .live-bar { border-top: 0; border-bottom: 1px solid var(--line); }

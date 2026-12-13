@@ -133,6 +133,42 @@ func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
 	return hosts, rows.Err()
 }
 
+// HostTag is one tag (service) of a host, from host_tags.
+type HostTag struct {
+	Tag          string // "" for messages without tag
+	FirstSeen    time.Time
+	LastSeen     time.Time
+	MessageCount int64
+}
+
+// HostTags returns the tags of every host, most recently seen first.
+func (s *Store) HostTags(ctx context.Context) (map[string][]HostTag, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `
+		SELECT hostname, tag, first_seen, last_seen, message_count
+		FROM host_tags ORDER BY hostname, last_seen DESC, tag`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tags := map[string][]HostTag{}
+	for rows.Next() {
+		var hostname string
+		var t HostTag
+		var first, last int64
+		if err := rows.Scan(&hostname, &t.Tag, &first, &last, &t.MessageCount); err != nil {
+			return nil, err
+		}
+		t.FirstSeen = time.UnixMilli(first).UTC()
+		t.LastSeen = time.UnixMilli(last).UTC()
+		tags[hostname] = append(tags[hostname], t)
+	}
+	return tags, rows.Err()
+}
+
 // LatestID returns the id of the newest message, 0 if the table is empty.
 func (s *Store) LatestID(ctx context.Context) (int64, error) {
 	db, err := s.conn(ctx)

@@ -300,7 +300,7 @@ func MessagesPage(meta PageMeta, view MessagesView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\" placeholder=\"exact tag\" autocomplete=\"off\" spellcheck=\"false\"></label> <label class=\"field\"><span>Search</span> <input type=\"search\" name=\"q\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\" placeholder=\"exact tag, - for none\" autocomplete=\"off\" spellcheck=\"false\"></label> <label class=\"field\"><span>Search</span> <input type=\"search\" name=\"q\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

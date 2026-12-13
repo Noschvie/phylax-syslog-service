@@ -122,10 +122,12 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	assertContains(t, body,
 		`<th class="col-device" data-sort-type="text"><button type="button" class="sort-btn">DEVICE NAME</button></th>`,
 		// The device name links to the same messages as the hostname (M-7).
-		`<td class="col-host" data-sort="tasmota-A1B2C3"><a href="/messages?host=tasmota-A1B2C3&amp;range=15m">tasmota-A1B2C3</a></td><td class="col-device"><a href="/messages?host=tasmota-A1B2C3&amp;range=15m">Garden Control</a></td>`,
+		`<td class="col-host" data-sort="tasmota-A1B2C3"><a href="/messages?host=tasmota-A1B2C3&amp;range=15m">tasmota-A1B2C3</a> <span class="tag-label">tasmota</span> </td><td class="col-device"><a href="/messages?host=tasmota-A1B2C3&amp;range=15m">Garden Control</a></td>`,
 		`<td class="col-device"><a href="/messages?host=192.168.1.30&amp;range=15m">Old Display</a></td>`,
 		// A host without a device name: a dash, no link.
-		`<td class="col-host" data-sort="router"><a href="/messages?host=router&amp;range=15m">router</a></td><td class="col-device">–</td>`,
+		`data-tag-toggle="router"><svg`, `</button></td><td class="col-device">–</td>`,
+		// tag rows keep the device column, empty
+		`aria-label="Messages of router with tag dnsmasq">dnsmasq</a> <span class="cell-sub tag-phone-meta">1 message · 20 min ago</span></td><td class="col-device"></td>`,
 	)
 
 	_, body = get(t, h, "/messages?host=tasmota-A1B2C3")

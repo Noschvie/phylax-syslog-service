@@ -96,7 +96,9 @@ func TestHostsPage(t *testing.T) {
 		"192.168.1.22",
 		"Active",
 		// sortable columns (#134): the server order is marked, cells carry raw sort keys
-		`<table class="message-table host-table" data-sortable>`,
+		`<table class="message-table host-table" data-sortable data-sort-groups>`,
+		// one tbody per host, so that sorting keeps a host's tag rows with it (#183)
+		`<tbody class="host-group" data-hostname="nas">`,
 		`<th data-sort-type="number" data-sort-first="descending" aria-sort="descending"><button type="button" class="sort-btn">LAST SEEN`,
 		`<th class="num" data-sort-type="number" data-sort-first="descending"><button type="button" class="sort-btn">MESSAGES</button></th>`,
 		`<td class="num" data-sort="`,

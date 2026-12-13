@@ -228,7 +228,7 @@ test('navigation, filters and message detail', async ({ page }) => {
   await expect(page.locator('tr.current')).toHaveCount(1);
 
   await nav(page, 'Hosts').click();
-  await expect(page.locator('.host-table tbody tr')).toHaveCount(6);
+  await expect(page.locator('.host-table tbody tr.host-row')).toHaveCount(6);
   await page.getByRole('link', { name: 'kitchen-display' }).click();
   await expect(page).toHaveURL(/\/messages\?host=kitchen-display&range=15m$/);
   await expect(page.getByLabel('Time range')).toHaveValue('15m');
@@ -733,7 +733,8 @@ test('hosts: sort the list by clicking a column header', async ({ page }) => {
   const header = (name) => table.locator('thead th').filter({ hasText: name });
   const column = (name) =>
     header(name).evaluate((th) =>
-      Array.from(th.closest('table').tBodies[0].rows, (row) => {
+      // one tbody per host (#183): the host rows, not the tag rows
+      Array.from(th.closest('table').querySelectorAll('tbody > tr.host-row'), (row) => {
         const cell = row.cells[th.cellIndex];
         return cell.dataset.sort ?? cell.textContent.trim();
       }),
@@ -792,7 +793,7 @@ test('hosts: the device name opens the messages of its host', async ({ page }) =
   await header.getByRole('button').click();
   await expect(header).toHaveAttribute('aria-sort', 'ascending');
   const names = await header.evaluate((th) =>
-    Array.from(th.closest('table').tBodies[0].rows, (row) =>
+    Array.from(th.closest('table').querySelectorAll('tbody > tr.host-row'), (row) =>
       row.cells[th.cellIndex].textContent.trim(),
     ),
   );
