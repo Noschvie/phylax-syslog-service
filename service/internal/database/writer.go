@@ -760,6 +760,10 @@ func refreshHostTagsFirstSeen(ctx context.Context, db *sql.DB, since int64, wher
 	return err
 }
 
+const retentionDeleteQuery = `DELETE FROM messages WHERE id IN (
+	SELECT id FROM messages WHERE received_at < ? ORDER BY received_at LIMIT %d
+)`
+
 // cleanup deletes messages older than SYSLOG_DB_RETENTION_DAYS and
 // message_stats_history buckets older than SYSLOG_STATS_RETENTION_DAYS. Each
 // part runs only if its retention is enabled (> 0).
@@ -777,13 +781,18 @@ func (w *Writer) cleanup(now time.Time) error {
 
 	if w.retentionDays > 0 {
 		olderThan := now.Add(-time.Duration(w.retentionDays) * dayMs)
-		n, err := w.deleteInBatches(db,
-			`DELETE FROM messages WHERE id IN (
-				SELECT id FROM messages WHERE received_at < ? ORDER BY id LIMIT %d
-			)`, olderThan.UnixMilli())
+		n, err := w.deleteInBatches(db, retentionDeleteQuery, olderThan.UnixMilli())
 		deleted = n
 		metrics.DBRowsDeleted.Add(float64(deleted))
 		if err != nil {
+			if deleted > 0 {
+				if refreshErr := refreshHostTagsFirstSeen(context.WithoutCancel(w.ctx), db, math.MinInt64,
+					"first_seen < ?", olderThan.UnixMilli()); refreshErr != nil {
+					w.logger.Error("Failed to update first seen of host tags after failed retention",
+						"err", refreshErr,
+						"deleted", deleted)
+				}
+			}
 			w.recordError(&w.lastRetentionError, err)
 			w.logger.Error("Failed to delete old messages",
 				"err", err,
