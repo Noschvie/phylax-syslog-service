@@ -27,7 +27,7 @@ import (
 
 const (
 	ApplicationID      = 0x50484c58 // "PHLX" as 32-bit integer
-	SchemaVersion      = 5
+	SchemaVersion      = 6
 	MaxPendingRows     = 100000
 	RetentionBatchSize = 5000
 
@@ -83,6 +83,19 @@ type HostRow struct {
 	LastSeen     int64
 	Count        int
 	LastSeverity *int
+}
+
+// hostTagKey identifies a host_tags row; Tag is "" for messages without tag.
+type hostTagKey struct {
+	Hostname string
+	Tag      string
+}
+
+// hostTagRow aggregates the messages of one host and tag in a batch.
+type hostTagRow struct {
+	FirstSeen int64
+	LastSeen  int64
+	Count     int
 }
 
 // ErrorRecord tracks the last error
@@ -243,6 +256,7 @@ func (w *Writer) Flush() (int, error) {
 	}
 
 	hosts := make(map[string]*HostRow)
+	tags := make(map[hostTagKey]*hostTagRow)
 	for _, row := range rows {
 		if _, err := tx.Exec(
 			`INSERT INTO messages
@@ -274,6 +288,18 @@ func (w *Writer) Flush() (int, error) {
 				LastSeverity: row.Severity,
 			}
 		}
+
+		key := hostTagKey{Hostname: row.Hostname}
+		if row.Tag != nil {
+			key.Tag = *row.Tag
+		}
+		if tag := tags[key]; tag != nil {
+			tag.FirstSeen = min(tag.FirstSeen, row.ReceivedAt)
+			tag.LastSeen = max(tag.LastSeen, row.ReceivedAt)
+			tag.Count++
+		} else {
+			tags[key] = &hostTagRow{FirstSeen: row.ReceivedAt, LastSeen: row.ReceivedAt, Count: 1}
+		}
 	}
 
 	for _, host := range hosts {
@@ -291,6 +317,24 @@ func (w *Writer) Flush() (int, error) {
 			w.recordError(&w.lastWriteError, err)
 			w.restoreRows(rows)
 			w.logger.Error("Failed to upsert host", "err", err)
+			return 0, err
+		}
+	}
+
+	for key, tag := range tags {
+		if _, err := tx.Exec(
+			`INSERT INTO host_tags (hostname, tag, first_seen, last_seen, message_count)
+			 VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT (hostname, tag) DO UPDATE SET
+			   first_seen    = min(first_seen, excluded.first_seen),
+			   last_seen     = max(last_seen, excluded.last_seen),
+			   message_count = message_count + excluded.message_count`,
+			key.Hostname, key.Tag, tag.FirstSeen, tag.LastSeen, tag.Count); err != nil {
+			tx.Rollback()
+			metrics.DBWriteErrors.Inc()
+			w.recordError(&w.lastWriteError, err)
+			w.restoreRows(rows)
+			w.logger.Error("Failed to upsert host tag", "err", err)
 			return 0, err
 		}
 	}
@@ -428,6 +472,12 @@ func (w *Writer) migrate() (int, int, error) {
 		if _, err := conn.ExecContext(context.Background(), schema); err != nil {
 			conn.ExecContext(context.Background(), "ROLLBACK")
 			return from, SchemaVersion, fmt.Errorf("migration to schema version %d failed: %w", v, err)
+		}
+		if v == 6 && !isNew {
+			if err := w.backfillHostTags(context.Background(), conn); err != nil {
+				conn.ExecContext(context.Background(), "ROLLBACK")
+				return from, SchemaVersion, fmt.Errorf("migration to schema version %d failed: %w", v, err)
+			}
 		}
 
 		if _, err := conn.ExecContext(context.Background(), fmt.Sprintf("PRAGMA user_version = %d", v)); err != nil {
@@ -618,7 +668,96 @@ CREATE TRIGGER messages_host_count_delete AFTER DELETE ON messages BEGIN
 END;
 `
 	}
+	if version == 6 {
+		// Messages per host and tag; the tag is "" for messages without tag.
+		// The writer adds each batch (one upsert per host and tag); the delete
+		// trigger subtracts every deleted message in the same transaction
+		// (retention, Delete messages, Remove host) and removes a row whose
+		// count drops to 0. The migration fills the table in Go
+		// (backfillHostTags): a GROUP BY over messages would sort all rows.
+		return `
+CREATE TABLE host_tags (
+  hostname      TEXT    NOT NULL,
+  tag           TEXT    NOT NULL,
+  first_seen    INTEGER NOT NULL,
+  last_seen     INTEGER NOT NULL,
+  message_count INTEGER NOT NULL,
+  PRIMARY KEY (hostname, tag)
+) WITHOUT ROWID;
+
+CREATE TRIGGER messages_host_tags_delete AFTER DELETE ON messages BEGIN
+  UPDATE host_tags SET message_count = message_count - 1
+   WHERE hostname = old.hostname AND tag = coalesce(old.tag, '');
+  DELETE FROM host_tags
+   WHERE hostname = old.hostname AND tag = coalesce(old.tag, '') AND message_count <= 0;
+END;
+`
+	}
 	return ""
+}
+
+// backfillHostTags fills host_tags from the stored messages in one sequential
+// pass over the table, aggregating in memory (one entry per host and tag), so
+// that the migration does not sort all messages for a GROUP BY. It runs in the
+// transaction of the migration and logs its duration.
+func (w *Writer) backfillHostTags(ctx context.Context, conn *sql.Conn) error {
+	start := time.Now()
+	rows, err := conn.QueryContext(ctx,
+		`SELECT hostname, coalesce(tag, ''), received_at FROM messages NOT INDEXED`)
+	if err != nil {
+		return err
+	}
+	tags := make(map[hostTagKey]*hostTagRow)
+	scanned := 0
+	for rows.Next() {
+		var key hostTagKey
+		var receivedAt int64
+		if err := rows.Scan(&key.Hostname, &key.Tag, &receivedAt); err != nil {
+			rows.Close()
+			return err
+		}
+		scanned++
+		if tag := tags[key]; tag != nil {
+			tag.FirstSeen = min(tag.FirstSeen, receivedAt)
+			tag.LastSeen = max(tag.LastSeen, receivedAt)
+			tag.Count++
+		} else {
+			tags[key] = &hostTagRow{FirstSeen: receivedAt, LastSeen: receivedAt, Count: 1}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for key, tag := range tags {
+		if _, err := conn.ExecContext(ctx,
+			`INSERT INTO host_tags (hostname, tag, first_seen, last_seen, message_count) VALUES (?, ?, ?, ?, ?)`,
+			key.Hostname, key.Tag, tag.FirstSeen, tag.LastSeen, tag.Count); err != nil {
+			return err
+		}
+	}
+	w.logger.Info("Host tags filled from stored messages",
+		"messages", scanned,
+		"hostTags", len(tags),
+		"durationMs", durationMs(time.Since(start)))
+	return nil
+}
+
+// refreshHostTagsFirstSeen sets first_seen of the host_tags rows selected by
+// where (with args) to the oldest stored message of that host and tag, after
+// older messages were deleted. The subquery walks the host's messages in the
+// order of received_at (index messages_hostname_received_at_severity) from
+// since on and stops at the first message with the tag. A row without stored
+// messages keeps its value; the delete trigger has removed such rows anyway.
+func refreshHostTagsFirstSeen(ctx context.Context, db *sql.DB, since int64, where string, args ...any) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE host_tags SET first_seen = coalesce((
+		   SELECT received_at FROM messages
+		    WHERE hostname = host_tags.hostname AND received_at >= ?
+		      AND coalesce(tag, '') = host_tags.tag
+		    ORDER BY received_at LIMIT 1), first_seen)
+		 WHERE `+where, append([]any{since}, args...)...)
+	return err
 }
 
 // cleanup deletes messages older than SYSLOG_DB_RETENTION_DAYS and
@@ -653,6 +792,20 @@ func (w *Writer) cleanup(now time.Time) error {
 			return err
 		}
 		attrs = append(attrs, "olderThan", olderThan)
+
+		// Messages older than the cutoff are gone: rows whose first_seen lies
+		// before it move to their oldest remaining message.
+		if deleted > 0 {
+			cutoff := olderThan.UnixMilli()
+			if err := refreshHostTagsFirstSeen(w.ctx, db, cutoff, "first_seen < ?", cutoff); err != nil {
+				w.recordError(&w.lastRetentionError, err)
+				w.logger.Error("Failed to update first seen of host tags",
+					"err", err,
+					"deleted", deleted,
+					"durationMs", durationMs(time.Since(start)))
+				return err
+			}
+		}
 	}
 
 	if w.statsRetentionDays > 0 {
@@ -864,6 +1017,20 @@ func (w *Writer) DeleteHostMessagesProgress(ctx context.Context, hostname string
 
 	defer func() {
 		metrics.DBRowsDeleted.Add(float64(deleted))
+	}()
+	// A cancelled deletion (service shutdown) leaves the newest messages of
+	// the host; host_tags rows whose oldest messages are gone move their
+	// first_seen to the oldest remaining one. After a complete deletion no
+	// row of the host is left (the trigger removed them, rows of messages
+	// arriving afterwards start anew). Also runs when ctx is cancelled.
+	defer func() {
+		if deleted == 0 {
+			return
+		}
+		if err := refreshHostTagsFirstSeen(context.WithoutCancel(ctx), db, math.MinInt64,
+			"hostname = ?", hostname); err != nil {
+			w.logger.Warn("Failed to update first seen of host tags", "hostname", hostname, "err", err)
+		}
 	}()
 	report := func() {
 		if progress != nil {

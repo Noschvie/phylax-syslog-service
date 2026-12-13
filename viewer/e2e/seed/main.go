@@ -96,6 +96,7 @@ func prepare(fixture, target string) error {
 	for _, statement := range []string{
 		"UPDATE messages SET received_at = received_at + ?, timestamp = timestamp + ?",
 		"UPDATE hosts SET first_seen = first_seen + ?, last_seen = last_seen + ?",
+		"UPDATE host_tags SET first_seen = first_seen + ?, last_seen = last_seen + ?",
 	} {
 		if _, err := db.Exec(statement, shift, shift); err != nil {
 			return err
@@ -135,6 +136,12 @@ func insert(target, host string, severity int, text string) error {
 		VALUES (?, '192.168.1.99', ?, ?, 1, ?)
 		ON CONFLICT (hostname) DO UPDATE SET last_seen = excluded.last_seen,
 		  message_count = message_count + 1, last_severity = excluded.last_severity`, host, now, now, severity); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO host_tags (hostname, tag, first_seen, last_seen, message_count)
+		VALUES (?, 'e2e', ?, ?, 1)
+		ON CONFLICT (hostname, tag) DO UPDATE SET last_seen = excluded.last_seen,
+		  message_count = message_count + 1`, host, now, now); err != nil {
 		return err
 	}
 	return tx.Commit()
