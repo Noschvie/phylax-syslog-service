@@ -79,6 +79,20 @@ docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-vie
 docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-viewer-e2e
 ```
 
+**Branch left from an earlier run.** If step 1 fails with *a branch named 'test/viewer-visual-baselines' already exists*, the local branch of an earlier run is still there. Check whether it holds anything that is not in `development`:
+
+```bash
+git fetch -p
+git log --oneline development..test/viewer-visual-baselines         # commits not in development
+git diff --stat development...test/viewer-visual-baselines          # their changes
+```
+
+- Nothing listed: delete it (`-d` refuses if something is not merged) and start step 1 again: `git branch -d test/viewer-visual-baselines`.
+- Commits listed, but no changes in the diff (the earlier pull request was squashed or rebased): delete it with `git branch -D test/viewer-visual-baselines`.
+- Changes that are not in `development`: unfinished work. Keep the branch and use another name for this run, e.g. `test/viewer-visual-baselines-<topic>`.
+
+After the pull request of step 6 is merged, delete the local branch (`git branch -d test/viewer-visual-baselines`), so the next run starts clean.
+
 **File ownership.** `--user "$(id -u):$(id -g)"` runs the container with your user and group, so everything it writes into the mounted checkout belongs to you:
 
 | Path | Written by |
