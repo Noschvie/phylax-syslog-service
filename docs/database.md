@@ -22,14 +22,14 @@ Additional files next to the database while the service runs: `syslog.db-wal` (r
 | Pragma | Value | Meaning |
 | --- | --- | --- |
 | `application_id` | `0x50484C58` (`1346915416`, "PHLX") | Marks the file as a Phylax message store |
-| `user_version` | `5` | Schema version = number of applied migrations |
+| `user_version` | `6` | Schema version = number of applied migrations |
 
 - On start the service creates a new database or applies the missing migrations, each in its own transaction.
 - It refuses a file with another `application_id` (or tables but no id) and a `user_version` newer than it supports. It does not modify such files.
 - A reader checks both pragmas and must not interpret a database with an unknown version.
 - Migrations are only ever added, never changed after a release. A change that breaks readers needs a new version and an updated viewer in the same release.
 
-## Schema (version 5)
+## Schema (version 6)
 
 ### `messages`
 
@@ -116,6 +116,34 @@ Notes on `message_count` and host deletion:
   few million messages on a Raspberry Pi 4 this takes some seconds up to a few
   tens of seconds; it happens once.
 
+### `host_tags`
+
+Messages per host and tag (version 6), so that a host running several services (e.g. `mosquitto` and `smart-irrigation` on `hadersdorf`) shows which of them still sends. Readers do not need a `GROUP BY hostname, tag` over `messages`, which is too expensive on a Raspberry Pi 4 for large hosts.
+
+| Column | Type | Content |
+| --- | --- | --- |
+| `hostname` | `TEXT NOT NULL` | Hostname as in `messages.hostname` |
+| `tag` | `TEXT NOT NULL` | Tag as in `messages.tag`; empty string for messages without tag (`messages.tag` is `NULL` there) |
+| `first_seen` | `INTEGER NOT NULL` | Oldest stored message of this host and tag, Unix milliseconds UTC |
+| `last_seen` | `INTEGER NOT NULL` | Newest message of this host and tag, Unix milliseconds UTC |
+| `message_count` | `INTEGER NOT NULL` | Messages currently stored for this host and tag |
+
+Primary key `(hostname, tag)`, `WITHOUT ROWID`. The column is called `hostname` like in all other tables.
+
+- **Write path:** the writer aggregates each batch in memory and upserts one row per host and tag in the transaction of the batch (`message_count + n`, `first_seen = min`, `last_seen = max`).
+- **Deletion:** the trigger `messages_host_tags_delete` subtracts every deleted message in the same transaction (retention, *Delete messages*, *Remove host*) and removes a row whose count drops to 0. A tag whose messages have all expired disappears; *Delete messages* and *Remove host* leave no row of the host, except for messages that arrived afterwards, whose rows start anew.
+- **`first_seen` after deletions:** the retention run sets `first_seen` of rows older than the cutoff to the oldest remaining message of that host and tag; a cancelled host deletion (service shutdown) does the same for the host. The lookup walks the host's messages by `received_at` (index `messages_hostname_received_at_severity`) and stops at the first message with the tag.
+- **Tag normalization:** done by the parser when the message is received, so `messages.tag` and `host_tags.tag` hold the same value. RFC 3164: the tag is the text before an optional `[pid]` and the `:` (`mosquitto[1234]:` → `mosquitto`); without `:` the message has no tag. RFC 5424: APP-NAME; the nil value `-` means no tag. Messages are not rewritten.
+- **No update trigger.** The service never updates messages; the e2e seed (`viewer/e2e/seed`) shifts `first_seen` and `last_seen` itself, as it does for `hosts`.
+- **Migration 6** fills the table once from the stored messages in one sequential pass, aggregated in memory (a `GROUP BY` would sort all messages), in the transaction of the migration. It logs `Host tags filled from stored messages` with `messages`, `hostTags` and `durationMs`. As with migration 5 the UDP receiver starts only afterwards, so syslog messages sent meanwhile are lost.
+
+Example: services of a host, the silent ones last.
+
+```sql
+SELECT tag, message_count, datetime(last_seen / 1000, 'unixepoch', 'localtime')
+  FROM host_tags WHERE hostname = 'hadersdorf' ORDER BY last_seen DESC;
+```
+
 ### `message_stats_hourly`
 
 Message counts per hour, host and severity (version 3), so that the overview of the viewer does not read the messages of the last 24 h. Triggers on `messages` keep it in sync: `messages_stats_insert` increments, `messages_stats_delete` decrements and removes a row whose count drops to 0, `messages_stats_update` moves a message when `received_at`, `hostname` or `severity` change (the service never updates messages; the e2e seed does). The migration fills the table from the existing messages.
@@ -166,6 +194,7 @@ SELECT bucket, sum(count),
 - Free pages are returned with `PRAGMA incremental_vacuum` (the database is created with `auto_vacuum = INCREMENTAL`).
 - Every run logs one info line, also when nothing expired (`No expired messages` or `Deleted expired messages`, by the number of deleted messages), with `deleted`, `olderThan` (message retention on), `statsDeleted` and `statsOlderThan` (statistics retention on) and `durationMs` (including the vacuum).
 - `hosts` keeps all hosts and their total counts.
+- `host_tags` keeps only host and tag pairs with stored messages (see above).
 - Size: roughly 400–500 bytes per message including indexes and full-text index. 100,000 messages per day ≈ 45 MB per day, ≈ 650 MB with 14 days retention. On a Raspberry Pi an SSD is recommended over an SD card.
 - Measurements on a Raspberry Pi 4 (overview queries, retention rate, load profile) and notes for a later PostgreSQL / TimescaleDB discussion: [analysis/database-performance-2026-12.md](analysis/database-performance-2026-12.md).
 
@@ -182,6 +211,7 @@ sqlite3 -readonly volumes/data/syslog.db
 
 sqlite> SELECT hostname, message_count, datetime(last_seen / 1000, 'unixepoch', 'localtime') FROM hosts ORDER BY last_seen DESC;
 sqlite> SELECT datetime(received_at / 1000, 'unixepoch', 'localtime'), hostname, severity, message FROM messages ORDER BY id DESC LIMIT 20;
+sqlite> SELECT hostname, tag, message_count, datetime(last_seen / 1000, 'unixepoch', 'localtime') FROM host_tags ORDER BY hostname, last_seen DESC;
 ```
 
 ## Contract Fixture

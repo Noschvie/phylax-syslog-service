@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- **Messages per host and tag** (#182, service part; the hosts list follows in a separate issue): schema version 6 adds the table `host_tags` (`hostname`, `tag`, `first_seen`, `last_seen`, `message_count`), so it is visible which service of a host still sends (e.g. `mosquitto` and `smart-irrigation` on `hadersdorf`) without a `GROUP BY` over all messages. The writer upserts one row per host and tag and batch; the trigger `messages_host_tags_delete` subtracts deleted messages in the same transaction (retention, *Delete messages*, *Remove host*) and removes rows that drop to 0; the retention moves `first_seen` to the oldest remaining message. Messages without tag are counted under the empty tag. Tags keep the normalization of the parser (RFC 3164 without `[pid]` and `:`, RFC 5424 APP-NAME, `-` = no tag); stored messages are not rewritten. No visible change in the viewer. **Migration:** viewer and service must be updated together; an older viewer refuses schema version 6. The migration reads all stored messages once in the transaction of the migration and logs `Host tags filled from stored messages` with its duration; meanwhile the UDP port is not yet open and syslog messages are lost. Details: `docs/database.md`, section `host_tags`.
+
 ### Fixed
 - **Error and host filters no longer time out on large databases**: with few matches in the selected time range (for example *errors or worse* in the last 24 hours, or a quiet host), the message list walked the whole messages table backwards by id and failed with *Query failed* after the 5-second query timeout. The viewer now estimates the number of matches from `message_stats_hourly` and, for at most 20,000 matches, reads them through the severity or hostname index instead. Lists without these filters, full-text search and facility or tag filters are read as before. Viewer only; no schema change.
 
