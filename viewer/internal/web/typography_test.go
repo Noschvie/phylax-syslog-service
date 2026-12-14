@@ -173,7 +173,32 @@ func TestDatesAndCountsUsePageFontAndTabularNumerals(t *testing.T) {
 		if !strings.Contains(body, "font-variant-numeric: tabular-nums") {
 			t.Errorf("%s does not use tabular numerals", selector)
 		}
+		// TasmoFleet design-system.md: a date and a count are the page font
+		// at weight 500. The status bar detail stays 400 like the rest of the
+		// bar; the pending counter of the live view is 600 (warning tone).
+		want := "500"
+		switch selector {
+		case ".status-db .status-detail":
+			continue
+		case ".live-pending":
+			want = "600"
+		}
+		if got := ruleWeight(body); got != want {
+			t.Errorf("%s has weight %q, want %s", selector, got, want)
+		}
 	}
+}
+
+// ruleWeight returns the font weight a rule body sets, from font-weight or
+// the font shorthand, or "" if it sets none.
+func ruleWeight(body string) string {
+	if m := regexp.MustCompile(`font-weight\s*:\s*(\d+)`).FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	if m := regexp.MustCompile(`(?:^|[;\s])font\s*:\s*(\d{3})\s`).FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func TestTechnicalContentKeepsMonospace(t *testing.T) {
