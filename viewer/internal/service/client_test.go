@@ -42,6 +42,43 @@ func TestHealthReadsOkAndFailReports(t *testing.T) {
 	}
 }
 
+func TestSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		valid      bool
+	}{
+		{"settings", `{"dbRetentionDays":14,"statsRetentionDays":7}`, 200, true},
+		{"unlimited", `{"dbRetentionDays":0,"statsRetentionDays":0}`, 200, true},
+		{"database disabled", `{"dbRetentionDays":null,"statsRetentionDays":null}`, 200, true},
+		{"old service", "", 404, false},
+		{"bad json", `invalid`, 200, false},
+		{"null", `null`, 200, false},
+		{"negative", `{"statsRetentionDays":-1}`, 200, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/settings" || r.Method != http.MethodGet {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			settings, err := New(server.URL).Settings(context.Background())
+			if (err == nil) != tc.valid {
+				t.Fatalf("settings %+v, error %v", settings, err)
+			}
+			if tc.name == "settings" && (settings.DBRetentionDays == nil || *settings.DBRetentionDays != 14 || settings.StatsRetentionDays == nil || *settings.StatsRetentionDays != 7) {
+				t.Errorf("settings %+v", settings)
+			}
+		})
+	}
+	if _, err := New("").Settings(context.Background()); err == nil {
+		t.Error("unconfigured client must fail")
+	}
+}
+
 func TestHealthErrors(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -50,7 +87,6 @@ func TestHealthErrors(t *testing.T) {
 	if _, err := New(server.URL).Health(context.Background()); err == nil {
 		t.Error("500 must be an error")
 	}
-
 	invalid := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("OK"))
 	}))

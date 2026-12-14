@@ -126,6 +126,24 @@ func TestContrastOfTokenPairs(t *testing.T) {
 	}
 }
 
+func TestCountsOnlyBarContrast(t *testing.T) {
+	light, dark := themeTokens(t)
+	for name, tokens := range map[string]map[string]string{"light": light, "dark": dark} {
+		for _, color := range []string{"--subtle", "--warn", "--bad"} {
+			fg, bg := tokens[color], tokens["--surface"]
+			blended := "#"
+			for i := 1; i < 7; i += 2 {
+				f, _ := strconv.ParseUint(fg[i:i+2], 16, 8)
+				b, _ := strconv.ParseUint(bg[i:i+2], 16, 8)
+				blended += fmt.Sprintf("%02x", int(math.Round(.8*float64(f)+.2*float64(b))))
+			}
+			if got := contrastRatio(blended, bg); got < 3 {
+				t.Errorf("%s %s counts-only bar contrast %.2f:1, needs 3:1", name, color, got)
+			}
+		}
+	}
+}
+
 // TestContrastTable prints the measured pairs for the test report (go test
 // -run TestContrastTable -v); it checks nothing beyond TestContrastOfTokenPairs.
 func TestContrastTable(t *testing.T) {

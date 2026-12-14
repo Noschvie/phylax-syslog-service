@@ -4,15 +4,215 @@
 package web
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
 
+func TestDatabaseAgeCalendarDays(t *testing.T) {
+	location := mustVienna(t)
+	for _, tc := range []struct {
+		name        string
+		oldest, now time.Time
+		limit       *int
+		want        string
+	}{
+		{"spring 23 hours", time.Date(2026, 3, 28, 12, 0, 0, 0, location), time.Date(2026, 3, 30, 12, 0, 0, 0, location), nil, "3 days since 28.03.2026"},
+		{"autumn 25 hours", time.Date(2026, 10, 24, 12, 0, 0, 0, location), time.Date(2026, 10, 26, 12, 0, 0, 0, location), nil, "3 days since 24.10.2026"},
+		{"same local day", time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC), time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC), nil, "1 day since 02.12.2026"},
+		{"retention", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 13, 12, 0, 0, 0, location), intPtr(14), "13 / 14 days since 01.12.2026"},
+		{"unlimited", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 1, 13, 0, 0, 0, location), intPtr(0), "1 day since 01.12.2026"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := OverviewView{Overview: store.Overview{Oldest: tc.oldest}, Updated: tc.now, location: location, DBRetentionDays: tc.limit}
+			if got := v.DatabaseAge(); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func intPtr(n int) *int { return &n }
+
+func TestDailyChartRetentionMarker(t *testing.T) {
+	location := mustVienna(t)
+	first := time.Date(2026, 3, 28, 0, 0, 0, 0, location)
+	days := []store.DayCount{{Day: first, Total: 3}, {Day: first.AddDate(0, 0, 1), Total: 4}, {Day: first.AddDate(0, 0, 2), Total: 5}}
+	for _, tc := range []struct {
+		name       string
+		oldest     time.Time
+		marker     bool
+		x          float64
+		countsOnly int
+	}{
+		{"before chart", first.Add(-time.Second), false, 0, 0},
+		{"first day", first.Add(time.Hour), true, 0, 0},
+		{"last day", days[2].Day.Add(time.Hour), true, 320, 2},
+		{"absent", time.Time{}, false, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chart := newDailyChart(days, tc.oldest)
+			if chart.HasMarker != tc.marker || chart.MarkerX != tc.x {
+				t.Errorf("marker = %v at %v", chart.HasMarker, chart.MarkerX)
+			}
+			for i, bar := range chart.Bars {
+				if bar.CountsOnly != (i < tc.countsOnly) {
+					t.Errorf("bar %d counts only = %v", i, bar.CountsOnly)
+				}
+			}
+			var b bytes.Buffer
+			if err := dailyChart(chart).Render(context.Background(), &b); err != nil {
+				t.Fatal(err)
+			}
+			if err := dailyTable(chart).Render(context.Background(), &b); err != nil {
+				t.Fatal(err)
+			}
+			body := b.String()
+			if tc.marker {
+				assertContains(t, body, "messages kept from here", fmt.Sprintf(`x1="%.1f" x2="%.1f"`, tc.x, tc.x))
+			} else if strings.Contains(body, "retention-marker") {
+				t.Error("unexpected marker")
+			}
+			if strings.Count(body, `counts-hint`) != tc.countsOnly {
+				t.Errorf("table counts-only hints: %s", body)
+			}
+			if strings.Count(body, `class="day-bar counts-only"`) != tc.countsOnly {
+				t.Errorf("chart counts-only bars: %s", body)
+			}
+		})
+	}
+}
+
+func TestSettingsCacheDoesNotWaitAndExpires(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		fmt.Fprint(w, `{"dbRetentionDays":14,"statsRetentionDays":7}`)
+	}))
+	defer server.Close()
+	h := &handler{Dependencies: Dependencies{Service: service.New(server.URL), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}}
+	if got := h.retentionSettings(); got.DBRetentionDays != nil {
+		t.Fatal("initial request should not wait for settings")
+	}
+	<-started
+	if got := h.retentionSettings(); got.DBRetentionDays != nil || calls.Load() != 1 {
+		t.Fatal("concurrent request did not reuse pending refresh")
+	}
+	close(release)
+	waitSettings(t, h)
+	got := h.retentionSettings()
+	if got.DBRetentionDays == nil || *got.DBRetentionDays != 14 || got.StatsRetentionDays == nil || *got.StatsRetentionDays != 7 {
+		t.Fatalf("settings: %+v", got)
+	}
+	if calls.Load() != 1 {
+		t.Fatal("settings were not cached")
+	}
+	h.settingsMu.Lock()
+	h.settingsExpires = time.Now().Add(-time.Second)
+	h.settingsMu.Unlock()
+	h.retentionSettings()
+	waitSettings(t, h)
+	if calls.Load() != 2 {
+		t.Fatalf("requests after expiration: %d", calls.Load())
+	}
+}
+
+func waitSettings(t *testing.T, h *handler) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.settingsMu.Lock()
+		loading := h.settingsLoading
+		h.settingsMu.Unlock()
+		if !loading {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("settings refresh did not finish")
+}
+
+func TestSettingsTimeoutAndMissingService(t *testing.T) {
+	h := &handler{}
+	if got := h.retentionSettings(); got.DBRetentionDays != nil || got.StatsRetentionDays != nil {
+		t.Fatalf("unconfigured settings: %+v", got)
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	h = &handler{Dependencies: Dependencies{Service: service.New(server.URL), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}}
+	h.retentionSettings()
+	waitSettings(t, h)
+	if got := h.retentionSettings(); got.DBRetentionDays != nil || got.StatsRetentionDays != nil || calls.Load() != 1 {
+		t.Fatalf("failed refresh should be cached without settings: %+v, %d calls", got, calls.Load())
+	}
+}
+
+func TestOverviewRetentionSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, response string
+		status, days   int
+		limit          string
+	}{
+		{"short history", `{"dbRetentionDays":14,"statsRetentionDays":7}`, 200, 7, " / 14 days"},
+		{"one day", `{"dbRetentionDays":14,"statsRetentionDays":1}`, 200, 1, " / 14 days"},
+		{"long history", `{"dbRetentionDays":14,"statsRetentionDays":400}`, 200, 31, " / 14 days"},
+		{"unlimited", `{"dbRetentionDays":0,"statsRetentionDays":0}`, 200, 31, ""},
+		{"database disabled", `{"dbRetentionDays":null,"statsRetentionDays":null}`, 200, 31, ""},
+		{"unavailable", "", 500, 31, ""},
+		{"missing fields", `{}`, 200, 31, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.response)
+			}))
+			defer server.Close()
+			h := &handler{Dependencies: Dependencies{Service: service.New(server.URL), Store: fixtureStore(t), Location: mustVienna(t), Now: func() time.Time { return fixtureNow }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}}
+			h.retentionSettings()
+			waitSettings(t, h)
+			rec := httptest.NewRecorder()
+			h.overview(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+			body := rec.Body.String()
+			unit := "DAYS"
+			if tc.days == 1 {
+				unit = "DAY"
+			}
+			assertContains(t, body, fmt.Sprintf("LAST %d %s", tc.days, unit))
+			if count := strings.Count(body, `data-day=`); count != tc.days {
+				t.Errorf("got %d bars, want %d", count, tc.days)
+			}
+			if tc.limit != "" && !strings.Contains(body, tc.limit) {
+				t.Errorf("missing limit %s", tc.limit)
+			}
+			if tc.limit == "" && strings.Contains(body, " / 14 days") {
+				t.Error("unexpected limit")
+			}
+		})
+	}
+}
 func TestOverviewShowsMessagesPerDay(t *testing.T) {
 	resp, body := get(t, newTestHandler(t, fixtureStore(t), nil), "/")
 	if resp.StatusCode != http.StatusOK {

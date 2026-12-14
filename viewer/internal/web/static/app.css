@@ -575,8 +575,15 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 /* Messages per day: stacked from the bottom errors, warnings, the rest; a
    day before the start of the statistics is a faint full-height column, so
    it is not mistaken for a day without messages (a line on the axis). */
-.chart .bar-other { fill: var(--subtle); opacity: .55; }
+.chart .bar-other { fill: var(--subtle); }
 .chart .bar-warnings { fill: var(--warn); }
+.chart .counts-only .bar-other, .chart .counts-only .bar-warnings, .chart .counts-only .bar-errors { opacity: .8; }
+.retention-label { display: flex; height: 18px; margin-top: 12px; color: var(--muted); font-size: var(--fs-small); }
+.retention-slot { position: relative; flex: 1 1 0; min-width: 0; }
+.retention-label span { position: absolute; left: 0; white-space: nowrap; }
+.retention-label span.align-right { transform: translateX(-100%); }
+.retention-label + .daily-chart { margin-top: 3px; }
+.chart .retention-marker { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 2; pointer-events: none; }
 .chart .bar-nodata { fill: var(--line); opacity: .45; }
 .chart .bar-hit { fill: transparent; }
 .chart a.day-bar { cursor: pointer; }
@@ -584,11 +591,11 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .chart a.day-bar:focus-visible .bar-hit { fill: var(--accent-soft); }
 @media (hover: hover) { .chart a.day-bar:hover .bar-hit { fill: var(--accent-soft); } }
 .chart a.day-bar:focus-visible .bar-hit { stroke: var(--accent); stroke-width: 2; }
-.chart-axis.days { grid-template-columns: repeat(31, minmax(0, 1fr)); }
+.chart-axis.days { display: flex; }
 /* day labels centred under their bar, overflowing to both sides */
-.chart-axis.days span { display: flex; justify-content: center; }
+.chart-axis.days span { display: flex; flex: 1 1 0; min-width: 0; justify-content: center; }
 .legend-swatch.warnings { background: var(--warn); }
-.legend-swatch.other { background: var(--subtle); opacity: .55; }
+.legend-swatch.other { background: var(--subtle); }
 .legend-swatch.nodata { background: var(--line); }
 .daily-table { margin-top: 10px; font-size: var(--fs-meta); }
 .daily-table > summary { width: fit-content; color: var(--muted); cursor: pointer; }
@@ -600,6 +607,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .day-table tbody th { font-family: var(--font-mono); }
 .day-table .num { text-align: right; font-family: var(--font-mono); }
 .day-table .muted { color: var(--subtle); }
+.day-table .counts-hint { color: var(--muted); }
 .day-table a { color: var(--ink); }
 @media (hover: hover) { .day-table a:hover { color: var(--accent); } }
 
