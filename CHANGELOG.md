@@ -14,6 +14,7 @@ Unreleased
 
 ### Changed
 - **Dates and counts use the page font** (#196): viewer dates and counts now use Geist with tabular numerals where alignment matters; log messages, IDs, addresses, tags and other technical content remain in Geist Mono.
+- **Dates and counts at weight 500, chart labels darker** (follow-up to #196): as in TasmoFleet, dates and counts in the page font use weight 500, which keeps them as legible as the former Geist Mono at small sizes; the status bar detail stays 400, the pending counter of the live view 600. The axis labels of both charts are 12 px instead of 11.5 px, and they and the chart maximum use the secondary text colour (`--muted`, 7.85:1 in light) instead of `--subtle`.
 
 ### Fixed
 - **Retention no longer scans the messages table when few or no messages have expired** (#182): batches are selected in received-time order through the existing index instead of walking by ID. This reduces the time the database writer is blocked during retention. If a batch fails after earlier batches committed, `host_tags.first_seen` is also refreshed from the messages that remain. No schema or normal log format change.

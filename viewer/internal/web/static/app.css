@@ -569,8 +569,8 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .chart .bar-errors { fill: var(--bad); }
 .chart .bar-empty { fill: var(--line); }
 .chart .axis { stroke: var(--line); stroke-width: 1; }
-.chart-axis { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); margin-top: 4px; color: var(--subtle); font: 400 var(--fs-badge) var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.chart-max { color: var(--subtle); font: 400 var(--fs-small) var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.chart-axis { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); margin-top: 4px; color: var(--muted); font: 500 var(--fs-small) var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-max { color: var(--muted); font: 500 var(--fs-small) var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
 .chart-legend { display: flex; gap: 14px; margin-top: 6px; color: var(--muted); font-size: var(--fs-small); }
 .legend-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--accent); }
 .legend-swatch.errors { background: var(--bad); }
@@ -607,8 +607,8 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .day-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
 .day-table th, .day-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
 .day-table thead th { color: var(--muted); font-size: var(--fs-small); font-weight: 500; }
-.day-table tbody th { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
-.day-table .num { text-align: right; font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.day-table tbody th { font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
+.day-table .num { text-align: right; font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 .day-table .muted { color: var(--subtle); }
 .day-table .counts-hint { color: var(--muted); }
 .day-table a { color: var(--ink); }
@@ -628,11 +628,11 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
 .host-list li:last-child { border-bottom: 0; }
 .host-list a { min-width: 0; overflow: hidden; color: var(--ink); font-family: var(--font-mono), monospace; text-overflow: ellipsis; white-space: nowrap; }
-.host-list a.count-summary { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.host-list a.count-summary { font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .host-list a:hover { color: var(--accent); } }
 .host-label { display: flex; flex-direction: column; min-width: 0; }
 .host-device { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
-.host-count { flex: 0 0 auto; color: var(--muted); font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.host-count { flex: 0 0 auto; color: var(--muted); font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 .host-errors { color: var(--bad); }
 .empty-hint { margin: 10px 0 0; color: var(--subtle); font-size: var(--fs-meta); }
 
@@ -709,7 +709,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .message-table td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .message-table tr:last-child td { border-bottom: 0; }
 @media (hover: hover) { .message-table tbody tr:hover { background: var(--surface-soft); } }
-.col-time { color: var(--muted); font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.col-time { color: var(--muted); font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .col-host, .col-tag, .col-facility { color: var(--muted); font-family: var(--font-mono), monospace; white-space: nowrap; }
 .col-host a, .col-device a { color: var(--ink); }
 @media (hover: hover) { .col-host a:hover, .col-device a:hover { color: var(--accent); } }
@@ -855,7 +855,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .field-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 12px 0 0; font-size: var(--fs-meta); }
 .field-list dt { color: var(--muted); }
 .field-list dd { margin: 0; color: var(--ink); font-family: var(--font-mono), monospace; overflow-wrap: anywhere; }
-.field-list .date-value { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.field-list .date-value { font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 .field-list dd a { color: var(--ink); }
 @media (hover: hover) { .field-list dd a:hover { color: var(--accent); } }
 .field-note { margin-left: 6px; color: var(--subtle); font-family: var(--font-sans), sans-serif; font-size: var(--fs-small); }
@@ -904,10 +904,10 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
 
 /* Hosts */
-.host-table .num { text-align: right; font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.host-table .col-first-seen { color: var(--muted); font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.host-table .num { text-align: right; font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.host-table .col-first-seen { color: var(--muted); font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cell-sub { display: block; color: var(--subtle); font-size: var(--fs-small); }
-.tag-phone-meta { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.tag-phone-meta { font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 .col-sender { color: var(--muted); font-family: var(--font-mono), monospace; white-space: nowrap; }
 .host-table tr.quiet .col-host a, .host-table tr.quiet .col-device a { color: var(--muted); }
 /* sortable column headers (app.js); the arrow shows the sorted column */
@@ -966,6 +966,7 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 	color: var(--muted);
 	font-family: var(--font-sans), sans-serif;
 	font-size: var(--fs-badge);
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
 }
@@ -1010,7 +1011,7 @@ th[aria-sort="descending"] > .sort-btn::after { content: "▼"; }
 .live-status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 500; }
 .live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .button[hidden] { display: none; }
-.live-count { align-self: center; font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.live-count { align-self: center; font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 /* R-8: the pause control stands next to the state it controls. Running it is
    a secondary button; paused it reads Resume and takes the warning tone, the
    next action of the view (D-13). Icon and text together. */
@@ -1168,7 +1169,7 @@ dialog.delete-dialog::backdrop { background-color: rgb(0 0 0 / 50%); }
 .delete-host-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
 .delete-host-facts dt { color: var(--muted); }
 .delete-host-facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono), monospace; }
-.delete-host-facts [data-field="messageCount"], .delete-host-facts [data-field="firstSeen"], .delete-host-facts [data-field="lastSeen"] { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.delete-host-facts [data-field="messageCount"], .delete-host-facts [data-field="firstSeen"], .delete-host-facts [data-field="lastSeen"] { font-family: var(--font-sans), sans-serif; font-weight: 500; font-variant-numeric: tabular-nums; }
 .delete-dialog fieldset { margin: 16px 0; padding: 0; border: none; }
 .delete-dialog legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .delete-dialog fieldset label { display: flex; min-height: 44px; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
