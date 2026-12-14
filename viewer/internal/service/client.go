@@ -30,6 +30,13 @@ type Health struct {
 	Checks        map[string]Check `json:"checks"`
 }
 
+// Settings is the service's effective retention configuration. Nil means the
+// database is disabled or the setting is unavailable; zero means unlimited.
+type Settings struct {
+	DBRetentionDays    *int `json:"dbRetentionDays"`
+	StatsRetentionDays *int `json:"statsRetentionDays"`
+}
+
 // Client queries the service. A zero BaseURL means "not configured".
 type Client struct {
 	BaseURL string
@@ -64,6 +71,34 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		return Health{}, fmt.Errorf("invalid health report: %w", err)
 	}
 	return health, nil
+}
+
+// Settings reads the optional retention settings from the service.
+func (c *Client) Settings(ctx context.Context) (Settings, error) {
+	if !c.Configured() {
+		return Settings{}, fmt.Errorf("service not configured")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/settings", nil)
+	if err != nil {
+		return Settings{}, err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return Settings{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return Settings{}, fmt.Errorf("unexpected settings status %s", resp.Status)
+	}
+	var settings *Settings
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&settings); err != nil {
+		return Settings{}, fmt.Errorf("invalid settings: %w", err)
+	}
+	if settings == nil || (settings.DBRetentionDays != nil && *settings.DBRetentionDays < 0) ||
+		(settings.StatsRetentionDays != nil && *settings.StatsRetentionDays < 0) {
+		return Settings{}, fmt.Errorf("invalid retention settings")
+	}
+	return *settings, nil
 }
 
 // DeleteHostResponse is the response from the service DELETE endpoints.
