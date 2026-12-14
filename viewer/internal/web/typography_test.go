@@ -23,7 +23,7 @@ import (
 //     typeTokens is a new size and needs a row there and in gui-typography.md first.
 //  2. Every font size outside :root is a var(--fs-*) token, never a literal.
 //  3. Font weights are 400, 500 and 600 only.
-//  4. Font families are var(--font-sans) or var(--font-mono) only.
+//  4. Font families use the sans or mono token with its matching generic fallback.
 //  5. The dark theme does not redefine type tokens.
 
 // typeTokens are the type tokens and their values. Source: TasmoFleet design-system.md.
@@ -55,8 +55,8 @@ var (
 	declRe      = regexp.MustCompile(`([\w-]+)\s*:\s*([^;{}]+);`)
 	tokenRefRe  = regexp.MustCompile(`var\((--(?:fs|lh|font)-[\w-]+)\)`)
 	fontSizeRe  = regexp.MustCompile(`^(var\(--fs-[\w-]+\)|inherit)$`)
-	fontShortRe = regexp.MustCompile(`^(inherit|(400|500|600) var\(--fs-[\w-]+\)( / ([\d.]+|var\(--lh-[\w-]+\)))? var\(--font-(sans|mono)\))$`)
-	fontFamRe   = regexp.MustCompile(`^(var\(--font-(sans|mono)\)|inherit)$`)
+	fontShortRe = regexp.MustCompile(`^(inherit|(400|500|600) var\(--fs-[\w-]+\)( / ([\d.]+|var\(--lh-[\w-]+\)))? (var\(--font-sans\), sans-serif|var\(--font-mono\), monospace))$`)
+	fontFamRe   = regexp.MustCompile(`^(var\(--font-sans\), sans-serif|var\(--font-mono\), monospace|inherit)$`)
 	weightRe    = regexp.MustCompile(`^(400|500|600|inherit)$`)
 	typeTokenRe = regexp.MustCompile(`^--(fs|lh|font)-`)
 )
