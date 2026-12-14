@@ -38,8 +38,10 @@
 	--line-strong: #c2c9d0;
 	--control-border: #808a94;
 	--ink: #13171c;
-	--muted: #48535e;
-	--subtle: #5c6772;
+	--muted: #47525d;
+	--subtle: #47525d; /* TasmoFleet --color-text-3: as dark as text-2 in light */
+	/* Not text: the "other" part of the daily bars and its legend swatch. */
+	--chart-other: #5c6772;
 	--accent: #3569c8;
 	--on-accent: #ffffff; /* text on an accent fill (primary button) */
 	--accent-soft: #edf3ff;
@@ -94,7 +96,8 @@
 	--control-border: #68737f;
 	--ink: #e4e7ea;
 	--muted: #a9b2bb;
-	--subtle: #939da7;
+	--subtle: #a1abb5;
+	--chart-other: #939da7;
 	--accent: #82aaff;
 	--on-accent: #0d1013;
 	--accent-soft: #202d43;
@@ -407,6 +410,25 @@ dialog.sheet {
 .crumbs [aria-current] { color: var(--ink); font-weight: 500; }
 .crumb-separator { color: var(--subtle); }
 
+/* Phone type scale (TasmoFleet design-system.md "Type", #1271): a phone is
+   read at arm's length, iOS Body is 17 pt. Body text, controls and card
+   headings 17 px; the page title keeps its size and stays above the body. */
+@media (max-width: 44.99rem) {
+	:root {
+		--fs-base: 17px;
+		--fs-body: 17px;
+		--fs-ui: 17px;
+		--fs-h2: 17px;
+		--fs-h2-lg: 20px;
+		--fs-h2-sm: 15px;
+		--fs-title-sm: 20px;
+		--fs-word: 20px;
+		--fs-meta: 15px;
+		--fs-small: 13px;
+		--fs-badge: 12px;
+	}
+}
+
 /* Tablet and phone: 44 px touch targets for the shell (T-1); the drawn
    size of the top-bar entries stays, their hit area grows. */
 @media (max-width: 74.99rem) {
@@ -470,6 +492,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 	color: var(--muted);
 	font-size: var(--fs-badge);
 	font-weight: 500;
+	white-space: nowrap; /* one line next to the page title, also on phones */
 }
 .lock-icon { color: var(--accent); font-size: var(--fs-small); }
 
@@ -578,7 +601,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 /* Messages per day: stacked from the bottom errors, warnings, the rest; a
    day before the start of the statistics is a faint full-height column, so
    it is not mistaken for a day without messages (a line on the axis). */
-.chart .bar-other { fill: var(--subtle); }
+.chart .bar-other { fill: var(--chart-other); }
 .chart .bar-warnings { fill: var(--warn); }
 .chart .counts-only .bar-other, .chart .counts-only .bar-warnings, .chart .counts-only .bar-errors { opacity: .8; }
 .retention-label { display: flex; height: 18px; margin-top: 12px; color: var(--muted); font-size: var(--fs-small); }
@@ -598,7 +621,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 /* day labels centred under their bar, overflowing to both sides */
 .chart-axis.days span { display: flex; flex: 1 1 0; min-width: 0; justify-content: center; }
 .legend-swatch.warnings { background: var(--warn); }
-.legend-swatch.other { background: var(--subtle); }
+.legend-swatch.other { background: var(--chart-other); }
 .legend-swatch.nodata { background: var(--line); }
 .daily-table { margin-top: 10px; font-size: var(--fs-meta); }
 .daily-table > summary { width: fit-content; color: var(--muted); cursor: pointer; }
