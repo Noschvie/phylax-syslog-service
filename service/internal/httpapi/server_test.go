@@ -89,6 +89,54 @@ func TestMethodNotAllowedAndNotFound(t *testing.T) {
 	}
 }
 
+func TestSettings(t *testing.T) {
+	tests := []struct {
+		name, enabled, db, stats, log, token string
+		want                                 string
+	}{
+		{"defaults", "true", "", "", "", "", `{"dbRetentionDays":14,"statsRetentionDays":400,"logRetentionDays":30}`},
+		{"changed", "true", "21", "90", "7", "secret", `{"dbRetentionDays":21,"statsRetentionDays":90,"logRetentionDays":7}`},
+		{"disabled retention", "true", "0", "0", "0", "", `{"dbRetentionDays":0,"statsRetentionDays":0,"logRetentionDays":0}`},
+		{"database disabled", "false", "21", "90", "7", "secret", `{"dbRetentionDays":null,"statsRetentionDays":null,"logRetentionDays":7}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("SYSLOG_LOG_DIR", t.TempDir())
+			t.Setenv("SYSLOG_DB_ENABLED", tt.enabled)
+			t.Setenv("SYSLOG_DB_RETENTION_DAYS", tt.db)
+			t.Setenv("SYSLOG_STATS_RETENTION_DAYS", tt.stats)
+			t.Setenv("SYSLOG_LOG_RETENTION_DAYS", tt.log)
+			t.Setenv("SERVICE_API_TOKEN", tt.token)
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := newTestServer(health.Report{})
+			s.config = cfg
+			rec := do(s, http.MethodGet, "/api/settings")
+			if rec.Code != http.StatusOK || rec.Body.String() != tt.want+"\n" {
+				t.Fatalf("GET: HTTP %d, body %q", rec.Code, rec.Body.String())
+			}
+			if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+				t.Errorf("content type %q", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != "max-age=300" {
+				t.Errorf("cache control %q", got)
+			}
+			head := do(s, http.MethodHead, "/api/settings")
+			if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Cache-Control") != "max-age=300" ||
+				head.Header().Get("Content-Type") != rec.Header().Get("Content-Type") {
+				t.Errorf("HEAD: HTTP %d, headers %v, body %q", head.Code, head.Header(), head.Body.String())
+			}
+			post := do(s, http.MethodPost, "/api/settings")
+			if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != "GET, HEAD" {
+				t.Errorf("POST: HTTP %d, Allow %q", post.Code, post.Header().Get("Allow"))
+			}
+		})
+	}
+}
+
 func TestDeleteHostWithoutToken(t *testing.T) {
 	cfg := &config.Config{ServiceAPIToken: "secret"}
 	log := &logging.Logger{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}

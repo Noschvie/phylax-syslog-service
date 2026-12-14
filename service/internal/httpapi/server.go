@@ -80,6 +80,7 @@ func NewServer(cfg *config.Config, logger *logging.Logger, getHealth HealthFunc,
 //
 //	GET|HEAD /health   JSON health report; 200 for ok/degraded, 503 for fail
 //	GET|HEAD /metrics  Prometheus text format
+//	GET|HEAD /api/settings  effective retention settings
 //	DELETE /api/hosts/{host}/messages  delete messages and log files
 //	DELETE /api/hosts/{host}           delete messages, log files and host entry
 //	GET /api/hosts/{host}/deletion     latest deletion job and progress
@@ -119,8 +120,36 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleHealth(w, r)
 	case "/metrics":
 		s.handleMetrics(w, r)
+	case "/api/settings":
+		s.handleSettings(w, r)
 	default:
 		send(w, r, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"))
+	}
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	settings := struct {
+		DBRetentionDays    *int `json:"dbRetentionDays"`
+		StatsRetentionDays *int `json:"statsRetentionDays"`
+		LogRetentionDays   int  `json:"logRetentionDays"`
+	}{
+		LogRetentionDays: s.config.SyslogLogRetentionDays,
+	}
+	if s.config.SyslogDBEnabled {
+		settings.DBRetentionDays = &s.config.SyslogDBRetentionDays
+		settings.StatsRetentionDays = &s.config.SyslogStatsRetentionDays
+	}
+	body, err := json.Marshal(settings)
+	if err != nil {
+		s.logger.Error("Error handling HTTP request", logging.Any("path", r.URL.Path), logging.Any("error", err))
+		send(w, r, http.StatusInternalServerError, "text/plain; charset=utf-8", []byte("Internal error\n"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "max-age=300")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		w.Write(append(body, '\n'))
 	}
 }
 

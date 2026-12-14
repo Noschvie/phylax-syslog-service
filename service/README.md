@@ -54,11 +54,22 @@ The service reads `.env` from its working directory; environment variables win.
 | --- | --- |
 | `GET /health` | Detailed health checks (JSON), 200 or 503; for Docker health check and Uptime Kuma |
 | `GET /metrics` | Prometheus metrics: messages, errors, bytes, files, database writes |
+| `GET /api/settings` | Effective retention settings (JSON); no token required |
 | `POST /health/heartbeat` | UDP heartbeat endpoint (optional, see configuration) |
 | `DELETE /api/hosts/{host}/messages` | *Delete messages* of a host (see below); needs `SERVICE_API_TOKEN` |
 | `DELETE /api/hosts/{host}` | *Remove host* (see below); needs `SERVICE_API_TOKEN` |
 | `GET /api/hosts/{host}/deletion` | Latest deletion job and progress; needs `SERVICE_API_TOKEN` |
 | `GET /api/deletions` | Retained deletion jobs keyed by hostname; optional `state=running`; needs `SERVICE_API_TOKEN` |
+
+### Retention settings
+
+`GET /api/settings` returns the validated retention values in days, for example
+`{"dbRetentionDays":14,"statsRetentionDays":400,"logRetentionDays":30}`.
+They correspond to `SYSLOG_DB_RETENTION_DAYS`, `SYSLOG_STATS_RETENTION_DAYS`
+and `SYSLOG_LOG_RETENTION_DAYS`. A value of `0` disables the respective
+retention; both database values are `null` when `SYSLOG_DB_ENABLED=false`.
+The endpoint also supports `HEAD` and returns `Cache-Control: max-age=300`.
+It does not require `SERVICE_API_TOKEN`.
 
 ### Deleting a host
 
