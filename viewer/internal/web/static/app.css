@@ -905,7 +905,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 
 /* Hosts */
 .host-table .num { text-align: right; font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.host-table .col-facility { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
+.host-table .col-first-seen { color: var(--muted); font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cell-sub { display: block; color: var(--subtle); font-size: var(--fs-small); }
 .tag-phone-meta { font-family: var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
 .col-sender { color: var(--muted); font-family: var(--font-mono), monospace; white-space: nowrap; }

@@ -157,7 +157,7 @@ func TestDatesAndCountsUsePageFontAndTabularNumerals(t *testing.T) {
 		".col-time",
 		".field-list .date-value",
 		".host-table .num",
-		".host-table .col-facility",
+		".host-table .col-first-seen",
 		".tag-phone-meta",
 		".live-count",
 		".live-pending",
