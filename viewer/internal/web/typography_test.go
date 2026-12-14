@@ -115,6 +115,55 @@ func TestTypographyTokensMatchTasmoFleet(t *testing.T) {
 	}
 }
 
+// phoneTypeTokens are the type tokens below 45rem. Source: TasmoFleet
+// design-system.md "Type" (#1271); tokens not listed keep their size.
+var phoneTypeTokens = map[string]string{
+	"--fs-base":     "17px",
+	"--fs-body":     "17px",
+	"--fs-ui":       "17px",
+	"--fs-h2":       "17px",
+	"--fs-h2-lg":    "20px",
+	"--fs-h2-sm":    "15px",
+	"--fs-title-sm": "20px",
+	"--fs-word":     "20px",
+	"--fs-meta":     "15px",
+	"--fs-small":    "13px",
+	"--fs-badge":    "12px",
+}
+
+func TestPhoneTypeScaleMatchesTasmoFleet(t *testing.T) {
+	css := loadCSS(t)
+	const head = "@media (max-width: 44.99rem) {"
+	got := map[string]string{}
+	for rest := css; ; {
+		i := strings.Index(rest, head)
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len(head):]
+		block := strings.TrimSpace(rest)
+		if !strings.HasPrefix(block, ":root {") {
+			continue
+		}
+		body := block[:strings.Index(block, "}")]
+		for _, d := range declRe.FindAllStringSubmatch(body, -1) {
+			if typeTokenRe.MatchString(d[1]) {
+				got[d[1]] = normSpace(d[2])
+			}
+		}
+	}
+	for name, want := range phoneTypeTokens {
+		if got[name] != want {
+			t.Errorf("phone %s = %q, want %q (TasmoFleet design-system.md)", name, got[name], want)
+		}
+	}
+	for name := range got {
+		if _, ok := phoneTypeTokens[name]; !ok {
+			t.Errorf("phone :root sets %s, which TasmoFleet keeps at its desktop size", name)
+		}
+	}
+}
+
 func TestTypographyUsesOnlyTokens(t *testing.T) {
 	css := fontFaceRe.ReplaceAllString(loadCSS(t), "")
 	_, css = ruleBody(t, css, ":root")

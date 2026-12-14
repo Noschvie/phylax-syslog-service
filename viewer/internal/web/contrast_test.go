@@ -129,7 +129,7 @@ func TestContrastOfTokenPairs(t *testing.T) {
 func TestCountsOnlyBarContrast(t *testing.T) {
 	light, dark := themeTokens(t)
 	for name, tokens := range map[string]map[string]string{"light": light, "dark": dark} {
-		for _, color := range []string{"--subtle", "--warn", "--bad"} {
+		for _, color := range []string{"--chart-other", "--warn", "--bad"} {
 			fg, bg := tokens[color], tokens["--surface"]
 			blended := "#"
 			for i := 1; i < 7; i += 2 {
