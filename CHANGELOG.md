@@ -8,8 +8,11 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- **Service retention settings API** (#192): `GET /api/settings` exposes the effective database, statistics and log retention in days without a token, with `Cache-Control: max-age=300`. Database and statistics values are `null` when the database is disabled; `0` means retention is disabled. This enables a viewer to adapt its retention display and chart without changing the database schema.
+
 ### Fixed
-- **Retention no longer scans the messages table when few or no messages have expired**: batches are selected in received-time order through the existing index instead of walking by ID. This reduces the time the database writer is blocked during retention. If a batch fails after earlier batches committed, `host_tags.first_seen` is also refreshed from the messages that remain. No schema or normal log format change.
+- **Retention no longer scans the messages table when few or no messages have expired** (#182): batches are selected in received-time order through the existing index instead of walking by ID. This reduces the time the database writer is blocked during retention. If a batch fails after earlier batches committed, `host_tags.first_seen` is also refreshed from the messages that remain. No schema or normal log format change.
 
 2026-12-13
 ----------
