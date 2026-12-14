@@ -29,11 +29,11 @@ func TestDatabaseAgeCalendarDays(t *testing.T) {
 		limit       *int
 		want        string
 	}{
-		{"spring 23 hours", time.Date(2026, 3, 28, 12, 0, 0, 0, location), time.Date(2026, 3, 30, 12, 0, 0, 0, location), nil, "3 days since 28.03.2026"},
-		{"autumn 25 hours", time.Date(2026, 10, 24, 12, 0, 0, 0, location), time.Date(2026, 10, 26, 12, 0, 0, 0, location), nil, "3 days since 24.10.2026"},
-		{"same local day", time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC), time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC), nil, "1 day since 02.12.2026"},
-		{"retention", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 13, 12, 0, 0, 0, location), intPtr(14), "13 / 14 days since 01.12.2026"},
-		{"unlimited", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 1, 13, 0, 0, 0, location), intPtr(0), "1 day since 01.12.2026"},
+		{"spring 23 hours", time.Date(2026, 3, 28, 12, 0, 0, 0, location), time.Date(2026, 3, 30, 12, 0, 0, 0, location), nil, "3 days since 2026-03-28"},
+		{"autumn 25 hours", time.Date(2026, 10, 24, 12, 0, 0, 0, location), time.Date(2026, 10, 26, 12, 0, 0, 0, location), nil, "3 days since 2026-10-24"},
+		{"same local day", time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC), time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC), nil, "1 day since 2026-12-02"},
+		{"retention", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 13, 12, 0, 0, 0, location), intPtr(14), "13 / 14 days since 2026-12-01"},
+		{"unlimited", time.Date(2026, 12, 1, 12, 0, 0, 0, location), time.Date(2026, 12, 1, 13, 0, 0, 0, location), intPtr(0), "1 day since 2026-12-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := OverviewView{Overview: store.Overview{Oldest: tc.oldest}, Updated: tc.now, location: location, DBRetentionDays: tc.limit}
@@ -80,10 +80,16 @@ func TestDailyChartRetentionMarker(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := b.String()
+			markers := 0
 			if tc.marker {
+				markers = 1
 				assertContains(t, body, "messages kept from here", fmt.Sprintf(`x1="%.1f" x2="%.1f"`, tc.x, tc.x))
-			} else if strings.Contains(body, "retention-marker") {
-				t.Error("unexpected marker")
+			}
+			if got := strings.Count(body, `class="retention-marker"`); got != markers {
+				t.Errorf("%d marker lines, want %d", got, markers)
+			}
+			if !strings.Contains(body, `class="retention-label"`) {
+				t.Error("the label row must be rendered with and without marker")
 			}
 			if strings.Count(body, `counts-hint`) != tc.countsOnly {
 				t.Errorf("table counts-only hints: %s", body)
@@ -129,7 +135,9 @@ func TestSettingsCacheDoesNotWaitAndExpires(t *testing.T) {
 	h.settingsMu.Lock()
 	h.settingsExpires = time.Now().Add(-time.Second)
 	h.settingsMu.Unlock()
-	h.retentionSettings()
+	if got := h.retentionSettings(); got.DBRetentionDays == nil || *got.DBRetentionDays != 14 {
+		t.Fatalf("settings during refresh: %+v, want the last known ones", got)
+	}
 	waitSettings(t, h)
 	if calls.Load() != 2 {
 		t.Fatalf("requests after expiration: %d", calls.Load())
