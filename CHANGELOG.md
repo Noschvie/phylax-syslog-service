@@ -12,6 +12,9 @@ Unreleased
 - **Retention on the overview** (#193): the database card shows the inclusive number of local calendar days with stored messages. The daily chart marks the first day with stored messages and distinguishes older counts-only days in the chart and table. Optional retention settings are fetched asynchronously from the service, cached for five minutes and used for the database limit and chart length when available.
 - **Service retention settings API** (#192): `GET /api/settings` exposes the effective database, statistics and log retention in days without a token, with `Cache-Control: max-age=300`. Database and statistics values are `null` when the database is disabled; `0` means retention is disabled. This enables a viewer to adapt its retention display and chart without changing the database schema.
 
+### Changed
+- **Dates and counts use the page font** (#196): viewer dates and counts now use Geist with tabular numerals where alignment matters; log messages, IDs, addresses, tags and other technical content remain in Geist Mono.
+
 ### Fixed
 - **Retention no longer scans the messages table when few or no messages have expired** (#182): batches are selected in received-time order through the existing index instead of walking by ID. This reduces the time the database writer is blocked during retention. If a batch fails after earlier batches committed, `host_tags.first_seen` is also refreshed from the messages that remain. No schema or normal log format change.
 

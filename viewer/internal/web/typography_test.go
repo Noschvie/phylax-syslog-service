@@ -145,6 +145,47 @@ func TestTypographyUsesOnlyTokens(t *testing.T) {
 	}
 }
 
+func TestDatesAndCountsUsePageFontAndTabularNumerals(t *testing.T) {
+	css := loadCSS(t)
+	selectors := []string{
+		".chart-axis",
+		".chart-max",
+		".day-table tbody th",
+		".day-table .num",
+		".host-count",
+		".host-list a.count-summary",
+		".col-time",
+		".field-list .date-value",
+		".host-table .num",
+		".host-table .col-first-seen",
+		".tag-phone-meta",
+		".live-count",
+		".live-pending",
+		".status-db .status-detail",
+		".tag-toggle",
+		`.delete-host-facts [data-field="messageCount"], .delete-host-facts [data-field="firstSeen"], .delete-host-facts [data-field="lastSeen"]`,
+	}
+	for _, selector := range selectors {
+		body, _ := ruleBody(t, css, selector)
+		if !strings.Contains(normSpace(body), "var(--font-sans), sans-serif") {
+			t.Errorf("%s does not use the page font", selector)
+		}
+		if !strings.Contains(body, "font-variant-numeric: tabular-nums") {
+			t.Errorf("%s does not use tabular numerals", selector)
+		}
+	}
+}
+
+func TestTechnicalContentKeepsMonospace(t *testing.T) {
+	css := loadCSS(t)
+	for _, selector := range []string{".col-message", ".tag-label", ".col-sender", ".structured-data"} {
+		body, _ := ruleBody(t, css, selector)
+		if !strings.Contains(normSpace(body), "var(--font-mono), monospace") {
+			t.Errorf("%s does not use Geist Mono", selector)
+		}
+	}
+}
+
 func TestTemplatesHaveNoInlineStyles(t *testing.T) {
 	files, err := filepath.Glob("*.templ")
 	if err != nil || len(files) == 0 {
