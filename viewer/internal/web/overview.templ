@@ -132,8 +132,10 @@ templ hourlyChart(chart Chart) {
 // by severity. A bar with messages still in the database links to the
 // message list of that day.
 templ dailyChart(chart DailyChart) {
-	if chart.HasMarker {
-		<div class="retention-label">
+	// The label row is always there, so the chart does not move when the
+	// marker appears or leaves the range.
+	<div class="retention-label">
+		if chart.HasMarker {
 			for i := range chart.Bars {
 				<div class="retention-slot">
 					if i == chart.MarkerIndex {
@@ -141,8 +143,8 @@ templ dailyChart(chart DailyChart) {
 					}
 				</div>
 			}
-		</div>
-	}
+		}
+	</div>
 	<svg class="chart daily-chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } preserveAspectRatio="none" role="group" aria-label={ "Messages per day in the last " + plural(int64(len(chart.Bars)), "day") }>
 		for _, bar := range chart.Bars {
 			if bar.Link != "" {
@@ -154,9 +156,9 @@ templ dailyChart(chart DailyChart) {
 					@dayBar(bar)
 				</g>
 			}
-			if chart.HasMarker {
-				<line class="retention-marker" vector-effect="non-scaling-stroke" x1={ fmtFloat(chart.MarkerX) } x2={ fmtFloat(chart.MarkerX) } y1={ fmtFloat(chartTop) } y2={ fmtFloat(chartBaseline) }></line>
-			}
+		}
+		if chart.HasMarker {
+			<line class="retention-marker" vector-effect="non-scaling-stroke" x1={ fmtFloat(chart.MarkerX) } x2={ fmtFloat(chart.MarkerX) } y1={ fmtFloat(chartTop) } y2={ fmtFloat(chartBaseline) }></line>
 		}
 		<line class="axis" vector-effect="non-scaling-stroke" x1="0" x2={ fmt.Sprint(chartWidth) } y1={ fmtFloat(chartBaseline) } y2={ fmtFloat(chartBaseline) }></line>
 	</svg>

@@ -74,9 +74,10 @@ type handler struct {
 const settingsTTL = 5 * time.Minute
 const settingsTimeout = 500 * time.Millisecond
 
-// retentionSettings starts a refresh without delaying the overview. Failed
-// refreshes are cached too, so an unavailable service is not queried on every
-// page load.
+// retentionSettings starts a refresh without delaying the overview and
+// returns the last known settings meanwhile, so the figures do not vanish
+// for the duration of every refresh. Failed refreshes are cached too (as no
+// settings), so an unavailable service is not queried on every page load.
 func (h *handler) retentionSettings() service.Settings {
 	if !h.Service.Configured() {
 		return service.Settings{}
@@ -84,7 +85,6 @@ func (h *handler) retentionSettings() service.Settings {
 	h.settingsMu.Lock()
 	defer h.settingsMu.Unlock()
 	if !h.settingsLoading && !time.Now().Before(h.settingsExpires) {
-		h.settings = service.Settings{}
 		h.settingsLoading = true
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), settingsTimeout)

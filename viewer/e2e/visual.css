@@ -1,6 +1,7 @@
 /* Applied only to the visual regression screenshots (stylePath): texts that
    change with every run (times relative to the start of the test, and the
-   absolute date below "last seen" on the hosts page) are made invisible but
+   absolute date below "last seen" on the hosts page, the retention marker
+   label of the daily chart, which depends on the date of the run) are made invisible but
    keep their place in the layout. */
 time,
 .col-time .cell-sub,
@@ -8,6 +9,7 @@ time,
 .chart,
 .chart-axis,
 .chart-max,
+.retention-label,
 .status-card .card-note,
 .status-bar .status-detail,
 .status-version {

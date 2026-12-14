@@ -476,7 +476,9 @@ func (v OverviewView) Subtitle() string {
 	return strings.TrimSuffix(subtitle, ".") + " · updated " + v.Updated.In(v.location).Format("15:04")
 }
 
-// FormatDate formats a time as date and minute in the configured zone.
+// DatabaseAge is the number of local calendar days from the day of the
+// oldest stored message up to and including today, with the database
+// retention when the service reports one: "13 / 14 days since 2026-12-01".
 func (v OverviewView) DatabaseAge() string {
 	if v.Overview.Oldest.IsZero() {
 		return "-"
@@ -495,7 +497,7 @@ func (v OverviewView) DatabaseAge() string {
 	if days == 1 && (v.DBRetentionDays == nil || *v.DBRetentionDays <= 0) {
 		unit = " day"
 	}
-	return count + unit + " since " + oldest.Format("02.01.2006")
+	return count + unit + " since " + oldest.Format(dayLayout)
 }
 
 // --- Messages --------------------------------------------------------------
