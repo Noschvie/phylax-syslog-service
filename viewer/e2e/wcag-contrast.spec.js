@@ -38,7 +38,8 @@ const controls =
 // card: TasmoFleet design-references.md row 35 keeps it, because the button
 // is identified by its label (7.02:1, measured as text), so WCAG 1.4.11 does
 // not apply to its edge.
-const exempt = (b) => b.where.startsWith('summary.um-btn') || b.inSeg || b.where.startsWith('button.danger');
+const exempt = (b) =>
+  b.where.startsWith('summary.um-btn') || b.inSeg || b.where.startsWith('button.danger');
 
 const severityHost = 'e2e-contrast';
 
