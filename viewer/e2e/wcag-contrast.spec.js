@@ -33,8 +33,12 @@ const controls =
 // needed to find it. The checked segment of the theme control is surface-3,
 // TasmoFleet's "Selected" rule for segmented controls; the frame of the
 // control (.seg) is measured, its state is aria-pressed and, for Auto, the
-// line "Auto follows your system".
-const exempt = (b) => b.where.startsWith('summary.um-btn') || b.inSeg;
+// line "Auto follows your system". The filled delete button
+// (--bad-solid, TasmoFleet --color-danger-solid) is 2.54:1 on the dark
+// card: TasmoFleet design-references.md row 35 keeps it, because the button
+// is identified by its label (7.02:1, measured as text), so WCAG 1.4.11 does
+// not apply to its edge.
+const exempt = (b) => b.where.startsWith('summary.um-btn') || b.inSeg || b.where.startsWith('button.danger');
 
 const severityHost = 'e2e-contrast';
 
