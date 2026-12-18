@@ -65,7 +65,7 @@ The bars of the daily chart use the text colours (`--warn`, `--bad`), not the ma
 
 **Issues** that refer to TasmoFleet quote the rule with its concrete values (font, weight, size, colour, spacing) and name the section of `design-system.md` and the TasmoFleet version. "Like TasmoFleet" alone is not enough: #196 lost the weight 500 that way.
 
-**Pull requests** that change the look of the viewer fill in the *Viewer UI* section of `.github/pull_request_template.md`.
+**Pull requests** that change the look of the viewer name the checked section of `design-system.md` and the TasmoFleet version, add or remove deviations in this file, and write the visual baselines in the pinned container (`viewer/e2e/README.md`).
 
 **Reviews** compare the changed rules against `design-system.md` and `app.css` of the reference version, not only against the issue.
 
