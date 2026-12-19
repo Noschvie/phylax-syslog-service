@@ -662,6 +662,13 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 	.panel-grid.overview-panels { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr); }
 }
 
+/* Service page: status card narrow, health checks wide; each keeps its own
+   height. Below the component breakpoint the generic .panel-grid rule stacks
+   them, card first. */
+.panel-grid.service-panels { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.service-panels > .status-card { align-self: start; margin-bottom: 17px; }
+.service-panels > .panel { align-self: start; }
+
 .host-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
 .host-list li:last-child { border-bottom: 0; }
@@ -817,7 +824,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
    messages per day below the messages per hour. */
 @media (max-width: 56.25rem) {
 	.status-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.panel-grid, .panel-grid.overview-panels { grid-template-columns: 1fr; row-gap: 0; }
+	.panel-grid, .panel-grid.overview-panels, .panel-grid.service-panels { grid-template-columns: 1fr; row-gap: 0; }
 }
 
 /* The device name (DEVICES_FILE) gives way first in the message tables on
