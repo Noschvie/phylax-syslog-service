@@ -3,7 +3,10 @@
 
 package web
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 templ OverviewPage(meta PageMeta, view OverviewView) {
 	@Layout(meta) {
@@ -39,7 +42,7 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					<div class="card-value">{ formatBytes(view.Overview.SizeBytes) }</div>
 					<div class="card-note">
 						if view.Overview.TotalMessages > 0 {
-							{ formatCount(view.Overview.TotalMessages) } messages since { view.FormatDate(view.Overview.Oldest) }
+							{ formatCount(view.Overview.TotalMessages) } messages · { view.DatabaseAge() }
 						} else {
 							No messages yet
 						}
@@ -53,7 +56,7 @@ templ OverviewPage(meta PageMeta, view OverviewView) {
 					<div class="chart-legend"><span><span class="legend-swatch"></span>Messages</span><span><span class="legend-swatch errors"></span>Errors or worse</span></div>
 				</section>
 				<section class="info-panel panel daily-panel" aria-labelledby="daily-heading">
-					<div class="panel-heading"><div><div class="eyebrow">LAST 31 DAYS</div><h2 id="daily-heading">Messages per day</h2></div><span class="chart-max">max { formatCount(view.Daily.Max) } / day</span></div>
+					<div class="panel-heading"><div><div class="eyebrow">LAST { strings.ToUpper(plural(int64(view.DailyDays), "day")) }</div><h2 id="daily-heading">Messages per day</h2></div><span class="chart-max">max { formatCount(view.Daily.Max) } / day</span></div>
 					if view.DailyError != "" {
 						<p class="empty-hint">{ view.DailyError }</p>
 					} else {
@@ -129,17 +132,33 @@ templ hourlyChart(chart Chart) {
 // by severity. A bar with messages still in the database links to the
 // message list of that day.
 templ dailyChart(chart DailyChart) {
-	<svg class="chart daily-chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } preserveAspectRatio="none" role="group" aria-label="Messages per day in the last 31 days">
+	// The label row is always there, so the chart does not move when the
+	// marker appears or leaves the range.
+	<div class="retention-label">
+		if chart.HasMarker {
+			for i := range chart.Bars {
+				<div class="retention-slot">
+					if i == chart.MarkerIndex {
+						<span class={ templ.KV("align-right", chart.MarkerX > chartWidth / 2) }>messages kept from here</span>
+					}
+				</div>
+			}
+		}
+	</div>
+	<svg class="chart daily-chart" viewBox={ fmt.Sprintf("0 0 %d %d", chartWidth, chartHeight) } preserveAspectRatio="none" role="group" aria-label={ "Messages per day in the last " + plural(int64(len(chart.Bars)), "day") }>
 		for _, bar := range chart.Bars {
 			if bar.Link != "" {
 				<a class="day-bar" href={ appURL(ctx, bar.Link) } aria-label={ bar.Title } data-day={ bar.Day.Format(dayLayout) }>
 					@dayBar(bar)
 				</a>
 			} else {
-				<g class="day-bar" role="img" aria-label={ bar.Title } data-day={ bar.Day.Format(dayLayout) }>
+				<g class={ "day-bar", templ.KV("counts-only", bar.CountsOnly) } role="img" aria-label={ bar.Title } data-day={ bar.Day.Format(dayLayout) }>
 					@dayBar(bar)
 				</g>
 			}
+		}
+		if chart.HasMarker {
+			<line class="retention-marker" vector-effect="non-scaling-stroke" x1={ fmtFloat(chart.MarkerX) } x2={ fmtFloat(chart.MarkerX) } y1={ fmtFloat(chartTop) } y2={ fmtFloat(chartBaseline) }></line>
 		}
 		<line class="axis" vector-effect="non-scaling-stroke" x1="0" x2={ fmt.Sprint(chartWidth) } y1={ fmtFloat(chartBaseline) } y2={ fmtFloat(chartBaseline) }></line>
 	</svg>
@@ -189,6 +208,9 @@ templ dailyTable(chart DailyChart) {
 									<a href={ appURL(ctx, row.Link) }>{ row.Date }</a>
 								} else {
 									{ row.Date }
+									if row.CountsOnly {
+										<span class="counts-hint"> · counts only</span>
+									}
 								}
 							</th>
 							if row.NoData {

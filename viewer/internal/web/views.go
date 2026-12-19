@@ -350,7 +350,8 @@ type DayBar struct {
 	Title                   string // tooltip and accessible name
 	// Link is the message list of the day; "" when the day has no messages
 	// or the message retention has deleted them.
-	Link string
+	Link       string
+	CountsOnly bool
 }
 
 // Others is the number of messages that are neither errors nor warnings.
@@ -363,7 +364,10 @@ type DailyChart struct {
 	Bars []DayBar
 	Max  int64
 	// HasNoData is true when some days lie before the start of the history.
-	HasNoData bool
+	HasNoData   bool
+	MarkerX     float64
+	HasMarker   bool
+	MarkerIndex int
 }
 
 // Rows are the days for the table below the chart, newest first.
@@ -404,6 +408,12 @@ func newDailyChart(days []store.DayCount, oldest time.Time) DailyChart {
 			Date:          dayLabel(day.Day),
 		}
 		bar.OtherHeight = height(bar.Others())
+		bar.CountsOnly = !day.NoData && !oldest.IsZero() && !day.End().After(oldest)
+		if !oldest.IsZero() && !oldest.Before(day.Day) && oldest.Before(day.End()) {
+			chart.HasMarker = true
+			chart.MarkerX = float64(i) * slot
+			chart.MarkerIndex = i
+		}
 		bar.ErrorY = chartBaseline - bar.ErrorHeight
 		bar.WarningY = bar.ErrorY - bar.WarningHeight
 		bar.OtherY = bar.WarningY - bar.OtherHeight
@@ -419,6 +429,9 @@ func newDailyChart(days []store.DayCount, oldest time.Time) DailyChart {
 				plural(day.Total, "message"), plural(day.Errors, "error"), plural(day.Warnings, "warning"))
 			if i == len(days)-1 {
 				bar.Title += " (today so far)"
+			}
+			if bar.CountsOnly {
+				bar.Title += " (counts only)"
 			}
 			if day.Total > 0 && !oldest.IsZero() && day.End().After(oldest) {
 				bar.Link = dayLink(day.Day)
@@ -439,11 +452,13 @@ func plural(n int64, noun string) string {
 
 // OverviewView is the overview page.
 type OverviewView struct {
-	Unavailable string
-	Overview    store.Overview
-	Service     ServiceState
-	Chart       Chart
-	Daily       DailyChart
+	Unavailable     string
+	Overview        store.Overview
+	Service         ServiceState
+	Chart           Chart
+	Daily           DailyChart
+	DailyDays       int
+	DBRetentionDays *int
 	// DailyError is set when the messages per day could not be read.
 	DailyError string
 	// Updated is when the figures were read; the page refreshes itself.
@@ -461,12 +476,28 @@ func (v OverviewView) Subtitle() string {
 	return strings.TrimSuffix(subtitle, ".") + " · updated " + v.Updated.In(v.location).Format("15:04")
 }
 
-// FormatDate formats a time as date and minute in the configured zone.
-func (v OverviewView) FormatDate(t time.Time) string {
-	if t.IsZero() {
+// DatabaseAge is the number of local calendar days from the day of the
+// oldest stored message up to and including today, with the database
+// retention when the service reports one: "13 / 14 days since 2026-12-01".
+func (v OverviewView) DatabaseAge() string {
+	if v.Overview.Oldest.IsZero() {
 		return "-"
 	}
-	return t.In(v.location).Format(dateLayout)
+	oldest := v.Overview.Oldest.In(v.location)
+	today := v.Updated.In(v.location)
+	// UTC midnights represent calendar dates, avoiding DST-length days.
+	start := time.Date(oldest.Year(), oldest.Month(), oldest.Day(), 0, 0, 0, 0, time.UTC)
+	end := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+	days := max(int(end.Sub(start)/(24*time.Hour))+1, 1)
+	count := strconv.Itoa(days)
+	if v.DBRetentionDays != nil && *v.DBRetentionDays > 0 {
+		count += " / " + strconv.Itoa(*v.DBRetentionDays)
+	}
+	unit := " days"
+	if days == 1 && (v.DBRetentionDays == nil || *v.DBRetentionDays <= 0) {
+		unit = " day"
+	}
+	return count + unit + " since " + oldest.Format(dayLayout)
 }
 
 // --- Messages --------------------------------------------------------------

@@ -92,8 +92,9 @@ var contrastPairs = []struct {
 	{"text", "--ink", []string{"--canvas", "--surface", "--surface-soft", "--surface-3"}, 4.5},
 	{"secondary text", "--muted", []string{"--canvas", "--surface", "--surface-soft", "--surface-3"}, 4.5},
 	{"subtle text, debug badge, crumb separator", "--subtle", []string{"--canvas", "--surface", "--surface-soft"}, 4.5},
-	{"links, accent text, notice badge", "--accent", []string{"--canvas", "--surface", "--accent-soft"}, 4.5},
+	{"links, accent text, notice badge", "--accent-fg", []string{"--canvas", "--surface", "--accent-soft"}, 4.5},
 	{"primary button label", "--on-accent", []string{"--accent"}, 4.5},
+	{"delete button label", "--on-bad", []string{"--bad-solid"}, 4.5},
 	{"error badges (levels 0-3), errors", "--bad", []string{"--bad-soft", "--surface"}, 4.5},
 	{"warning badge, Resume, held count", "--warn", []string{"--warn-soft", "--surface"}, 4.5},
 	{"ok text", "--good", []string{"--surface"}, 4.5},
@@ -121,6 +122,24 @@ func TestContrastOfTokenPairs(t *testing.T) {
 				if got := contrastRatio(fg, bg); got < p.required {
 					t.Errorf("%s theme, %s: %s on %s is %.2f:1, needs %.1f:1", theme.name, p.what, p.fg, g, got, p.required)
 				}
+			}
+		}
+	}
+}
+
+func TestCountsOnlyBarContrast(t *testing.T) {
+	light, dark := themeTokens(t)
+	for name, tokens := range map[string]map[string]string{"light": light, "dark": dark} {
+		for _, color := range []string{"--chart-other", "--warn", "--bad"} {
+			fg, bg := tokens[color], tokens["--surface"]
+			blended := "#"
+			for i := 1; i < 7; i += 2 {
+				f, _ := strconv.ParseUint(fg[i:i+2], 16, 8)
+				b, _ := strconv.ParseUint(bg[i:i+2], 16, 8)
+				blended += fmt.Sprintf("%02x", int(math.Round(.8*float64(f)+.2*float64(b))))
+			}
+			if got := contrastRatio(blended, bg); got < 3 {
+				t.Errorf("%s %s counts-only bar contrast %.2f:1, needs 3:1", name, color, got)
 			}
 		}
 	}

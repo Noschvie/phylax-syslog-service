@@ -61,9 +61,9 @@ templ DetailPage(meta PageMeta, view DetailView) {
 					<div class="panel-heading"><div><div class="eyebrow">STORED FIELDS</div><h2>Details</h2></div></div>
 					<dl class="field-list">
 						<dt>Received</dt>
-						<dd><time datetime={ view.Message.ReceivedAt.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.ReceivedAt) }</time> { meta.ZoneAbbr }</dd>
+						<dd class="date-value"><time datetime={ view.Message.ReceivedAt.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.ReceivedAt) }</time> { meta.ZoneAbbr }</dd>
 						<dt>Message time</dt>
-						<dd><time datetime={ view.Message.Timestamp.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.Timestamp) }</time> { meta.ZoneAbbr } <span class="field-note">{ view.Delay() }</span></dd>
+						<dd class="date-value"><time datetime={ view.Message.Timestamp.Format(rfc3339Milli) }>{ view.FormatTime(view.Message.Timestamp) }</time> { meta.ZoneAbbr } <span class="field-note">{ view.Delay() }</span></dd>
 						<dt>Host</dt>
 						<dd><a href={ appURL(ctx, recentHostLink(view.Message.Hostname)) }>{ view.Message.Hostname }</a></dd>
 						<dt>Sender</dt>
@@ -90,7 +90,7 @@ templ DetailPage(meta PageMeta, view DetailView) {
 					<div class="panel-heading"><div><div class="eyebrow">MORE</div><h2>Same host</h2></div></div>
 					<ul class="host-list">
 						if view.Similar >= 0 {
-							<li><a href={ appURL(ctx, view.SimilarLink()) }>{ view.SimilarText() }</a></li>
+							<li><a class="count-summary" href={ appURL(ctx, view.SimilarLink()) }>{ view.SimilarText() }</a></li>
 						}
 						if view.ListQuery != "" {
 							<li><a href={ appURL(ctx, view.ListLink()) }>Back to the filtered list</a></li>

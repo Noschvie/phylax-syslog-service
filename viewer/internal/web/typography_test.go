@@ -23,7 +23,7 @@ import (
 //     typeTokens is a new size and needs a row there and in gui-typography.md first.
 //  2. Every font size outside :root is a var(--fs-*) token, never a literal.
 //  3. Font weights are 400, 500 and 600 only.
-//  4. Font families are var(--font-sans) or var(--font-mono) only.
+//  4. Font families use the sans or mono token with its matching generic fallback.
 //  5. The dark theme does not redefine type tokens.
 
 // typeTokens are the type tokens and their values. Source: TasmoFleet design-system.md.
@@ -55,8 +55,8 @@ var (
 	declRe      = regexp.MustCompile(`([\w-]+)\s*:\s*([^;{}]+);`)
 	tokenRefRe  = regexp.MustCompile(`var\((--(?:fs|lh|font)-[\w-]+)\)`)
 	fontSizeRe  = regexp.MustCompile(`^(var\(--fs-[\w-]+\)|inherit)$`)
-	fontShortRe = regexp.MustCompile(`^(inherit|(400|500|600) var\(--fs-[\w-]+\)( / ([\d.]+|var\(--lh-[\w-]+\)))? var\(--font-(sans|mono)\))$`)
-	fontFamRe   = regexp.MustCompile(`^(var\(--font-(sans|mono)\)|inherit)$`)
+	fontShortRe = regexp.MustCompile(`^(inherit|(400|500|600) var\(--fs-[\w-]+\)( / ([\d.]+|var\(--lh-[\w-]+\)))? (var\(--font-sans\), sans-serif|var\(--font-mono\), monospace))$`)
+	fontFamRe   = regexp.MustCompile(`^(var\(--font-sans\), sans-serif|var\(--font-mono\), monospace|inherit)$`)
 	weightRe    = regexp.MustCompile(`^(400|500|600|inherit)$`)
 	typeTokenRe = regexp.MustCompile(`^--(fs|lh|font)-`)
 )
@@ -115,6 +115,55 @@ func TestTypographyTokensMatchTasmoFleet(t *testing.T) {
 	}
 }
 
+// phoneTypeTokens are the type tokens below 45rem. Source: TasmoFleet
+// design-system.md "Type" (#1271); tokens not listed keep their size.
+var phoneTypeTokens = map[string]string{
+	"--fs-base":     "17px",
+	"--fs-body":     "17px",
+	"--fs-ui":       "17px",
+	"--fs-h2":       "17px",
+	"--fs-h2-lg":    "20px",
+	"--fs-h2-sm":    "15px",
+	"--fs-title-sm": "20px",
+	"--fs-word":     "20px",
+	"--fs-meta":     "15px",
+	"--fs-small":    "13px",
+	"--fs-badge":    "12px",
+}
+
+func TestPhoneTypeScaleMatchesTasmoFleet(t *testing.T) {
+	css := loadCSS(t)
+	const head = "@media (max-width: 44.99rem) {"
+	got := map[string]string{}
+	for rest := css; ; {
+		i := strings.Index(rest, head)
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len(head):]
+		block := strings.TrimSpace(rest)
+		if !strings.HasPrefix(block, ":root {") {
+			continue
+		}
+		body := block[:strings.Index(block, "}")]
+		for _, d := range declRe.FindAllStringSubmatch(body, -1) {
+			if typeTokenRe.MatchString(d[1]) {
+				got[d[1]] = normSpace(d[2])
+			}
+		}
+	}
+	for name, want := range phoneTypeTokens {
+		if got[name] != want {
+			t.Errorf("phone %s = %q, want %q (TasmoFleet design-system.md)", name, got[name], want)
+		}
+	}
+	for name := range got {
+		if _, ok := phoneTypeTokens[name]; !ok {
+			t.Errorf("phone :root sets %s, which TasmoFleet keeps at its desktop size", name)
+		}
+	}
+}
+
 func TestTypographyUsesOnlyTokens(t *testing.T) {
 	css := fontFaceRe.ReplaceAllString(loadCSS(t), "")
 	_, css = ruleBody(t, css, ":root")
@@ -141,6 +190,72 @@ func TestTypographyUsesOnlyTokens(t *testing.T) {
 			if _, ok := typeTokens[ref[1]]; !ok {
 				t.Errorf("%s: %s refers to unknown token %s", prop, val, ref[1])
 			}
+		}
+	}
+}
+
+func TestDatesAndCountsUsePageFontAndTabularNumerals(t *testing.T) {
+	css := loadCSS(t)
+	selectors := []string{
+		".chart-axis",
+		".chart-max",
+		".day-table tbody th",
+		".day-table .num",
+		".host-count",
+		".host-list a.count-summary",
+		".col-time",
+		".field-list .date-value",
+		".host-table .num",
+		".host-table .col-first-seen",
+		".tag-phone-meta",
+		".live-count",
+		".live-pending",
+		".status-db .status-detail",
+		".tag-toggle",
+		`.delete-host-facts [data-field="messageCount"], .delete-host-facts [data-field="firstSeen"], .delete-host-facts [data-field="lastSeen"]`,
+	}
+	for _, selector := range selectors {
+		body, _ := ruleBody(t, css, selector)
+		if !strings.Contains(normSpace(body), "var(--font-sans), sans-serif") {
+			t.Errorf("%s does not use the page font", selector)
+		}
+		if !strings.Contains(body, "font-variant-numeric: tabular-nums") {
+			t.Errorf("%s does not use tabular numerals", selector)
+		}
+		// TasmoFleet design-system.md: a date and a count are the page font
+		// at weight 500. The status bar detail stays 400 like the rest of the
+		// bar; the pending counter of the live view is 600 (warning tone).
+		want := "500"
+		switch selector {
+		case ".status-db .status-detail":
+			continue
+		case ".live-pending":
+			want = "600"
+		}
+		if got := ruleWeight(body); got != want {
+			t.Errorf("%s has weight %q, want %s", selector, got, want)
+		}
+	}
+}
+
+// ruleWeight returns the font weight a rule body sets, from font-weight or
+// the font shorthand, or "" if it sets none.
+func ruleWeight(body string) string {
+	if m := regexp.MustCompile(`font-weight\s*:\s*(\d+)`).FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	if m := regexp.MustCompile(`(?:^|[;\s])font\s*:\s*(\d{3})\s`).FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+func TestTechnicalContentKeepsMonospace(t *testing.T) {
+	css := loadCSS(t)
+	for _, selector := range []string{".col-message", ".tag-label", ".col-sender", ".structured-data"} {
+		body, _ := ruleBody(t, css, selector)
+		if !strings.Contains(normSpace(body), "var(--font-mono), monospace") {
+			t.Errorf("%s does not use Geist Mono", selector)
 		}
 	}
 }

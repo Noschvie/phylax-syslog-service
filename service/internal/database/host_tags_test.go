@@ -157,6 +157,33 @@ func TestRetentionFailedBatchKeepsHostTagsConsistent(t *testing.T) {
 	})
 }
 
+func TestRetentionFailedBatchRefreshesFirstSeen(t *testing.T) {
+	w, _ := newWriterWithoutRetention(t, nil)
+	defer w.Stop()
+	w.retentionDays = 14
+	now := time.Now()
+	newerExpired, oldest := now.Add(-15*dayMs), now.Add(-16*dayMs)
+
+	addMessages(t, w, newerExpired, "<134>Dec  1 12:00:00 host-a app: newer expired")
+	lines := make([]string, RetentionBatchSize)
+	for i := range lines {
+		lines[i] = "<134>Dec  1 12:00:00 host-a app: oldest"
+	}
+	addMessages(t, w, oldest, lines...)
+	addMessages(t, w, now, "<134>Dec  1 12:00:00 host-a app: new")
+	if _, err := w.db.Exec(`CREATE TRIGGER test_fail_delete BEFORE DELETE ON messages
+		WHEN old.id = 1 BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cleanup(now); err == nil {
+		t.Fatal("expected retention failure")
+	}
+	assertHostCounts(t, w.db, map[string]int{"host-a": 2})
+	assertHostTags(t, w.db, map[hostTagKey]hostTag{
+		{"host-a", "app"}: {newerExpired.UnixMilli(), now.UnixMilli(), 2},
+	})
+}
+
 func TestDeleteMessagesRemovesHostTagsOfHost(t *testing.T) {
 	w, _ := newWriterWithoutRetention(t, nil)
 	defer w.Stop()

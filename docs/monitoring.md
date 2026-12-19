@@ -6,8 +6,11 @@ The service provides an HTTP endpoint for health checks and metrics:
 | --- | --- | --- |
 | `GET /health` | JSON health report | Docker health check, Uptime Kuma, curl |
 | `GET /metrics` | Metrics in Prometheus text format | Prometheus, VictoriaMetrics, Grafana Agent/Alloy, Telegraf |
+| `GET /api/settings` | Effective retention settings | Viewer |
 
-Both also answer `HEAD`. Other paths answer `404`, other methods `405`.
+These also answer `HEAD`. The service additionally exposes token-protected host
+deletion endpoints; see [the service README](../service/README.md#deleting-a-host).
+Other paths answer `404`, other methods `405`.
 
 ## Address
 

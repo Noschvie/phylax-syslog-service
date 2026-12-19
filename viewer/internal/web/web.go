@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -63,7 +64,43 @@ type Dependencies struct {
 type handler struct {
 	Dependencies
 	// assetVersion is appended to the URLs of static files (assetURL).
-	assetVersion string
+	assetVersion    string
+	settingsMu      sync.Mutex
+	settings        service.Settings
+	settingsExpires time.Time
+	settingsLoading bool
+}
+
+const settingsTTL = 5 * time.Minute
+const settingsTimeout = 500 * time.Millisecond
+
+// retentionSettings starts a refresh without delaying the overview and
+// returns the last known settings meanwhile, so the figures do not vanish
+// for the duration of every refresh. Failed refreshes are cached too (as no
+// settings), so an unavailable service is not queried on every page load.
+func (h *handler) retentionSettings() service.Settings {
+	if !h.Service.Configured() {
+		return service.Settings{}
+	}
+	h.settingsMu.Lock()
+	defer h.settingsMu.Unlock()
+	if !h.settingsLoading && !time.Now().Before(h.settingsExpires) {
+		h.settingsLoading = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), settingsTimeout)
+			defer cancel()
+			settings, err := h.Service.Settings(ctx)
+			if err != nil {
+				h.Logger.Warn("service settings request failed", "error", err)
+			}
+			h.settingsMu.Lock()
+			h.settings = settings
+			h.settingsExpires = time.Now().Add(settingsTTL)
+			h.settingsLoading = false
+			h.settingsMu.Unlock()
+		}()
+	}
+	return h.settings
 }
 
 // NewHandler returns the HTTP handler with all routes and security headers.
@@ -153,7 +190,11 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	now := h.Now()
-	view := OverviewView{location: h.Location, Updated: now}
+	settings := h.retentionSettings()
+	view := OverviewView{location: h.Location, Updated: now, DBRetentionDays: settings.DBRetentionDays, DailyDays: dailyDays}
+	if settings.StatsRetentionDays != nil && *settings.StatsRetentionDays > 0 && *settings.StatsRetentionDays < dailyDays {
+		view.DailyDays = *settings.StatsRetentionDays
+	}
 	overview, err := h.Store.Overview(ctx, now)
 	switch {
 	case store.IsUnavailable(err):
@@ -166,7 +207,7 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Chart = newChart(view.Overview.Hourly, h.Location)
 	if view.Unavailable == "" {
-		days, err := h.Store.DailyCounts(ctx, now, h.Location, dailyDays)
+		days, err := h.Store.DailyCounts(ctx, now, h.Location, view.DailyDays)
 		if err != nil {
 			h.Logger.Error("daily counts query failed", "error", err)
 			view.DailyError = "The messages per day could not be loaded."

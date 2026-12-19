@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,6 +165,34 @@ func TestWriterRetentionDeletesOldMessages(t *testing.T) {
 	want := map[statsKey]int64{{hour, "host-a", 6}: 1}
 	if got := hourlyStats(t, openReadOnly(t, path)); !equalStats(got, want) {
 		t.Fatalf("hourly stats %v, want %v", got, want)
+	}
+}
+
+func TestRetentionDeletionQueryPlan(t *testing.T) {
+	w, _ := newWriterWithoutRetention(t, nil)
+	defer w.Stop()
+
+	rows, err := w.db.Query("EXPLAIN QUERY PLAN "+fmt.Sprintf(retentionDeleteQuery, RetentionBatchSize), int64(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	detail := strings.Join(plan, "\n")
+	want := "SEARCH messages USING COVERING INDEX messages_received_at_severity_hostname (received_at<?)"
+	if !strings.Contains(detail, want) || strings.Contains(detail, "SCAN messages") || strings.Contains(detail, "USE TEMP B-TREE") {
+		t.Errorf("unexpected query plan:\n%s\nwant %s", detail, want)
 	}
 }
 
