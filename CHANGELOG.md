@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **Browser tests on Playwright 1.66.1** (#221, was 1.56.1): npm package, visual test container and CI job `viewer-e2e` are raised together, because the browsers come from the container image. The build stages of the visual test container now use Debian 13 (trixie) and Go 1.27.5, like the images of service and viewer. The visual baselines were written again in the new container; they now also show the Service page with status card and health checks side by side (#218). Tests only, no change to service or viewer. Dependabot does not cover `viewer/e2e`, so later updates are made by hand.
+
 ### Fixed
 - **Message detail on phones keeps its height** (#225): the reception time below the hostname took one or two lines depending on its digits, so the page moved by a line when stepping through messages, and the visual test of the page depended on the time of the run. The time now uses tabular numerals and has the full width below the read-only badge.
 
