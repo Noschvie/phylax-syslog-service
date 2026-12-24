@@ -917,6 +917,18 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 .message-table tbody tr[data-href]:focus-within td { background: var(--surface-soft); }
 .message-table tbody tr[data-href] .col-time a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 
+/* Heading of the detail page: the reception time takes the same space for
+   every message. On a phone it has the full width below the read-only badge,
+   so it never wraps depending on its digits (#225). */
+.detail-heading .subtitle { font-variant-numeric: tabular-nums; }
+@media (max-width: 44.99rem) {
+	.detail-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; }
+	.detail-heading > div:first-child { display: contents; }
+	.detail-heading h1 { grid-column: 1; overflow-wrap: anywhere; }
+	.detail-heading .readonly-badge { grid-column: 2; grid-row: 1 / span 2; }
+	.detail-heading .subtitle { grid-column: 1 / -1; }
+}
+
 /* Older / newer on the detail page */
 .step-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .step-scope { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }

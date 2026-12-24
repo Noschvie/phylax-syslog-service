@@ -7,9 +7,9 @@
 #   docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-viewer-e2e
 # Append --update-snapshots to write new baselines into
 # viewer/e2e/visual.spec.js-snapshots/ (commit them).
-FROM golang:1.26.0-bookworm AS go
-FROM node:26-bookworm-slim AS node
-FROM mcr.microsoft.com/playwright:v1.56.1-noble
+FROM golang:1.27.5-trixie AS go
+FROM node:26-trixie-slim AS node
+FROM mcr.microsoft.com/playwright:v1.66.1-noble
 COPY --from=go /usr/local/go /usr/local/go
 # Node 26 for npm in the repository root (npm ci); the fixture database is
 # written with Go (npm run fixture:db runs service/cmd/create-fixture-db).

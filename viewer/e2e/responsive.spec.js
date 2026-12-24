@@ -116,6 +116,32 @@ test('message table: one stacked block per message on a phone', async ({ page })
   expect(scroll).toBeLessThanOrEqual(0);
 });
 
+test('message detail: the time in the heading stays on one line on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/messages/10');
+  await signIn(page);
+  await page.goto('/messages/10');
+  const subtitle = page.locator('.page-heading .subtitle');
+  await expect(subtitle).toHaveText(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} \S+$/);
+  await page.evaluate(() => document.fonts.ready);
+  // Narrow and wide digits, short and long time zone abbreviations (#225)
+  const sizes = await subtitle.evaluate((element) =>
+    [
+      '2026-11-11 11:11:11.111 UTC',
+      '2026-12-24 20:48:58.888 UTC',
+      '2026-12-10 08:44:40.640 CEST',
+      '2026-12-10 08:44:40.640 +0545',
+    ].map((text) => {
+      element.textContent = text;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return { lines: range.getClientRects().length, page: document.body.scrollHeight };
+    }),
+  );
+  expect(sizes.map((size) => size.lines)).toEqual([1, 1, 1, 1]);
+  expect(new Set(sizes.map((size) => size.page)).size).toBe(1);
+});
+
 test('live view: a tap on the message shows the whole text and stays open', async ({
   page,
   request,
