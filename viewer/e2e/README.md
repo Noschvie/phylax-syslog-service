@@ -36,7 +36,7 @@ CI runs the flows in the job `viewer-e2e` (`.github/workflows/test.yml`) in the 
 
 `visual.spec.js` takes screenshots of every page and compares them with committed baselines, so an unintended change of the look shows up as a failing test.
 
-Fonts and anti-aliasing differ between systems, so the screenshots are only taken and compared in the **pinned container** (`Dockerfile`: Playwright 1.66.1 with Chromium and WebKit, Go 1.26, Node.js 26, time zone UTC). Outside the container the `visual-*` projects stop at once (`E2E_VISUAL_CONTAINER`), and CI does not run them; CI runs only the flows.
+Fonts and anti-aliasing differ between systems, so the screenshots are only taken and compared in the **pinned container** (`Dockerfile`: Playwright 1.66.1 with Chromium and WebKit, Go 1.27, Node.js 26, time zone UTC). Outside the container the `visual-*` projects stop at once (`E2E_VISUAL_CONTAINER`), and CI does not run them; CI runs only the flows.
 
 The screenshots are stable by construction: the test database is the contract fixture, the service health report comes from the test double (degraded, four checks), animations are off, every screenshot waits until the status bar has loaded, and values that change with every run (times, chart, status bar details, versions) are hidden by `visual.css`.
 
