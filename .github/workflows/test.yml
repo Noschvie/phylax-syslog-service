@@ -2,9 +2,9 @@ name: Test
 
 on:
   push:
-    branches: [main, development, 'feature/**']
+    branches: [main, 'feature/**']
   pull_request:
-    branches: [main, development]
+    branches: [main]
 
 jobs:
   # Syslog service (Go, service/) with the contract tests (Jest, test/contract)

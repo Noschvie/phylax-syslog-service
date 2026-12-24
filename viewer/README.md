@@ -29,7 +29,7 @@ docker compose --profile viewer up -d
 # http://<host>:8090
 ```
 
-Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `development`, release `2026.12.01.5`, …); `IMAGE_TAG` in `.env` selects the version of both, `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
+Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service image (`latest`, `main`, release `2026.12.01.5`, …); `IMAGE_TAG` in `.env` selects the version of both, `linux/amd64` and `linux/arm64`. Distroless, runs as non-root, built-in health check (`/phylax-syslog-viewer healthcheck`).
 
 ## Configuration
 

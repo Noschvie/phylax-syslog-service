@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **`development` branch retired, `main` is the only permanent branch** (#228): pull requests go to `main`, and the release workflow commits the changelog and creates the tag there. The image tag `latest` is now set by release tags only; `main` contains the current state, including unreleased changes. **Action needed** on hosts with `IMAGE_TAG=development` in `.env`: change it to `main`, because the image tag `development` is no longer updated.
+
 2026-12-24
 ----------
 

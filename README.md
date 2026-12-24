@@ -1,7 +1,7 @@
 # Phylax Syslog Service
 
-[![Tests](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml)
-[![Docker](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml/badge.svg?branch=development)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml)
+[![Tests](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/test.yml)
+[![Docker](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml/badge.svg?branch=main)](https://github.com/Noschvie/phylax-syslog-service/actions/workflows/docker-build.yml)
 [![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8)](https://go.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-26%2B-339933)](https://nodejs.org/) (development only)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)

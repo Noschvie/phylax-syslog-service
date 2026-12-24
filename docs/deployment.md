@@ -10,9 +10,9 @@ ghcr.io/noschvie/phylax-syslog-service:<tag>
 
 | Tag | Source | Use |
 | --- | --- | --- |
-| `latest`, `main` | branch `main` | Latest release |
+| `latest` | newest release tag | Latest release |
 | `<YYYY>.<MM>.<DD>[.<N>]` | release tag `vYYYY.MM.DD[.N]`, e.g. `2026.12.01.1` | Pinned release (recommended for production) |
-| `development` | branch `development` | Current development state |
+| `main` | branch `main` | Current state, may contain unreleased changes |
 | `sha-<commit>` | every push | Single build; cleaned up regularly by the `cleanup-ghcr` workflow |
 
 Image details:
@@ -34,7 +34,7 @@ The repository contains two Compose files:
 | `docker-compose.yml` | Operation | pre-built from GHCR, tag `IMAGE_TAG` | `LOG_FORMAT=json`, `LOG_LEVEL=info`, limits 2 CPUs / 512 MB |
 | `docker-compose_dev.yml` | Work on the code | built from this checkout (`service/`, `viewer/`, `--build`) | `LOG_FORMAT=text`, `LOG_LEVEL=debug`, limits 1 CPU / 256 MB |
 
-`IMAGE_TAG` in `.env` selects the version of **both** images, so service and viewer always match: `latest` (newest release, default), `development`, or a pinned release such as `2026.12.01.5` (recommended for production).
+`IMAGE_TAG` in `.env` selects the version of **both** images, so service and viewer always match: `latest` (newest release, default), `main` (current state, unreleased), or a pinned release such as `2026.12.01.5` (recommended for production).
 
 Both files:
 

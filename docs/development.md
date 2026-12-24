@@ -12,7 +12,6 @@
 ```bash
 git clone https://github.com/Noschvie/phylax-syslog-service.git
 cd phylax-syslog-service
-git switch development
 npm ci                    # tooling only
 
 cp .env.example service/.env
@@ -127,8 +126,8 @@ How the components work together: [architecture.md](architecture.md).
 
 ## Branches and Pull Requests
 
-- `development` is the integration branch, `main` only receives releases.
-- Work on a feature branch (`fix/...`, `feat/...`, `docs/...`) and open a pull request against `development`.
+- `main` is the only permanent branch. It holds the current state; releases are the tags `vYYYY.MM.DD[.N]`.
+- Work on a feature branch (`fix/...`, `feat/...`, `docs/...`) and open a pull request against `main`.
 - Commit messages in imperative mood (`Fix rotation file name`, not `Fixed ...`).
 - Add an entry to the `Unreleased` section of `CHANGELOG.md` (`Added`, `Changed`, `Fixed`, `Security`). Keep the heading exactly as `Unreleased` with a `----------` underline; the release script looks for it.
 - Dependabot opens weekly PRs for the Go modules (`service/`, `viewer/`), the Docker base images, the npm tooling and GitHub Actions; minor and patch updates are grouped.
@@ -137,27 +136,25 @@ How the components work together: [architecture.md](architecture.md).
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `test.yml` | push to `main`, `development`, `feature/**`; PR to `main`, `development` | Service: lint and format check of the JavaScript, `go mod tidy -diff`, `gofmt`, `go vet`, `go test -race`, contract tests, Docker build. Viewer: fixture database, `go mod tidy -diff`, generated templates, `gofmt`, `go vet`, `go test -race`, build, browser tests |
-| `docker-build.yml` | push to `main`, `development`, tags `v*`; PRs (build only) | Multi-arch build of both images (`phylax-syslog-service`, `phylax-syslog-viewer`), push to GHCR with SBOM and provenance |
+| `test.yml` | push to `main`, `feature/**`; PR to `main` | Service: lint and format check of the JavaScript, `go mod tidy -diff`, `gofmt`, `go vet`, `go test -race`, contract tests, Docker build. Viewer: fixture database, `go mod tidy -diff`, generated templates, `gofmt`, `go vet`, `go test -race`, build, browser tests |
+| `docker-build.yml` | push to `main`, `feature/**`, tags `v*`; PRs to `main` (build only) | Multi-arch build of both images (`phylax-syslog-service`, `phylax-syslog-viewer`), push to GHCR with SBOM and provenance. `latest` is only set by release tags |
 | `create-release.yml` | manual | Release process, see below |
-| `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions of both packages; keeps `latest`, `main`, `development` and `v*` |
+| `cleanup-ghcr.yml` | manual | Deletes `sha-*` image versions of both packages; keeps all other tags (`latest`, `main`, releases) |
 
 ## Release Process
 
 Releases use date-based versions `vYYYY.MM.DD`. A further release on the same day gets a sequence number: `vYYYY.MM.DD.1`, `.2`, …
 
-1. Make sure everything for the release is merged into `development`, CI is green, and the changes are listed under `Unreleased` in `CHANGELOG.md`.
+1. Make sure everything for the release is merged into `main`, CI is green, and the changes are listed under `Unreleased` in `CHANGELOG.md`.
 2. Run **Actions → Create Release → Run workflow** with the version, e.g. `v2026.12.01`.
 
 The workflow stops right away if the version format is invalid or the tag already exists.
 
 The workflow then
 
-1. inserts the release date (with sequence number, if any) as a heading below `Unreleased` in `CHANGELOG.md`, so the collected entries become the release section and an empty `Unreleased` stays on top, and commits this on `development`,
-2. merges `development` into `main`,
-3. creates and pushes the tag,
-4. merges `main` back into `development`,
-5. creates the GitHub release with a link to the changelog,
-6. starts the **Docker Build** workflow for the tag, `main` and `development`.
+1. inserts the release date (with sequence number, if any) as a heading below `Unreleased` in `CHANGELOG.md`, so the collected entries become the release section and an empty `Unreleased` stays on top, and commits this on `main`,
+2. creates and pushes the tag,
+3. creates the GitHub release with a link to the changelog,
+4. starts the **Docker Build** workflow for the tag and `main`.
 
-Step 6 is needed because pushes made with the workflow's `GITHUB_TOKEN` do not trigger other workflows. Without it, no images are built for releases. If a build has to be repeated, run **Actions → Docker Build & Push → Run workflow** and pick the tag or branch.
+Step 4 is needed because pushes made with the workflow's `GITHUB_TOKEN` do not trigger other workflows. Without it, no images are built for releases. If a build has to be repeated, run **Actions → Docker Build & Push → Run workflow** and pick the tag or branch. A build of a release tag also sets `latest`, so only repeat the newest release this way.

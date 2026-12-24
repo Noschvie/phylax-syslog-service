@@ -5,8 +5,9 @@
 #   docker compose pull && docker compose up -d   # update
 #
 # IMAGE_TAG (in .env) selects the version of both images, so service and
-# viewer always match: latest (newest release, default), development, or a
-# pinned release such as 2026.12.01.5 (recommended for production).
+# viewer always match: latest (newest release, default), main (current
+# state, unreleased), or a pinned release such as 2026.12.01.5 (recommended
+# for production).
 #
 # For work on the code use docker-compose_dev.yml (builds from source).
 

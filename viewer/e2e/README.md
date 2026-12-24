@@ -60,11 +60,11 @@ As long as no baselines are committed, a run without `--update-snapshots` fails 
 
 ### Create or update the baselines
 
-Requirements: Docker and a clean checkout of the branch whose look the baselines should show (usually `development` after a merged GUI change).
+Requirements: Docker and a clean checkout of the branch whose look the baselines should show (usually `main` after a merged GUI change).
 
 ```bash
 # 1. Repository root, up to date, on a new branch for the baselines
-git switch development && git pull
+git switch main && git pull
 git switch -c test/viewer-visual-baselines
 
 # 2. Build the pinned container (again after changes to Dockerfile or package-lock.json)
@@ -79,17 +79,17 @@ docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-vie
 docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-viewer-e2e
 ```
 
-**Branch left from an earlier run.** If step 1 fails with *a branch named 'test/viewer-visual-baselines' already exists*, the local branch of an earlier run is still there. Check whether it holds anything that is not in `development`:
+**Branch left from an earlier run.** If step 1 fails with *a branch named 'test/viewer-visual-baselines' already exists*, the local branch of an earlier run is still there. Check whether it holds anything that is not in `main`:
 
 ```bash
 git fetch -p
-git log --oneline development..test/viewer-visual-baselines         # commits not in development
-git diff --stat development...test/viewer-visual-baselines          # their changes
+git log --oneline main..test/viewer-visual-baselines         # commits not in main
+git diff --stat main...test/viewer-visual-baselines          # their changes
 ```
 
 - Nothing listed: delete it (`-d` refuses if something is not merged) and start step 1 again: `git branch -d test/viewer-visual-baselines`.
 - Commits listed, but no changes in the diff (the earlier pull request was squashed or rebased): delete it with `git branch -D test/viewer-visual-baselines`.
-- Changes that are not in `development`: unfinished work. Keep the branch and use another name for this run, e.g. `test/viewer-visual-baselines-<topic>`.
+- Changes that are not in `main`: unfinished work. Keep the branch and use another name for this run, e.g. `test/viewer-visual-baselines-<topic>`.
 
 After the pull request of step 6 is merged, delete the local branch (`git branch -d test/viewer-visual-baselines`), so the next run starts clean.
 
@@ -120,7 +120,7 @@ rm -rf viewer/e2e/test-results
 
 5. **Review every new or changed image** before committing, e.g. with `git status` and an image viewer, or `git difftool` for changed files. Check light and dark: nothing cut off, the status bar at the bottom, the list pages filling the window with only the table scrolling, no error notices, no placeholder (`…`) in the status bar.
 
-6. Commit only the images and open a pull request to `development`:
+6. Commit only the images and open a pull request to `main`:
 
 ```bash
 git add viewer/e2e/visual.spec.js-snapshots
