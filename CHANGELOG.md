@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Message detail on phones keeps its height** (#225): the reception time below the hostname took one or two lines depending on its digits, so the page moved by a line when stepping through messages, and the visual test of the page depended on the time of the run. The time now uses tabular numerals and has the full width below the read-only badge.
+
 2026-12-19
 ----------
 

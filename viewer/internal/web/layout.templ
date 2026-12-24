@@ -253,8 +253,12 @@ templ pageHeading(eyebrow, title, subtitle string) {
 			<h1>{ title }</h1>
 			<p class="subtitle">{ subtitle }</p>
 		</div>
-		<div class="readonly-badge"><span class="lock-icon" aria-hidden="true">▣</span> Read-only</div>
+		@readonlyBadge()
 	</div>
+}
+
+templ readonlyBadge() {
+	<div class="readonly-badge"><span class="lock-icon" aria-hidden="true">▣</span> Read-only</div>
 }
 
 templ unavailableNotice(reason string) {
