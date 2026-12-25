@@ -52,13 +52,15 @@ The bars of the daily chart use the text colours (`--warn`, `--bad`), not the ma
 
 ## Open differences
 
-Found when the reference was raised to 0.66.0; they exist since TasmoFleet 0.59 and are neither adopted nor decided as deviations. Adopting them changes the visual baselines.
+Found when the reference was raised to 0.66.0; they exist since TasmoFleet 0.59 and are neither adopted nor decided as deviations. Adopting them (#232) changes the visual baselines.
 
 | Topic | TasmoFleet | Viewer |
 | --- | --- | --- |
 | Body line height | `--lh-body` 1.5 (0.59.1) | `--lh-body` 1.45 |
+| Heading line height | `--lh-tight` 1.3 (0.59.1) | `h1` 1.2, `h2` inherits 1.45 |
 | Space between buttons | `--gap-btn` 12 px (0.59.0) | 8 px in `.filter-actions`, `.pager-links` and `.toolbar-actions` |
 | Focus ring inside a control or a clipping container | 3 px wide, offset -3 px (0.59.0) | 2 px wide, offset -2 px |
+| Focus ring of text fields | inside, 3 px wide, offset -3 px | outside, 2 px wide, offset 1 px |
 
 ## Intentional deviations
 

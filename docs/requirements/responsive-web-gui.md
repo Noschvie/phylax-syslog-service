@@ -19,7 +19,7 @@ This is the current version. The file name carries no version number, so links s
 
 ## 0.1 Changes from v0.5 (in v0.6)
 
-Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
+Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
 
 | Area | v0.5 | v0.6 | Issue |
 | --- | --- | --- | --- |
