@@ -5,7 +5,7 @@ package web
 
 templ ServicePage(meta PageMeta, view ServiceView) {
 	@Layout(meta) {
-		@pageHeading("", "Service", "Status and health checks of the syslog service.")
+		@pageHeading("", "Service", "Syslog service, its health checks and the MQTT broker.")
 		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="30">
 			<div class="panel-grid service-panels">
 				<article class="status-card" aria-label="Service status">
@@ -34,7 +34,30 @@ templ ServicePage(meta PageMeta, view ServiceView) {
 							</ul>
 					}
 				</section>
+				@mqttCard(view.MQTT)
 			</div>
 		</div>
 	}
+}
+
+// mqttCard is the broker with the Tasmota device names (MQTT_BROKER). The
+// connection belongs to the viewer, so it is not one of the health checks.
+templ mqttCard(state MQTTState) {
+	<article class="status-card" aria-label="MQTT broker status">
+		if state.Configured() {
+			<div class="card-topline"><span>MQTT broker</span><span class={ "card-symbol", state.SymbolClass() } aria-hidden="true">●</span></div>
+			<div class="card-value"><span class="inline-status"><span class={ "status-indicator", state.Indicator }></span> { state.Label }</span></div>
+			for _, note := range state.Notes {
+				<div class="card-note">{ note }</div>
+			}
+			<div class="card-note">{ state.Broker }</div>
+			if state.Since != "" {
+				<div class="card-note">{ state.Since }</div>
+			}
+		} else {
+			<div class="card-topline"><span>MQTT broker</span><span class="card-symbol blue" aria-hidden="true">●</span></div>
+			<div class="card-value"><span class="inline-status"><span class="status-indicator muted"></span> Not configured</span></div>
+			<div class="card-note">Set MQTT_BROKER to show the device names</div>
+		}
+	</article>
 }

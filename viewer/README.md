@@ -9,7 +9,7 @@ Status: phase 4 (version 1 complete). Pages:
 - **Message detail:** all stored fields (and the device from the Tasmota discovery), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. Host links open the last 15 minutes; *All messages of …* opens all messages. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows. A host link opens its messages for the last 15 minutes. The stream reopens without a reload after back/forward, when the tab becomes visible again (an iPad waking up) and with *Reconnect*, and fetches what arrived in between.
 - **Hosts:** every sender with last sender address, first and last seen, stored message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. Clicking a host or device name opens its messages for the last 15 minutes; the time range can then be changed as usual. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
-- **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
+- **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`) and the state of the MQTT broker (`MQTT_BROKER`); the page refreshes every 30 seconds while the tab is visible.
 
 On the list pages (*Messages*, *Live*, *Hosts*) the page keeps the window height and only the table scrolls, with a sticky header row; on *Messages* and *Live* it also scrolls horizontally so every message is shown whole (up to 2,000 characters, the detail page shows all); below 45rem (720 px) the page scrolls as a whole. Below 56.25rem (900 px, iPad in portrait) facility, tag and device form a second line below the message; below 45rem every message is a block (time, host, severity; the message; facility and tag). In the live view a tap on a message shows its whole text in the row. Below 75rem (1200 px) all controls are at least 44 px high for touch.
 
@@ -76,7 +76,7 @@ Requirements:
 
 - Tasmota discovery is active on the devices: `SetOption19 0`.
 - The broker supports MQTT 5 (Mosquitto 1.6 or newer, EMQX).
-- The broker user may read `tasmota/discovery/+/config`. With missing read access some brokers accept the subscription and deliver nothing: the column then stays empty without an error in the log.
+- The broker user may read `tasmota/discovery/+/config`. With missing read access some brokers accept the subscription and deliver nothing: the column then stays empty without an error in the log, and the service page shows *No devices*.
 - With `mqtts://` the broker certificate must be valid for a public CA.
 
 ```bash
@@ -93,6 +93,7 @@ Behaviour:
 - An address announced by several hosts (e.g. an outdated message after a DHCP change) is not used, so no wrong name is shown. Of several devices with the same hostname the last message wins (warning in the log).
 - Invalid messages are logged as a warning and skipped.
 - Without a broker connection the viewer works as usual and retries every 5 seconds; names already known stay. `/healthz` does not depend on the broker.
+- The tile *MQTT broker* on the service page shows the state of the connection with the broker address and the time of the last change, never the credentials: *Connected* with the number of devices, *No devices* (read access or `SetOption19`), *Subscription failed*, *Disconnected* with the last error, *Connecting* or *Not configured*.
 - The column is shown as soon as `MQTT_BROKER` is set, also while no device is known.
 
 The former device file (`DEVICES_FILE`) is no longer supported; the viewer logs a warning when the variable is still set.

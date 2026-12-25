@@ -411,6 +411,27 @@ test('status bar and service page', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Service', exact: true })).toBeVisible();
   await expect(page.locator('.check-list li')).toHaveCount(4);
   await expect(page.locator('.check-list')).toContainText('last run failed');
+
+  // MQTT broker with the devices of discovery.json; one row of equal height (#236).
+  const mqtt = page.getByRole('article', { name: 'MQTT broker status' });
+  await expect(mqtt).toContainText('Connected');
+  await expect(mqtt).toContainText('2 devices');
+  const boxes = () =>
+    page.locator('.service-panels > *').evaluateAll((tiles) =>
+      tiles.map((tile) => {
+        const { x, y, height } = tile.getBoundingClientRect();
+        return { x: Math.round(x), y: Math.round(y), height: Math.round(height) };
+      }),
+    );
+  const row = await boxes();
+  expect(row).toHaveLength(3);
+  expect(new Set(row.map((box) => box.y)).size).toBe(1);
+  expect(new Set(row.map((box) => box.height)).size).toBe(1);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const stack = await boxes();
+  expect(new Set(stack.map((box) => box.x)).size).toBe(1);
+  expect(stack[0].y).toBeLessThan(stack[1].y);
+  expect(stack[1].y).toBeLessThan(stack[2].y);
   expect(problems).toEqual([]);
 });
 

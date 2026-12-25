@@ -83,14 +83,17 @@ func run() error {
 	// Device names from the Tasmota discovery messages (MQTT). Without a
 	// broker connection the viewer works too, only the names are missing.
 	var deviceDirectory *devices.Directory
+	var mqttState func() mqtt.State
 	mqttDone := make(chan struct{})
 	mqttBroker := ""
 	if cfg.MQTT.Enabled() {
 		mqttBroker = cfg.MQTT.Broker.String()
 		deviceDirectory = devices.NewDirectory(logger)
+		client := mqtt.New(cfg.MQTT, logger)
+		mqttState = client.State
 		go func() {
 			defer close(mqttDone)
-			if err := mqtt.Run(ctx, cfg.MQTT, devices.DiscoveryFilter, deviceDirectory.HandleDiscovery, logger); err != nil {
+			if err := client.Run(ctx, devices.DiscoveryFilter, deviceDirectory.HandleDiscovery); err != nil {
 				logger.Error("MQTT client not started, no device names", "error", err.Error())
 			}
 		}()
@@ -109,6 +112,7 @@ func run() error {
 		Live:           broker,
 		Auth:           auth.New(cfg.OIDC),
 		Devices:        deviceDirectory,
+		MQTT:           mqttState,
 		HostQuietAfter: cfg.HostQuietAfter,
 		BasePath:       cfg.BasePath,
 		Version:        version,

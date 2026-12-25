@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/mqtt"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
@@ -209,8 +211,10 @@ func (s ServiceState) IndicatorClass() string {
 }
 
 // SymbolClass is the colour of the card symbol.
-func (s ServiceState) SymbolClass() string {
-	switch s.IndicatorClass() {
+func (s ServiceState) SymbolClass() string { return symbolClass(s.IndicatorClass()) }
+
+func symbolClass(indicator string) string {
+	switch indicator {
 	case "":
 		return "green"
 	case "degraded":
@@ -260,10 +264,66 @@ func (v StatusBarView) DatabaseIndicator() string {
 	return ""
 }
 
-// ServiceView is the service page: status and health checks of the syslog service.
+// ServiceView is the service page: status and health checks of the syslog
+// service and the MQTT broker with the device names.
 type ServiceView struct {
 	Service ServiceState
+	MQTT    MQTTState
 }
+
+// discoveryGrace is how long a new connection may have no devices before the
+// tile warns: the retained messages arrive right after the subscription.
+const discoveryGrace = 10 * time.Second
+
+// MQTTState is the tile of the MQTT broker (#236). The zero value means that
+// MQTT_BROKER is not set.
+type MQTTState struct {
+	Label     string
+	Indicator string // class of the status dot
+	Notes     []string
+	Broker    string
+	Since     string // "Connected since …"; empty while connecting
+}
+
+func newMQTTState(state mqtt.State, deviceCount int, now time.Time, location *time.Location) MQTTState {
+	view := MQTTState{Broker: state.Broker}
+	since := state.Since.In(location).Format(dateLayout)
+	known := plural(int64(deviceCount), "device")
+	switch state.Phase {
+	case mqtt.Connecting:
+		view.Label, view.Indicator = "Connecting", "muted"
+		return view
+	case mqtt.Disconnected:
+		view.Label, view.Indicator = "Disconnected", "fail"
+		if state.Error != "" {
+			view.Notes = append(view.Notes, state.Error)
+		}
+		if deviceCount > 0 {
+			view.Notes = append(view.Notes, known+" still known")
+		}
+		view.Since = "Disconnected since " + since
+		return view
+	}
+	view.Since = "Connected since " + since
+	switch {
+	case state.SubscribeError != "":
+		view.Label, view.Indicator = "Subscription failed", "degraded"
+		view.Notes = []string{state.SubscribeError}
+	case deviceCount == 0 && now.Sub(state.Since) > discoveryGrace:
+		view.Label, view.Indicator = "No devices", "degraded"
+		view.Notes = []string{"Check the read access to " + devices.DiscoveryFilter + " and SetOption19 0 on the devices"}
+	default:
+		view.Label = "Connected"
+		view.Notes = []string{known}
+	}
+	return view
+}
+
+// Configured reports whether MQTT_BROKER is set.
+func (s MQTTState) Configured() bool { return s.Label != "" }
+
+// SymbolClass is the colour of the card symbol.
+func (s MQTTState) SymbolClass() string { return symbolClass(s.Indicator) }
 
 func indicatorClass(status string) string {
 	switch status {

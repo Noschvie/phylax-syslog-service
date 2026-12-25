@@ -23,6 +23,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/auth"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/mqtt"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
@@ -51,6 +52,9 @@ type Dependencies struct {
 	// Devices adds device names (MQTT_BROKER) to the hostnames of messages;
 	// nil hides the device column.
 	Devices *devices.Directory
+	// MQTT returns the state of the broker connection for the service page;
+	// nil without MQTT_BROKER.
+	MQTT func() mqtt.State
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration
 	// BasePath is the normalised BASE_PATH ("/syslog", or "" at the root).
@@ -230,11 +234,20 @@ func (h *handler) serviceState(ctx context.Context) ServiceState {
 	return newServiceState(h.Service.Configured(), health, err)
 }
 
-// service is the page with the status and the health checks of the syslog service.
+// mqttState is the connection to the MQTT broker, empty without MQTT_BROKER.
+func (h *handler) mqttState() MQTTState {
+	if h.MQTT == nil {
+		return MQTTState{}
+	}
+	return newMQTTState(h.MQTT(), h.Devices.Len(), h.Now(), h.Location)
+}
+
+// service is the page with the status and the health checks of the syslog
+// service and the state of the MQTT broker.
 func (h *handler) service(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
-	h.render(w, r, ServicePage(h.meta(r, "Service", "service"), ServiceView{Service: h.serviceState(ctx)}))
+	h.render(w, r, ServicePage(h.meta(r, "Service", "service"), ServiceView{Service: h.serviceState(ctx), MQTT: h.mqttState()}))
 }
 
 // serviceStatus is the live part of the status bar (service and database),
