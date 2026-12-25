@@ -1,6 +1,6 @@
 # Phylax Syslog Viewer – Responsive Web GUI Requirements
 
-**Version:** 0.7
+**Version:** 0.8
 **Date:** 25 December 2026
 **Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-17 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
@@ -8,16 +8,22 @@
 
 ---
 
-This is the current version. The file name carries no version number, so links stay valid; the number above and a "Changes" section record every new version. Older versions: [v0.5](archive/responsive-web-gui-v0.5.md), [v0.4](archive/responsive-web-gui-v0.4.md); v0.6 is in the git history.
+This is the current version. The file name carries no version number, so links stay valid; the number above and a "Changes" section record every new version. Older versions: [v0.5](archive/responsive-web-gui-v0.5.md), [v0.4](archive/responsive-web-gui-v0.4.md); v0.6 and v0.7 are in the git history.
 
-## 0. Changes from v0.6
+## 0. Changes from v0.7
+
+| Area | v0.7 | v0.8 | Issue |
+| --- | --- | --- | --- |
+| Service page (M-9) | tiles for the syslog service and its health checks, each with its own height | third tile for the MQTT broker; one row of equal height | #236 |
+
+## 0.1 Changes from v0.6 (in v0.7)
 
 | Area | v0.6 | v0.7 | Issue |
 | --- | --- | --- | --- |
 | Device names (M-7) | from a JSON file (`DEVICES_FILE`); column hidden without loaded entries | from the Tasmota discovery via MQTT (`MQTT_BROKER`); column shown whenever `MQTT_BROKER` is set, also while no device is known, so that live rows always match the table header | #230 |
 | TasmoFleet reference (1.2) | commit `7431709` (6 December 2026) | version 0.66.0; brings the colours, text colours and phone type scale of 0.59 to 0.60, already in the viewer (#206), no change to the shell of S-1 to S-12. Line heights, button spacing and focus ring follow with #232 | #206, #232 |
 
-## 0.1 Changes from v0.5 (in v0.6)
+## 0.2 Changes from v0.5 (in v0.6)
 
 Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
 
@@ -31,7 +37,7 @@ Five findings from the review of the implemented v0.5 (test report `responsive-w
 | Content width | `main` and top bar capped at 1640 px, as in TasmoFleet | capped at 2400 px, a deliberate deviation from TasmoFleet (S-8, D-18) | #156 |
 | Script size | F-3: all static JS, htmx included, below 80 KB uncompressed | the viewer's own scripts below 50 KB uncompressed, comments included; htmx outside the limit; static files with a versioned URL, cached for a year (F-3, D-17) | – |
 
-## 0.2 Changes from v0.4 (in v0.5)
+## 0.3 Changes from v0.4 (in v0.5)
 
 The trigger was the wish for more room for the message list. TasmoFleet, the reference of the product family, no longer has a sidebar: since its design v2 port the shell is a top bar with the page groups, an optional sub-navigation row and, on phones, a header with a navigation drawer. v0.5 adopts that shell instead of making the sidebar collapsible.
 
@@ -203,6 +209,7 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | M-6 | S | Filter bar on iPad portrait collapsible; collapsed state shows the number of active filters. |
 | M-7 | S | Hosts table: same responsive rules as the message table (counts right-aligned; sender column hidden below 56.25rem). With device names enabled (`MQTT_BROKER`, #230), also while no device is known yet, the device column is headed "DEVICE NAME" (also in the message and live tables) and stays visible below 56.25rem; in the hosts table a cell with a name links to the same target as the host cell (all messages of the host, filtered by hostname), a cell without a name shows "–" without a link; sorting sorts by the name text; the link has the hit area of T-1 (fixes G-19). |
 | M-8 | – | No column sorting and no adjustable column widths in this release (D-2). The order stays newest first with keyset paging by `id`. |
+| M-9 | S | Service page: three tiles in the order syslog service, health checks, MQTT broker, side by side in the widths 1 : 2 : 1 and with the same height; below 56.25rem stacked in this order, each with its own height. The MQTT tile shows the state as text with a status dot, the number of devices, the broker address and since when, and never the credentials. A broker outage appears neither in the status bar nor in `/healthz`, because it only affects device names (#236). |
 
 ### 4.3 Live View
 
