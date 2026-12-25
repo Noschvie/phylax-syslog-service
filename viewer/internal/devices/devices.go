@@ -1,68 +1,60 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package devices maps syslog hosts to known devices, e.g. the Tasmota
-// devices of a fleet, so that the viewer can show a readable device name
-// next to the hostname. The list comes from a JSON file (DEVICES_FILE) that
-// the viewer reads once at start-up.
+// Package devices maps syslog hosts to Tasmota devices, so that the viewer
+// can show a readable device name next to the hostname. The devices announce
+// themselves via MQTT with retained discovery messages (discovery.go).
 package devices
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
+	"log/slog"
 	"net"
-	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
-// Device is one entry of the device file.
+// Device is a device known from its discovery message.
 type Device struct {
 	// Hostname is the name the device sends in its syslog messages,
-	// e.g. "tasmota-9FBF00-7936". Required and unique (case-insensitive).
-	Hostname string `json:"hostname"`
-	// DeviceName is the readable name, e.g. Tasmota's "Device name".
-	DeviceName string `json:"device_name"`
-	// IPAddress is optional; it identifies messages whose hostname could not
-	// be parsed (the service then stores the sender address as hostname).
-	IPAddress string `json:"ip_address,omitempty"`
-	Firmware  string `json:"firmware,omitempty"`
-	MACSuffix string `json:"mac_suffix,omitempty"`
+	// e.g. "tasmota-9FBF00-7936".
+	Hostname string
+	// DeviceName is the readable name, Tasmota's "Device name".
+	DeviceName string
+	// IPAddress identifies messages whose hostname could not be parsed (the
+	// service then stores the sender address as hostname). May be empty.
+	IPAddress string
+	Firmware  string
 }
 
-// file is the JSON document; unknown fields are ignored.
-type file struct {
-	Version int      `json:"version"`
-	Devices []Device `json:"devices"`
-}
-
-// fileVersion is the version of the file format this viewer reads.
-const fileVersion = 1
-
-// Directory looks devices up by hostname or IP address. It does not change
-// after Load. A nil Directory is valid and knows no devices, so callers need
-// no extra check when the feature is disabled.
+// Directory looks devices up by hostname or IP address. It is safe for
+// concurrent use: lookups read an immutable index that every change replaces.
+// A nil Directory is valid and knows no devices, so callers need no extra
+// check when the feature is disabled.
 type Directory struct {
+	logger *slog.Logger
+	index  atomic.Pointer[index]
+
+	mu      sync.Mutex
+	entries map[string]entry // by discovery topic, i.e. by MAC address
+	seq     uint64
+}
+
+type entry struct {
+	device Device
+	seq    uint64 // order of arrival; the newest wins a shared hostname
+}
+
+type index struct {
 	byHost map[string]Device
 	byIP   map[string]Device
 }
 
-// Load reads the device file at path. An empty path returns nil (feature
-// disabled). On error Load returns an empty directory together with the
-// error, so that the viewer can start without device names.
-func Load(path string) (*Directory, error) {
-	if path == "" {
-		return nil, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return &Directory{}, fmt.Errorf("device file %s: %w", path, err)
-	}
-	directory, err := parse(data)
-	if err != nil {
-		return &Directory{}, fmt.Errorf("device file %s: %w", path, err)
-	}
-	return directory, nil
+// NewDirectory returns an empty directory.
+func NewDirectory(logger *slog.Logger) *Directory {
+	d := &Directory{logger: logger, entries: map[string]entry{}}
+	d.index.Store(&index{})
+	return d
 }
 
 // Lookup returns the device of a message. hostname is the stored hostname
@@ -73,12 +65,13 @@ func (d *Directory) Lookup(hostname, sender string) (Device, bool) {
 	if d == nil {
 		return Device{}, false
 	}
-	if device, ok := d.byHost[strings.ToLower(hostname)]; ok {
+	idx := d.index.Load()
+	if device, ok := idx.byHost[strings.ToLower(hostname)]; ok {
 		return device, true
 	}
 	for _, value := range []string{sender, hostname} {
 		if ip := normalizeIP(value); ip != "" {
-			if device, ok := d.byIP[ip]; ok {
+			if device, ok := idx.byIP[ip]; ok {
 				return device, true
 			}
 		}
@@ -91,55 +84,70 @@ func (d *Directory) Len() int {
 	if d == nil {
 		return 0
 	}
-	return len(d.byHost)
+	return len(d.index.Load().byHost)
 }
 
-// parse validates the document and builds the two indexes.
-func parse(data []byte) (*Directory, error) {
-	var doc file
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("invalid JSON: %w", err)
-	}
-	if doc.Version != fileVersion {
-		return nil, fmt.Errorf("unsupported version %d (want %d)", doc.Version, fileVersion)
-	}
-	d := &Directory{
-		byHost: make(map[string]Device, len(doc.Devices)),
-		byIP:   make(map[string]Device, len(doc.Devices)),
-	}
-	var errs []error
-	for i, device := range doc.Devices {
-		device.Hostname = strings.TrimSpace(device.Hostname)
-		device.DeviceName = strings.TrimSpace(device.DeviceName)
-		device.IPAddress = strings.TrimSpace(device.IPAddress)
-		if device.Hostname == "" {
-			errs = append(errs, fmt.Errorf("devices[%d]: hostname is empty", i))
-			continue
+// set stores the device announced on a discovery topic.
+func (d *Directory) set(topic string, device Device) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for other, e := range d.entries {
+		if other != topic && strings.EqualFold(e.device.Hostname, device.Hostname) {
+			d.logger.Warn("several Tasmota devices announce the same hostname, using the last one",
+				"hostname", device.Hostname, "topic", topic, "otherTopic", other)
 		}
-		key := strings.ToLower(device.Hostname)
-		if _, dup := d.byHost[key]; dup {
-			errs = append(errs, fmt.Errorf("devices[%d]: hostname %q appears more than once", i, device.Hostname))
-			continue
-		}
-		if device.IPAddress != "" {
-			ip := normalizeIP(device.IPAddress)
-			if ip == "" {
-				errs = append(errs, fmt.Errorf("devices[%d] (%s): ip_address %q is not an IP address", i, device.Hostname, device.IPAddress))
-				continue
-			}
-			if other, dup := d.byIP[ip]; dup {
-				errs = append(errs, fmt.Errorf("devices[%d] (%s): ip_address %s is also used by %s", i, device.Hostname, ip, other.Hostname))
-				continue
-			}
-			device.IPAddress = ip
-			d.byIP[ip] = device
-		}
-		d.byHost[key] = device
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+	previous, known := d.entries[topic]
+	d.seq++
+	d.entries[topic] = entry{device: device, seq: d.seq}
+	d.rebuild()
+	// Retained messages arrive again after every reconnect: log changes only.
+	if !known || previous.device != device {
+		d.logger.Info("Tasmota device discovered", "hostname", device.Hostname,
+			"deviceName", device.DeviceName, "ipAddress", device.IPAddress, "firmware", device.Firmware)
 	}
-	return d, nil
+}
+
+// remove forgets the device announced on a discovery topic.
+func (d *Directory) remove(topic string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if e, ok := d.entries[topic]; ok {
+		delete(d.entries, topic)
+		d.rebuild()
+		d.logger.Info("Tasmota device removed", "hostname", e.device.Hostname)
+	}
+}
+
+// rebuild replaces the index; d.mu is held. An address used by several hosts
+// (an outdated retained message after a DHCP change) is left out, because it
+// could show the wrong name.
+func (d *Directory) rebuild() {
+	newest := make(map[string]entry, len(d.entries))
+	for _, e := range d.entries {
+		key := strings.ToLower(e.device.Hostname)
+		if other, ok := newest[key]; !ok || e.seq > other.seq {
+			newest[key] = e
+		}
+	}
+	idx := &index{
+		byHost: make(map[string]Device, len(newest)),
+		byIP:   make(map[string]Device, len(newest)),
+	}
+	uses := make(map[string]int, len(newest))
+	for key, e := range newest {
+		idx.byHost[key] = e.device
+		if ip := e.device.IPAddress; ip != "" {
+			uses[ip]++
+			idx.byIP[ip] = e.device
+		}
+	}
+	for ip, n := range uses {
+		if n > 1 {
+			delete(idx.byIP, ip)
+		}
+	}
+	d.index.Store(idx)
 }
 
 // normalizeIP returns the canonical form of an IP address, with or without
@@ -150,7 +158,7 @@ func normalizeIP(value string) string {
 		value = host
 	}
 	ip := net.ParseIP(strings.Trim(value, "[]"))
-	if ip == nil {
+	if ip == nil || ip.IsUnspecified() {
 		return ""
 	}
 	return ip.String()

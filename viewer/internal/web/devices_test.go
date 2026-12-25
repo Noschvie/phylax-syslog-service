@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,27 +19,21 @@ import (
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
 
-// testDevices matches hosts of the contract fixture: tasmota-A1B2C3 by
+// testDirectory matches hosts of the contract fixture: tasmota-A1B2C3 by
 // hostname, the unparsed message of 192.168.1.30 by address.
-const testDevices = `{
-  "version": 1,
-  "devices": [
-    {"hostname": "tasmota-A1B2C3", "device_name": "Garden Control", "ip_address": "192.168.1.22", "firmware": "16.0.0"},
-    {"hostname": "tasmota-0000AA-0001", "device_name": "Old Display", "ip_address": "192.168.1.30"}
-  ]
-}`
-
 func testDirectory(t *testing.T) *devices.Directory {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "devices.json")
-	if err := os.WriteFile(path, []byte(testDevices), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	d, err := devices.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := emptyDirectory()
+	d.HandleDiscovery("tasmota/discovery/AABBCCA1B2C3/config",
+		[]byte(`{"hn":"tasmota-A1B2C3","dn":"Garden Control","ip":"192.168.1.22","sw":"16.0.0"}`))
+	d.HandleDiscovery("tasmota/discovery/AABBCC0000AA/config",
+		[]byte(`{"hn":"tasmota-0000AA-0001","dn":"Old Display","ip":"192.168.1.30"}`))
 	return d
+}
+
+// emptyDirectory is the directory before the first discovery message.
+func emptyDirectory() *devices.Directory {
+	return devices.NewDirectory(slog.New(slog.DiscardHandler))
 }
 
 // contextWithDevices returns the request context the handler builds.
@@ -72,12 +64,14 @@ func TestMessageRowDeviceColumn(t *testing.T) {
 
 	head, row := renderRow(t, contextWithDevices(nil), message)
 	if strings.Contains(head, "DEVICE") || strings.Contains(row, "col-device") {
-		t.Errorf("device column without device file:\n%s\n%s", head, row)
+		t.Errorf("device column without MQTT_BROKER:\n%s\n%s", head, row)
 	}
 
-	head, row = renderRow(t, contextWithDevices(&devices.Directory{}), message)
-	if strings.Contains(head, "DEVICE") || strings.Contains(row, "col-device") {
-		t.Errorf("device column without loaded devices:\n%s\n%s", head, row)
+	// Enabled but nothing discovered yet: head and row keep the column, so
+	// rows of the live stream match a page rendered before the first device.
+	head, row = renderRow(t, contextWithDevices(emptyDirectory()), message)
+	if !strings.Contains(head, "DEVICE NAME") || !strings.Contains(row, `<td class="col-device"></td>`) {
+		t.Errorf("device column missing before the first device:\n%s\n%s", head, row)
 	}
 
 	ctx := contextWithDevices(testDirectory(t))
@@ -148,20 +142,40 @@ func TestPagesShowDeviceNames(t *testing.T) {
 	}
 }
 
-func TestPagesHideDeviceColumnWithoutLoadedDevices(t *testing.T) {
+func TestDeviceColumnDependsOnConfiguration(t *testing.T) {
+	for name, directory := range map[string]*devices.Directory{"disabled": nil, "no devices yet": emptyDirectory()} {
+		h := NewHandler(Dependencies{
+			Store:    fixtureStore(t),
+			Service:  service.New(""),
+			Location: time.UTC,
+			Devices:  directory,
+			Logger:   slog.New(slog.DiscardHandler),
+			Now:      func() time.Time { return fixtureNow },
+		})
+		for _, path := range []string{"/messages", "/live", "/hosts"} {
+			_, body := get(t, h, path)
+			if got := strings.Contains(body, "DEVICE NAME"); got != (directory != nil) {
+				t.Errorf("%s: %s shows device column = %v", name, path, got)
+			}
+		}
+	}
+}
+
+// A device discovered after start-up appears without a restart.
+func TestDeviceDiscoveredLater(t *testing.T) {
+	directory := emptyDirectory()
 	h := NewHandler(Dependencies{
 		Store:    fixtureStore(t),
 		Service:  service.New(""),
 		Location: time.UTC,
-		Devices:  &devices.Directory{},
-		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Devices:  directory,
+		Logger:   slog.New(slog.DiscardHandler),
 		Now:      func() time.Time { return fixtureNow },
 	})
-
-	for _, path := range []string{"/messages", "/live", "/hosts"} {
-		_, body := get(t, h, path)
-		if strings.Contains(body, "DEVICE NAME") || strings.Contains(body, "col-device") {
-			t.Errorf("%s shows device column without loaded devices", path)
-		}
+	if _, body := get(t, h, "/hosts"); strings.Contains(body, "Greenhouse") {
+		t.Fatal("name shown before the discovery")
 	}
+	directory.HandleDiscovery("tasmota/discovery/AABBCCA1B2C3/config", []byte(`{"hn":"tasmota-A1B2C3","dn":"Greenhouse"}`))
+	_, body := get(t, h, "/hosts")
+	assertContains(t, body, ">Greenhouse</a></td>")
 }

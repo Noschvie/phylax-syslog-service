@@ -48,8 +48,8 @@ type Dependencies struct {
 	// Auth signs users in with Keycloak; nil or disabled means no sign-in
 	// (a notice in the top bar says so).
 	Auth *auth.Service
-	// Devices adds device names (DEVICES_FILE) to the hostnames of messages;
-	// nil disables the column content.
+	// Devices adds device names (MQTT_BROKER) to the hostnames of messages;
+	// nil hides the device column.
 	Devices *devices.Directory
 	// HostQuietAfter marks hosts without messages for this long as quiet.
 	HostQuietAfter time.Duration

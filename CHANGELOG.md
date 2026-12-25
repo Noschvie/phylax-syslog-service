@@ -9,6 +9,7 @@ Unreleased
 ----------
 
 ### Changed
+- **Device names via MQTT instead of `DEVICES_FILE`** (#230): the viewer reads the names of the Tasmota devices from their retained discovery messages (`tasmota/discovery/<MAC>/config`). New, renamed and removed devices take effect without a restart, and no device list has to be maintained. New variables `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD` and `MQTT_CLIENT_ID`. The device column is shown when `MQTT_BROKER` is set, also while no device is known yet, so that rows of the live view always match the table header. **Action needed** when `DEVICES_FILE` is set: update the Compose file, set `MQTT_BROKER` and the credentials in `.env` and remove `DEVICES_FILE`; without `MQTT_BROKER` the device column disappears. The device file is no longer read, so only Tasmota devices have a name.
 - **`development` branch retired, `main` is the only permanent branch** (#228): pull requests go to `main`, and the release workflow commits the changelog and creates the tag there. The image tag `latest` is now set by release tags only; `main` contains the current state, including unreleased changes. **Action needed** on hosts with `IMAGE_TAG=development` in `.env`: change it to `main`, because the image tag `development` is no longer updated.
 
 2026-12-24

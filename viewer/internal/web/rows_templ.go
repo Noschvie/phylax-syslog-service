@@ -72,8 +72,8 @@ func messageHead(zoneAbbr string) templ.Component {
 // messageRow is one row of the message list, the context of the detail page
 // and the live view (sent as HTML over server-sent events). The time links to
 // the detail page (detailHref); a click anywhere else in the row opens it too
-// (data-href, app.js). hostHref is the target of the host link. With a device
-// file (DEVICES_FILE) the device name follows the hostname.
+// (data-href, app.js). hostHref is the target of the host link. With
+// MQTT_BROKER the device name follows the hostname.
 //
 // Below 56.25rem facility and tag (and the device) move into a secondary line
 // below the message (M-4); below 45rem the row becomes a stacked block and the

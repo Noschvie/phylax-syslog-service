@@ -11,6 +11,7 @@ module.exports = {
   database: path.join(work, 'syslog.db'),
   seed: path.join(work, process.platform === 'win32' ? 'seed.exe' : 'seed'),
   viewerBinary: path.join(work, process.platform === 'win32' ? 'viewer.exe' : 'viewer'),
+  broker: path.join(work, process.platform === 'win32' ? 'broker.exe' : 'broker'),
   viewer: path.resolve(__dirname, '..'),
   fixture: path.resolve(__dirname, '..', '..', 'build', 'fixture', 'syslog.db'),
 };

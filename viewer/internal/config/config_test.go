@@ -22,7 +22,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPAddr != ":8090" || cfg.DBPath != "/var/lib/phylax/syslog.db" || cfg.ServiceURL != "" || cfg.DevicesFile != "" {
+	if cfg.HTTPAddr != ":8090" || cfg.DBPath != "/var/lib/phylax/syslog.db" || cfg.ServiceURL != "" || cfg.MQTT.Enabled() {
 		t.Errorf("unexpected defaults: %+v", cfg)
 	}
 	if cfg.Location.String() != "UTC" {
@@ -41,13 +41,12 @@ func TestLoadValues(t *testing.T) {
 		"TZ":                 "Europe/Vienna",
 		"LIVE_POLL_INTERVAL": "500ms",
 		"HOST_QUIET_AFTER":   "2h",
-		"DEVICES_FILE":       " /etc/phylax/tasmota-devices.json ",
 		"SERVICE_API_TOKEN":  " s3cret ",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.DBPath != "/data/syslog.db" || cfg.DevicesFile != "/etc/phylax/tasmota-devices.json" {
+	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.DBPath != "/data/syslog.db" {
 		t.Errorf("unexpected config: %+v", cfg)
 	}
 	if cfg.ServiceURL != "http://phylax-syslog:8091" {
@@ -120,6 +119,55 @@ func TestLoadOIDC(t *testing.T) {
 	} {
 		if _, err := Load(env(values)); err == nil {
 			t.Errorf("%s: Load(%v) succeeded", name, values)
+		}
+	}
+}
+
+func TestLoadMQTT(t *testing.T) {
+	for _, tt := range []struct{ broker, port, want string }{
+		{"broker.example.com", "", "mqtt://broker.example.com:1883"},
+		{" 10.0.0.5 ", "1884", "mqtt://10.0.0.5:1884"},
+		{"broker:1999", "1884", "mqtt://broker:1999"},
+		{"::1", "", "mqtt://[::1]:1883"},
+		{"mqtt://broker/", "", "mqtt://broker:1883"},
+		{"mqtts://broker", "", "mqtts://broker:8883"},
+		{"mqtts://broker:9999", "1883", "mqtts://broker:9999"},
+	} {
+		cfg, err := Load(env(map[string]string{"MQTT_BROKER": tt.broker, "MQTT_PORT": tt.port}))
+		if err != nil {
+			t.Errorf("%q: %v", tt.broker, err)
+			continue
+		}
+		if got := cfg.MQTT.Broker.String(); got != tt.want {
+			t.Errorf("%q: broker = %s, want %s", tt.broker, got, tt.want)
+		}
+		if !strings.HasPrefix(cfg.MQTT.ClientID, "phylax-syslog-viewer-") {
+			t.Errorf("client ID = %q", cfg.MQTT.ClientID)
+		}
+	}
+
+	cfg, err := Load(env(map[string]string{
+		"MQTT_BROKER": "broker", "MQTT_USERNAME": "viewer", "MQTT_PASSWORD": "secret", "MQTT_CLIENT_ID": "phylax",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := cfg.MQTT; m.Username != "viewer" || m.Password != "secret" || m.ClientID != "phylax" {
+		t.Errorf("credentials or client ID not read: %+v", m)
+	}
+
+	for name, values := range map[string]map[string]string{
+		"scheme":      {"MQTT_BROKER": "http://broker"},
+		"no host":     {"MQTT_BROKER": "mqtt://"},
+		"path":        {"MQTT_BROKER": "mqtt://broker/x"},
+		"credentials": {"MQTT_BROKER": "mqtt://user:hunter2@broker"},
+		"port":        {"MQTT_BROKER": "broker", "MQTT_PORT": "70000"},
+	} {
+		_, err := Load(env(values))
+		if err == nil {
+			t.Errorf("%s: Load(%v) succeeded", name, values)
+		} else if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: error shows the password: %v", name, err)
 		}
 	}
 }

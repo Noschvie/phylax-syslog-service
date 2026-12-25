@@ -5,8 +5,8 @@ Read-only web GUI for the message database of the Phylax Syslog Service, in the 
 Status: phase 4 (version 1 complete). Pages:
 
 - **Overview:** service status, messages and errors of the last 24 hours, hourly chart, messages per day (up to 31 local days, stacked by severity and also as a table), most active hosts and database size and stored calendar days. A marker identifies the oldest day with stored messages; earlier counts-only days are dimmed and cannot be opened. With `SYSLOG_SERVICE_URL`, retention settings are fetched asynchronously and cached for five minutes: the database limit is shown when enabled and the chart is shortened for statistics retention below 31 days. Settings appear on a subsequent page refresh; missing settings leave the default chart and omit the limit. The overview refreshes every 60 seconds while visible. Clicking a most active host opens its messages for the last 15 minutes, although the host counts cover 24 hours.
-- **Messages:** device name next to the host when `DEVICES_FILE` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
-- **Message detail:** all stored fields (and the device from `DEVICES_FILE`), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. Host links open the last 15 minutes; *All messages of …* opens all messages. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
+- **Messages:** device name next to the host when `MQTT_BROKER` is set; filter by time range, host, severity, facility and tag, full-text search, paging. A click anywhere in a row (except on the host) opens the detail page; Ctrl/⌘-click or a middle click opens it in a new tab, and selecting text in a row does not navigate.
+- **Message detail:** all stored fields (and the device from the Tasmota discovery), reception and message time with their difference, multi-line text with its line breaks, structured data, and the up to 25 messages of the same host before and after. Host links open the last 15 minutes; *All messages of …* opens all messages. JSON in the text (also after a prefix such as `MQT: tele/…/SENSOR = {…}`) is shown indented, with a *Raw | Formatted* toggle. *Copy text* and *Copy link* (permalink) buttons. *Older* / *Newer* (also ← / →) step through the filtered list the page was opened from, or through the same host for permalinks and the live view. A link shows how many messages of the host with the same tag arrived in the last 24 h.
 - **Live:** new messages appear at the top as they arrive (about one second), filtered by host, severity and text; pause and resume; the page keeps the latest 100 rows. A host link opens its messages for the last 15 minutes. The stream reopens without a reload after back/forward, when the tab becomes visible again (an iPad waking up) and with *Reconnect*, and fetches what arrived in between.
 - **Hosts:** every sender with last sender address, first and last seen, stored message count and severity of the last message; hosts without a message for `HOST_QUIET_AFTER` are marked as quiet. Clicking a host or device name opens its messages for the last 15 minutes; the time range can then be changed as usual. A click on a column header sorts the list by that column (again: reverse order); the order lasts until the page is reloaded, which shows the hosts most recently seen first.
 - **Service:** status, version and health checks of the syslog service (`SYSLOG_SERVICE_URL`); the page refreshes every 30 seconds while the tab is visible.
@@ -42,7 +42,10 @@ Image: `ghcr.io/noschvie/phylax-syslog-viewer:<tag>`, same tags as the service i
 | `LIVE_POLL_INTERVAL` | `1s` | How often the live view reads new messages (Go duration, 100ms to 1m) |
 | `HOST_QUIET_AFTER` | `24h` | Hosts without a message for this long are marked as quiet (Go duration) |
 | `BASE_PATH` | (empty) | Path prefix when a reverse proxy publishes the viewer below a path, e.g. `/syslog` for `https://server.example.com/syslog/`. Empty: the viewer is at the root. Leading and trailing slashes are optional. See [Below a path (BASE_PATH)](#below-a-path-base_path) |
-| `DEVICES_FILE` | (empty) | JSON list of known devices; adds a **Device** column with the device name next to the host when it contains entries. Empty: no column. See [Device names](#device-names-devices_file) |
+| `MQTT_BROKER` | (empty) | MQTT broker with the Tasmota discovery messages: host name or URL (`mqtt://host:1883`, `mqtts://host:8883`). Adds a **Device** column with the device name next to the host. Empty: no column. See [Device names](#device-names-tasmota-discovery-via-mqtt) |
+| `MQTT_PORT` | `1883`, `8883` with `mqtts://` | Port when `MQTT_BROKER` contains none |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | (empty) | Broker credentials |
+| `MQTT_CLIENT_ID` | `phylax-syslog-viewer-<random>` | Must be unique per broker |
 | `OIDC_ISSUER_URL` | (empty) | Realm URL as the browser sees it, e.g. `https://keycloak.example.org/realms/Tasmofleet`. Empty: **no sign-in** |
 | `OIDC_INTERNAL_URL` | (empty) | Optional: the same realm as the container reaches it (e.g. `http://keycloak:8080/realms/Tasmofleet` in the same Docker network) |
 | `OIDC_CLIENT_ID` | `phylax-syslog-viewer` | Confidential client of the viewer |
@@ -56,43 +59,43 @@ The container must run with the same UID/GID as the service (Compose: `USER_ID`/
 
 When the database does not exist yet or has an unknown schema, the pages show a notice and `/healthz` answers 503 (the container becomes unhealthy, but keeps running and recovers as soon as the database appears).
 
-## Device names (DEVICES_FILE)
+## Device names (Tasmota discovery via MQTT)
 
-Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With a device file the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 56.25rem (900 px) the column gives way to the second line below the message (the detail page still shows the device).
+Syslog only carries the hostname, e.g. `tasmota-9FBF00-7936`. With `MQTT_BROKER` the message list, the live view, the hosts page and the context table of the detail page show the readable name in a **Device** column after the host, e.g. *Top 24 Raumklima, SCD41*; the overview shows it below the host in *Most active hosts*; the detail page adds a *Device* field with address and firmware. Below 56.25rem (900 px) the column gives way to the second line below the message (the detail page still shows the device).
 
-```json
-{
-  "version": 1,
-  "devices": [
-    {
-      "hostname": "tasmota-9FBF00-7936",
-      "device_name": "Top 24 Raumklima, SCD41",
-      "ip_address": "192.168.1.94",
-      "firmware": "16.0.0",
-      "mac_suffix": "9F:BF:00"
-    }
-  ]
-}
-```
+The viewer subscribes to `tasmota/discovery/+/config` and never publishes. Tasmota devices announce themselves there with a retained message, so the names of all devices, also of those that are offline, are known shortly after the start:
 
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `hostname` | yes | Hostname as the device sends it; compared case-insensitively, must be unique |
-| `device_name` | no | Name shown in the column (Tasmota: *Device name*) |
-| `ip_address` | no | Finds messages whose hostname could not be parsed (the service then stores the sender address as host) and messages whose sender has this address; must be unique |
-| `firmware`, `mac_suffix` | no | Shown on the detail page (firmware) or kept for reference |
+| Field | Meaning |
+| --- | --- |
+| `hn` | Hostname as in the syslog messages, required; compared case-insensitively |
+| `dn` | Name shown in the column (Tasmota: *Device name*) |
+| `ip` | Finds messages whose hostname could not be parsed (the service then stores the sender address as host) and messages whose sender has this address |
+| `sw` | Firmware, shown on the detail page |
 
-Other fields are ignored, so the file can carry more data. `version` must be `1`. Example: [devices.example.json](devices.example.json).
+Requirements:
 
-Lookup order: hostname, then sender address, then the hostname as address. The file is read once at start-up; after a change restart the viewer. A missing or invalid file is no error: the viewer logs a warning (`device file not loaded` with the reason, e.g. a duplicate hostname) and starts without the device column.
-
-With Compose, put the file next to the database and point to it in `.env`; it must be readable for `USER_ID`:
+- Tasmota discovery is active on the devices: `SetOption19 0`.
+- The broker supports MQTT 5 (Mosquitto 1.6 or newer, EMQX).
+- The broker user may read `tasmota/discovery/+/config`. With missing read access some brokers accept the subscription and deliver nothing: the column then stays empty without an error in the log.
+- With `mqtts://` the broker certificate must be valid for a public CA.
 
 ```bash
-cp tasmota-devices.json volumes/data/
 # .env
-DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
+MQTT_BROKER=mqtt.example.com
+MQTT_USERNAME=phylax-viewer
+MQTT_PASSWORD=...
 ```
+
+Behaviour:
+
+- Lookup order: hostname, then sender address, then the hostname as address.
+- New devices and changed names take effect without a restart: pages show them on the next load, the live view in new rows. Deleting the retained message removes the device; if that happens while the viewer is not connected, it takes effect after a restart.
+- An address announced by several hosts (e.g. an outdated message after a DHCP change) is not used, so no wrong name is shown. Of several devices with the same hostname the last message wins (warning in the log).
+- Invalid messages are logged as a warning and skipped.
+- Without a broker connection the viewer works as usual and retries every 5 seconds; names already known stay. `/healthz` does not depend on the broker.
+- The column is shown as soon as `MQTT_BROKER` is set, also while no device is known.
+
+The former device file (`DEVICES_FILE`) is no longer supported; the viewer logs a warning when the variable is still set.
 
 ## Deleting hosts
 
