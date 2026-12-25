@@ -1,12 +1,12 @@
 # TasmoFleet as the design reference of the viewer
 
-The Phylax Syslog Viewer follows the TasmoFleet design system: tokens, type, colours, shell, cards, tables, badges and buttons look and behave as in TasmoFleet. This file records which TasmoFleet version the viewer is aligned with and every **intentional** deviation. A difference from TasmoFleet that is not listed here is a bug; known ones without a decision are listed under *Open differences*.
+The Phylax Syslog Viewer follows the TasmoFleet design system: tokens, type, colours, shell, cards, tables, badges and buttons look and behave as in TasmoFleet. This file records which TasmoFleet version the viewer is aligned with and every **intentional** deviation. A difference from TasmoFleet that is not listed here is a bug.
 
 | | |
 | --- | --- |
 | **Reference version** | TasmoFleet 0.66.0 ("Macquarie"), tag `v0.66.0`; also named in [responsive-web-gui.md](../requirements/responsive-web-gui.md), section 1.2 |
 | **Sources** | [`docs/spec/design-system.md`](https://github.com/hellwand/tasmofleet/blob/v0.66.0/docs/spec/design-system.md), [`internal/web/static/app.css`](https://github.com/hellwand/tasmofleet/blob/v0.66.0/internal/web/static/app.css) |
-| **Checked by** | `viewer/internal/web/tokens_test.go` (every colour token, light and dark), `viewer/internal/web/typography_test.go` (type tokens, phone type scale, dates and counts), `viewer/internal/web/contrast_test.go` (contrast of the colour pairs) |
+| **Checked by** | `viewer/internal/web/tokens_test.go` (every colour token, light and dark), `viewer/internal/web/typography_test.go` (type tokens, phone type scale, dates and counts, button spacing and focus ring), `viewer/internal/web/contrast_test.go` (contrast of the colour pairs) |
 
 ## Sections the viewer follows
 
@@ -49,18 +49,9 @@ The bars of the daily chart use the text colours (`--warn`, `--bad`), not the ma
 | 2026-12-15 | Text on accent, dark | `--color-on-accent` `#0b1015` | same (was `#0d1013`) | aligned (#206) |
 | 2026-12-14 | Phone type scale below 45rem | body, controls, card headings 17 px; `--fs-h2-lg`, `--fs-title-sm`, `--fs-word` 20 px; `--fs-h2-sm`, `--fs-meta` 15 px; `--fs-small` 13 px; `--fs-badge` 12 px | same | aligned |
 | 2026-12-25 | Reference version 0.60.0 → 0.66.0 | design tokens, `shell.templ`, `design-references.md` and `contrast.ts` unchanged; the UI changes concern locations, bulk edit, policy checks and backups | no counterpart in the viewer, nothing to adopt | reference raised |
-
-## Open differences
-
-Found when the reference was raised to 0.66.0; they exist since TasmoFleet 0.59 and are neither adopted nor decided as deviations. Adopting them (#232) changes the visual baselines.
-
-| Topic | TasmoFleet | Viewer |
-| --- | --- | --- |
-| Body line height | `--lh-body` 1.5 (0.59.1) | `--lh-body` 1.45 |
-| Heading line height | `--lh-tight` 1.3 (0.59.1) | `h1` 1.2, `h2` inherits 1.45 |
-| Space between buttons | `--gap-btn` 12 px (0.59.0) | 8 px in `.filter-actions`, `.pager-links` and `.toolbar-actions` |
-| Focus ring inside a control or a clipping container | 3 px wide, offset -3 px (0.59.0) | 2 px wide, offset -2 px |
-| Focus ring of text fields | inside, 3 px wide, offset -3 px | outside, 2 px wide, offset 1 px |
+| 2026-12-25 | Line heights | `--lh-body` 1.5, `--lh-tight` 1.3 for headings and titles | same (was 1.45; `h1` 1.2, `h2` 1.45) | aligned (#232) |
+| 2026-12-25 | Space between buttons side by side | `--gap-btn` 12 px | same, in the filter panel, pager, message toolbar and delete dialog (was 8 px, dialog 12 px) | aligned (#232) |
+| 2026-12-25 | Focus ring | `--focus-ring` 2 px with offset 2 px; inside clipping containers and text fields 3 px wide, offset -3 px | same tokens (was 2 px wide everywhere, offset -2 px inside, 1 px outside on the filter fields) | aligned (#232) |
 
 ## Intentional deviations
 
@@ -68,6 +59,7 @@ Found when the reference was raised to 0.66.0; they exist since TasmoFleet 0.59 
 | --- | --- | --- | --- |
 | Page container width | 1640 px | 2400 px (`--container`) | Message tables need the width on large screens (D-18, #156) |
 | Colour of the "other" part of the daily bars | no chart | `--chart-other` light `#5c6772`, dark `#939da7` | Not text; keeps the bars lighter than the text colour `--subtle` |
+| Focus ring of the delete button in the hosts table | ring always in the accent colour | `--bad`, otherwise the ring inside a clipping container | Marks the destructive action also for keyboard users |
 | Edge of the notice badge (severity 5) | no edge colour of its own | `--accent-line` light `#d8e5ff`, dark `#2e4262` | Severity badges carry an edge, so the levels stay apart from the ground in both themes |
 | Edge of the error badges (severity 0–3) and of error notices | no edge colour of its own | `--bad-line` light `#e7b6a9`, dark `#62392e` | as above |
 | Status bar detail | no status bar detail with counts | weight 400 | The detail of the database segment stays like the rest of the status bar |

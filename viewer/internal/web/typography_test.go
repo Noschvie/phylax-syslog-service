@@ -40,7 +40,8 @@ var typeTokens = map[string]string{
 	"--fs-meta":   "12.5px",
 	"--fs-small":  "12px",
 	"--fs-badge":  "11.5px",
-	"--lh-body":   "1.45",
+	"--lh-tight":  "1.3",
+	"--lh-body":   "1.5",
 	// Planned TasmoFleet tokens (design-system.md "Type", #1100), same values.
 	"--fs-title-sm": "16px",
 	"--fs-word":     "18px",
@@ -272,6 +273,50 @@ func TestTemplatesHaveNoInlineStyles(t *testing.T) {
 		}
 		if regexp.MustCompile(`\sstyle\s*=`).Match(b) {
 			t.Errorf("%s has a style attribute: type and colour come from app.css tokens only (and the CSP forbids inline styles)", file)
+		}
+	}
+}
+
+// layoutTokens are the button spacing and focus tokens. Source: TasmoFleet
+// design-system.md, "Tokens" (row Focus) and "Spacing, shape and layout" (#232).
+var layoutTokens = map[string]string{
+	"--gap-btn":             "12px",
+	"--focus-ring":          "2px solid var(--accent)",
+	"--focus-offset":        "2px",
+	"--focus-inside-width":  "3px",
+	"--focus-inside-offset": "calc(-1 * var(--focus-inside-width))",
+}
+
+func TestSpacingAndFocusTokensMatchTasmoFleet(t *testing.T) {
+	css := loadCSS(t)
+	root, rest := ruleBody(t, css, ":root")
+	got := map[string]string{}
+	for _, d := range declRe.FindAllStringSubmatch(root, -1) {
+		got[d[1]] = normSpace(d[2])
+	}
+	for name, want := range layoutTokens {
+		if got[name] != want {
+			t.Errorf("%s = %q, want %q (TasmoFleet design-system.md)", name, got[name], want)
+		}
+	}
+	// Focus rings use the tokens, and a ring inside a control is always 3 px wide.
+	for rule := range strings.SplitSeq(rest, "}") {
+		values := map[string]string{}
+		for _, d := range declRe.FindAllStringSubmatch(rule, -1) {
+			values[d[1]] = normSpace(d[2])
+		}
+		if v, ok := values["outline"]; ok && v != "none" && v != "var(--focus-ring)" {
+			t.Errorf("outline %q is not var(--focus-ring) in %s", v, normSpace(rule))
+		}
+		switch v, ok := values["outline-offset"]; {
+		case !ok:
+		case v == "var(--focus-offset)":
+		case v == "var(--focus-inside-offset)":
+			if values["outline-width"] != "var(--focus-inside-width)" {
+				t.Errorf("ring inside a control without var(--focus-inside-width) in %s", normSpace(rule))
+			}
+		default:
+			t.Errorf("outline-offset %q is not a focus token in %s", v, normSpace(rule))
 		}
 	}
 }
