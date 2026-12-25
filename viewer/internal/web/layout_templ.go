@@ -14,7 +14,7 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 // Layout is the app shell of the TasmoFleet product family (design v2,
-// responsive-web-gui-v0.5.md section 4.1): a sticky header with the top bar
+// responsive-web-gui.md section 4.1): a sticky header with the top bar
 // (brand, the five pages, user menu), the page in <main> and the status bar.
 // Below 45rem the pages move into a second row of the header that scrolls
 // sideways. Ported from TasmoFleet ui.Shell at commit 7431709.

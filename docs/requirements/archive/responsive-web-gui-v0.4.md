@@ -1,10 +1,12 @@
 # Phylax Syslog Viewer – Responsive Web GUI Requirements
 
+> **Archived.** Superseded by [responsive-web-gui.md](../responsive-web-gui.md).
+
 **Version:** 0.4
 **Date:** 1 December 2026
 **Status:** Approved – all decisions taken (section 9)
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
-**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet product family UI
+**Basis:** [viewer-design-v0.2.md](../../design/viewer-design-v0.2.md), TasmoFleet product family UI
 
 ---
 
@@ -246,7 +248,7 @@ The refinement is complete when:
 
 ## 11. Notes for AI-assisted Implementation
 
-- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md) and this document before changing code.
+- Read [viewer-design-v0.2.md](../../design/viewer-design-v0.2.md) and this document before changing code.
 - Work one phase per branch; present the plan for a phase before making larger changes.
 - Do not assume TasmoFleet's code structure; reuse only its visual language.
 - Keep changes inside `viewer/` and `docs/`.

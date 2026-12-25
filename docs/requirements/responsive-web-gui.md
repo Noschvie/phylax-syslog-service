@@ -1,16 +1,25 @@
 # Phylax Syslog Viewer – Responsive Web GUI Requirements
 
-**Version:** 0.6
-**Date:** 6 December 2026
+**Version:** 0.7
+**Date:** 25 December 2026
 **Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-17 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
-**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
+**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, reference version 0.66.0 – section 1.2)
 
 ---
 
-## 0. Changes from v0.5
+This is the current version. The file name carries no version number, so links stay valid; the number above and a "Changes" section record every new version. Older versions: [v0.5](archive/responsive-web-gui-v0.5.md), [v0.4](archive/responsive-web-gui-v0.4.md); v0.6 is in the git history.
 
-Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-v0.5-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
+## 0. Changes from v0.6
+
+| Area | v0.6 | v0.7 | Issue |
+| --- | --- | --- | --- |
+| Device names (M-7) | from a JSON file (`DEVICES_FILE`); column hidden without loaded entries | from the Tasmota discovery via MQTT (`MQTT_BROKER`); column shown whenever `MQTT_BROKER` is set, also while no device is known, so that live rows always match the table header | #230 |
+| TasmoFleet reference (1.2) | commit `7431709` (6 December 2026) | version 0.66.0; brings the colours, text colours and phone type scale of 0.59 to 0.60, already in the viewer (#206), no change to the shell of S-1 to S-12 | #206 |
+
+## 0.1 Changes from v0.5 (in v0.6)
+
+Five findings from the review of the implemented v0.5 (test report `responsive-web-gui-test-report.md`, 6 December 2026). Everything else of v0.5 is unchanged, including the TasmoFleet reference commit. The content width (D-18, #156) was added after the approval.
 
 | Area | v0.5 | v0.6 | Issue |
 | --- | --- | --- | --- |
@@ -22,7 +31,7 @@ Five findings from the review of the implemented v0.5 (test report `responsive-w
 | Content width | `main` and top bar capped at 1640 px, as in TasmoFleet | capped at 2400 px, a deliberate deviation from TasmoFleet (S-8, D-18) | #156 |
 | Script size | F-3: all static JS, htmx included, below 80 KB uncompressed | the viewer's own scripts below 50 KB uncompressed, comments included; htmx outside the limit; static files with a versioned URL, cached for a year (F-3, D-17) | – |
 
-## 0.1 Changes from v0.4 (in v0.5)
+## 0.2 Changes from v0.4 (in v0.5)
 
 The trigger was the wish for more room for the message list. TasmoFleet, the reference of the product family, no longer has a sidebar: since its design v2 port the shell is a top bar with the page groups, an optional sub-navigation row and, on phones, a header with a navigation drawer. v0.5 adopts that shell instead of making the sidebar collapsible.
 
@@ -59,16 +68,17 @@ This is an incremental refinement, not a redesign of the backend. The viewer sta
 
 ### 1.2 TasmoFleet Reference Version
 
-The shell follows TasmoFleet as of one pinned commit, not its moving `main`:
+The viewer follows one pinned TasmoFleet version, not its moving `main`:
 
 | Item | Value |
 | --- | --- |
 | Repository | `hellwand/tasmofleet` |
-| Commit | `7431709b5f6ed5a50d322b8dbaf16072b4e7607e` (6 December 2026) |
+| Version | 0.66.0, tag `v0.66.0`, commit `6e70bfe63f3a1f072570ef8e2397c7f77ebd55ac` (21 December 2026); until v0.6 of this document commit `7431709` |
 | Binding files | `docs/spec/design-system.md`, `internal/web/ui/shell.templ`, the shell and token blocks of `internal/web/static/app.css`; for contrast `docs/spec/design-references.md` (rows 26–50) and `e2e/support/contrast.ts` (v0.6) |
 
-- Requirements, reviews and visual comparisons refer to this commit.
-- A later TasmoFleet change is adopted only through a new version of this document that names the new commit and lists what changes in the viewer (D-10).
+- Requirements, reviews and visual comparisons refer to this version ("reference commit" in this document).
+- [tasmofleet-reference.md](../design/tasmofleet-reference.md) records the colour mapping, every intentional deviation and the open differences; both files name the same version.
+- A later TasmoFleet change is adopted only through a new version of this document that names the new version and lists what changes in the viewer (D-10).
 - Where the viewer deviates on purpose (D-8, the phone shell as S-6a), the deviation stands until such a version removes it.
 
 ## 2. Current State and Gaps
@@ -156,7 +166,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 
 ### 4.1 App Shell and Navigation (TasmoFleet shell)
 
-Reference: TasmoFleet at commit `7431709` (section 1.2), `docs/spec/design-system.md` – "Where things live" (Shell), "Spacing, shape and layout", "Menus", "Page header, crumbs and tabs"; markup in `internal/web/ui/shell.templ`.
+Reference: TasmoFleet 0.66.0 (section 1.2), `docs/spec/design-system.md` – "Where things live" (Shell), "Spacing, shape and layout", "Menus", "Page header, crumbs and tabs"; markup in `internal/web/ui/shell.templ`.
 
 | ID | Prio | Requirement |
 | --- | --- | --- |
@@ -191,7 +201,7 @@ L-1, L-2, L-2a and L-6 of v0.4 are withdrawn (replaced by S-1 to S-11).
 | M-5 | M | The full message text is reachable without hover. Message list: the time link opens the detail page (existing, D-4). Live view: a tap on the message cell expands the row inline to the full text (`white-space: pre-wrap`) with a link to the detail page; a second tap collapses it (D-4). |
 | M-5a | M | The inline expansion is a `<button>` with `aria-expanded`, works with keyboard (Enter/Space) and survives new rows being inserted above it. |
 | M-6 | S | Filter bar on iPad portrait collapsible; collapsed state shows the number of active filters. |
-| M-7 | S | Hosts table: same responsive rules as the message table (counts right-aligned; sender column hidden below 56.25rem). With device names enabled (`MQTT_BROKER`, #230; before: `DEVICES_FILE`) the device column is headed "DEVICE NAME" (also in the message and live tables) and stays visible below 56.25rem; in the hosts table a cell with a name links to the same target as the host cell (all messages of the host, filtered by hostname), a cell without a name shows "–" without a link; sorting sorts by the name text; the link has the hit area of T-1 (fixes G-19). |
+| M-7 | S | Hosts table: same responsive rules as the message table (counts right-aligned; sender column hidden below 56.25rem). With device names enabled (`MQTT_BROKER`, #230), also while no device is known yet, the device column is headed "DEVICE NAME" (also in the message and live tables) and stays visible below 56.25rem; in the hosts table a cell with a name links to the same target as the host cell (all messages of the host, filtered by hostname), a cell without a name shows "–" without a link; sorting sorts by the name text; the link has the hit area of T-1 (fixes G-19). |
 | M-8 | – | No column sorting and no adjustable column widths in this release (D-2). The order stays newest first with keyset paging by `id`. |
 
 ### 4.3 Live View
@@ -371,7 +381,7 @@ The refinement is complete when:
 
 ## 11. Notes for AI-assisted Implementation
 
-- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference commit (`git show 7431709:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
+- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference version (`git show v0.66.0:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
 - Work one phase per branch; present the plan for a phase before making larger changes.
 - The shell follows TasmoFleet's `internal/web/ui/shell.templ` at the reference commit and the matching blocks of `internal/web/static/app.css` (`.tb-*`, `.ph`, `.dr`, `.usermenu`, `.seg`, `.skip`, `--header-h`); port what the viewer needs and leave out what it has no counterpart for (section 1.1). TasmoFleet's Go packages are not imported.
 - Keep changes inside `viewer/` and `docs/`.

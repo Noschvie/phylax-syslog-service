@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // WCAG contrast as the page paints it, shared by contrast.spec.js (A-3 of
-// docs/requirements/responsive-web-gui-v0.6.md, #148).
+// docs/requirements/responsive-web-gui.md, #148).
 //
 // ratio, contrast, textRuns and lowContrast are ported from TasmoFleet
 // (github.com/hellwand/tasmofleet, e2e/support/contrast.ts at commit 7431709,

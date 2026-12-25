@@ -43,7 +43,7 @@ The screenshots are stable by construction: the test database is the contract fi
 
 ### Projects and baselines
 
-The tests run in one project per reference viewport of [responsive-web-gui-v0.5.md](../../docs/requirements/responsive-web-gui-v0.5.md) (section 3), the iPad viewports also in WebKit:
+The tests run in one project per reference viewport of [responsive-web-gui.md](../../docs/requirements/responsive-web-gui.md) (section 3), the iPad viewports also in WebKit:
 
 | Project | Browser | Viewport |
 | --- | --- | --- |

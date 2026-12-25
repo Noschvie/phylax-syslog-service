@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// Contrast of the token pairs of A-3 (docs/requirements/responsive-web-gui-v0.6.md,
+// Contrast of the token pairs of A-3 (docs/requirements/responsive-web-gui.md,
 // #148), as TasmoFleet's TestAAContrastOfStatePairs: the light and dark values
 // are read from app.css, so a token change fails here before a browser runs.
 // wcag-contrast.spec.js measures the pages as painted.

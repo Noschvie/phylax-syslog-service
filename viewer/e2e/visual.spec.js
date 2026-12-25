@@ -36,7 +36,7 @@ async function screenshot(page, name, extra) {
 
 // Every visual-* project (playwright.config.js) runs these tests at its own
 // viewport: the reference viewports of the responsive requirements
-// (docs/requirements/responsive-web-gui-v0.5.md, section 3), the two iPad
+// (docs/requirements/responsive-web-gui.md, section 3), the two iPad
 // viewports also in WebKit. File names: <name>-<project>-linux.png.
 for (const theme of ['light', 'dark']) {
   test.describe(theme, () => {

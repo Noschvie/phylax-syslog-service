@@ -16,7 +16,7 @@ import (
 )
 
 // The app shell follows TasmoFleet design v2 (docs/requirements/
-// responsive-web-gui-v0.5.md, section 4.1): top bar, user menu, no sidebar.
+// responsive-web-gui.md, section 4.1): top bar, user menu, no sidebar.
 
 var (
 	navLinkRe     = regexp.MustCompile(`<a class="tb-group" href="([^"]*)"( aria-current="page")?>([^<]+)</a>`)

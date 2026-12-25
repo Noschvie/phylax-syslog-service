@@ -1,6 +1,6 @@
 # Phylax Syslog Viewer – Responsive Web GUI v0.5: Test Report
 
-**Phase:** 4 (section 10 of [responsive-web-gui-v0.5.md](responsive-web-gui-v0.5.md))
+**Phase:** 4 (section 10 of [responsive-web-gui-v0.5.md](archive/responsive-web-gui-v0.5.md))
 **Date:** 6 December 2026
 **Tested:** branch `development` at `2bb56c1` (phases 3a to 3e merged, PRs #139 to #142) plus this branch (`test/viewer-visual-baselines`)
 **Environment:** Go 1.26.0, Playwright 1.56.1 with Google Chrome for Testing 158, fixture database of the e2e setup, time zone UTC
@@ -83,7 +83,7 @@ Limit: no task over 200 ms, at most `data-live-max` (100) rows. Met.
 | `htmx.min.js` | 52.2 KB | 52.2 KB |
 | **Total** | **76.3 KB** | **84.0 KB** |
 
-The viewer's own scripts are 31.8 KB. Counted together with htmx the total is 84 KB, 4 KB above the 80 KB that F-3 set in v0.5. Decision D-17 in [v0.6](responsive-web-gui-v0.6.md) limits the viewer's own scripts to 50 KB uncompressed, comments included, with htmx outside the limit: met, without a code change.
+The viewer's own scripts are 31.8 KB. Counted together with htmx the total is 84 KB, 4 KB above the 80 KB that F-3 set in v0.5. Decision D-17 in [v0.6](responsive-web-gui.md) limits the viewer's own scripts to 50 KB uncompressed, comments included, with htmx outside the limit: met, without a code change.
 
 ## 4. Visual Regression Tests
 
@@ -103,4 +103,4 @@ A trial run of the five Chromium projects outside the container passed and the s
 
 ## 6. Decisions
 
-- **F-3** (6 December 2026): the requirement was changed, not the code – D-17 in [responsive-web-gui-v0.6.md](responsive-web-gui-v0.6.md). Removing comments or adding a minification step was rejected; TasmoFleet also ships commented scripts and relies on versioned, cached URLs.
+- **F-3** (6 December 2026): the requirement was changed, not the code – D-17 in [responsive-web-gui.md](responsive-web-gui.md) (v0.6). Removing comments or adding a minification step was rejected; TasmoFleet also ships commented scripts and relies on versioned, cached URLs.

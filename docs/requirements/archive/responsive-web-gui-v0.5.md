@@ -1,10 +1,12 @@
 # Phylax Syslog Viewer – Responsive Web GUI Requirements
 
+> **Archived.** Superseded by [responsive-web-gui.md](../responsive-web-gui.md); kept as the state the test report and the mockups refer to.
+
 **Version:** 0.5
 **Date:** 6 December 2026
 **Status:** Approved – all decisions taken (section 9); D-7 to D-12 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
-**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
+**Basis:** [viewer-design-v0.2.md](../../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
 
 ---
 
@@ -331,13 +333,13 @@ The refinement is complete when:
 | 3c | App shell and navigation (section 4.1, without S-6a) | ✅ merged (#139) |
 | 3e | Phone shell S-6a (optional, after 3c) | ✅ merged (#142) |
 | 3d | Tables, touch, themes (sections 4.2, 4.4, 4.5) | ✅ merged (#140) |
-| 4 | Playwright projects and new flows (section 7), validation against section 8 | [test report](responsive-web-gui-v0.5-test-report.md); baselines open |
+| 4 | Playwright projects and new flows (section 7), validation against section 8 | [test report](../responsive-web-gui-test-report.md); baselines open |
 
 3a, 3b and 3c are independent and can be reviewed separately; 3d and 3e build on 3c (tokens, breakpoints, menu components).
 
 ## 11. Notes for AI-assisted Implementation
 
-- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference commit (`git show 7431709:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
+- Read [viewer-design-v0.2.md](../../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference commit (`git show 7431709:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
 - Work one phase per branch; present the plan for a phase before making larger changes.
 - The shell follows TasmoFleet's `internal/web/ui/shell.templ` at the reference commit and the matching blocks of `internal/web/static/app.css` (`.tb-*`, `.ph`, `.dr`, `.usermenu`, `.seg`, `.skip`, `--header-h`); port what the viewer needs and leave out what it has no counterpart for (section 1.1). TasmoFleet's Go packages are not imported.
 - Keep changes inside `viewer/` and `docs/`.
