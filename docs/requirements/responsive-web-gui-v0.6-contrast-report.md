@@ -1,6 +1,6 @@
 # Phylax Syslog Viewer – Responsive Web GUI v0.6: Contrast Report
 
-**Requirement:** A-3, acceptance criterion 5 of [responsive-web-gui-v0.6.md](responsive-web-gui-v0.6.md) (issue #148, D-16)
+**Requirement:** A-3, acceptance criterion 5 of [responsive-web-gui.md](responsive-web-gui.md) (v0.6) (issue #148, D-16)
 **Date:** 6 December 2026
 **Tested:** branch `development` at `094a351` (v0.6 issues #143 to #145 merged) plus branch `feat/viewer-contrast-checks`
 **Environment:** Go 1.26, Playwright 1.56.1 with Google Chrome, fixture database of the e2e setup, time zone UTC

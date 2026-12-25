@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Phase 3b of docs/requirements/responsive-web-gui-v0.5.md: the live view
+// Phase 3b of docs/requirements/responsive-web-gui.md: the live view
 // recovers without a page reload (R-2 to R-5, R-7). Runs after
 // responsive.spec.js; it adds messages.
 

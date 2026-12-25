@@ -1,6 +1,6 @@
 # Mockups – Responsive Web GUI v0.5 (phase 2)
 
-Static mockups of the app shell and the list pages for [responsive-web-gui-v0.5.md](../../../requirements/responsive-web-gui-v0.5.md), section 10, phase 2. They show the target next to today's viewer and next to TasmoFleet, the reference of the product family.
+Static mockups of the app shell and the list pages for [responsive-web-gui-v0.5.md](../../../requirements/archive/responsive-web-gui-v0.5.md), section 10, phase 2. They show the target next to today's viewer and next to TasmoFleet, the reference of the product family.
 
 **Status:** approved (6 December 2026), D-12 accepted
 

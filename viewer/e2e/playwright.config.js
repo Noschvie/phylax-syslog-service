@@ -45,7 +45,7 @@ module.exports = defineConfig({
       ],
     },
     // Visual regression tests, only in the pinned container (README.md): the
-    // reference viewports of docs/requirements/responsive-web-gui-v0.5.md,
+    // reference viewports of docs/requirements/responsive-web-gui.md,
     // the iPad viewports also in WebKit (touch, not mobile).
     ...[
       ['visual-desktop', 1920, 1080],

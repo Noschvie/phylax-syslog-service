@@ -76,7 +76,7 @@
 	--fs-icon: 16px;
 	--fs-icon-lg: 20px;
 	--lh-body: 1.45;
-	/* Shell (TasmoFleet design v2, responsive-web-gui-v0.5.md S-1, S-8); the
+	/* Shell (TasmoFleet design v2, responsive-web-gui.md S-1, S-8); the
 	   cap is wider than TasmoFleet's 1640 px for the message tables (D-18, #156) */
 	--container: 2400px;
 	--page-pad: clamp(12px, 2.4vw, 32px);
@@ -128,7 +128,7 @@ body {
 a { color: inherit; text-decoration: none; }
 button { font: inherit; }
 
-/* Shell: TasmoFleet design v2 (responsive-web-gui-v0.5.md section 4.1),
+/* Shell: TasmoFleet design v2 (responsive-web-gui.md section 4.1),
    ported from TasmoFleet ui.Shell and app.css at commit 7431709 (AGPL-3.0).
    A sticky header with the top bar, <main>, the status bar fixed to the
    bottom. Below 45rem the pages move into a second header row that scrolls

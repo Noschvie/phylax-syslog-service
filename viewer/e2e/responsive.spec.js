@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Phase 3d of docs/requirements/responsive-web-gui-v0.5.md: tables on narrow
+// Phase 3d of docs/requirements/responsive-web-gui.md: tables on narrow
 // screens (M-4, M-4a, M-7), inline expansion in the live view (M-5),
 // touch targets (T-1), theme before the first paint (A-2) and contrast (A-3,
 // with wcag-contrast.spec.js);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Contrast as in TasmoFleet (A-3 of docs/requirements/responsive-web-gui-v0.6.md,
+// Contrast as in TasmoFleet (A-3 of docs/requirements/responsive-web-gui.md,
 // #148), in both themes at 1180 and 375 px:
 // - every visible text run of every page and state, 4.5:1 (3:1 large text);
 // - the boundary of every control that draws one, 3:1 (WCAG 1.4.11);

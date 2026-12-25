@@ -65,6 +65,7 @@ For local development without Docker see [docs/development.md](docs/development.
 | [docs/roadmap.md](docs/roadmap.md) | Open issues and planned features |
 | [viewer/README.md](viewer/README.md) | Phylax Syslog Viewer: configuration, endpoints, development |
 | [docs/design/viewer-design-v0.2.md](docs/design/viewer-design-v0.2.md) | Design of the web GUI, Phylax Syslog Viewer |
+| [docs/requirements/responsive-web-gui.md](docs/requirements/responsive-web-gui.md) | Requirements of the web GUI on desktop, iPad and phone (older versions in `archive/`) |
 | [docs/design/service-go-design-v0.2.md](docs/design/service-go-design-v0.2.md) | Port of the service from Node.js to Go |
 | [docs/go-port/](docs/go-port/README.md) | Working documents and status reports of the port |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
