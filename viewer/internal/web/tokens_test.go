@@ -12,7 +12,7 @@ import (
 // tasmoFleetColours maps each colour token of the viewer to the TasmoFleet
 // token it takes its value from, with TasmoFleet's light and dark values
 // copied verbatim from docs/spec/design-system.md, table "Tokens", of the
-// reference version in docs/design/tasmofleet-reference.md (0.60.0).
+// reference version in docs/design/tasmofleet-reference.md (0.66.0).
 // "same" means TasmoFleet's dark theme does not redefine the token.
 //
 // Raising the reference version: update this table, the type tokens in

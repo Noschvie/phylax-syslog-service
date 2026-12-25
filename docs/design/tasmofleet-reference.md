@@ -1,11 +1,11 @@
 # TasmoFleet as the design reference of the viewer
 
-The Phylax Syslog Viewer follows the TasmoFleet design system: tokens, type, colours, shell, cards, tables, badges and buttons look and behave as in TasmoFleet. This file records which TasmoFleet version the viewer is aligned with and every **intentional** deviation. A difference from TasmoFleet that is not listed here is a bug.
+The Phylax Syslog Viewer follows the TasmoFleet design system: tokens, type, colours, shell, cards, tables, badges and buttons look and behave as in TasmoFleet. This file records which TasmoFleet version the viewer is aligned with and every **intentional** deviation. A difference from TasmoFleet that is not listed here is a bug; known ones without a decision are listed under *Open differences*.
 
 | | |
 | --- | --- |
-| **Reference version** | TasmoFleet 0.60.0 ("Westerheversand") |
-| **Sources** | [`docs/spec/design-system.md`](https://github.com/Noschvie/tasmofleet/blob/main/docs/spec/design-system.md), [`internal/web/static/app.css`](https://github.com/Noschvie/tasmofleet/blob/main/internal/web/static/app.css) |
+| **Reference version** | TasmoFleet 0.66.0 ("Macquarie"), tag `v0.66.0`; also named in [responsive-web-gui.md](../requirements/responsive-web-gui.md), section 1.2 |
+| **Sources** | [`docs/spec/design-system.md`](https://github.com/hellwand/tasmofleet/blob/v0.66.0/docs/spec/design-system.md), [`internal/web/static/app.css`](https://github.com/hellwand/tasmofleet/blob/v0.66.0/internal/web/static/app.css) |
 | **Checked by** | `viewer/internal/web/tokens_test.go` (every colour token, light and dark), `viewer/internal/web/typography_test.go` (type tokens, phone type scale, dates and counts), `viewer/internal/web/contrast_test.go` (contrast of the colour pairs) |
 
 ## Sections the viewer follows
@@ -48,6 +48,17 @@ The bars of the daily chart use the text colours (`--warn`, `--bad`), not the ma
 | 2026-12-15 | Accent and state colours | `--color-accent*`, `--color-ok*`, `--color-warn*`, `--color-danger*` (oklch) | taken over, text and fill split as in TasmoFleet (was one viewer palette: `--accent` `#3569c8`, `--good` `#27835d`, `--warn` `#855a0f`, `--bad` `#a64b37`) | aligned (#206) |
 | 2026-12-15 | Text on accent, dark | `--color-on-accent` `#0b1015` | same (was `#0d1013`) | aligned (#206) |
 | 2026-12-14 | Phone type scale below 45rem | body, controls, card headings 17 px; `--fs-h2-lg`, `--fs-title-sm`, `--fs-word` 20 px; `--fs-h2-sm`, `--fs-meta` 15 px; `--fs-small` 13 px; `--fs-badge` 12 px | same | aligned |
+| 2026-12-25 | Reference version 0.60.0 → 0.66.0 | design tokens, `shell.templ`, `design-references.md` and `contrast.ts` unchanged; the UI changes concern locations, bulk edit, policy checks and backups | no counterpart in the viewer, nothing to adopt | reference raised |
+
+## Open differences
+
+Found when the reference was raised to 0.66.0; they exist since TasmoFleet 0.59 and are neither adopted nor decided as deviations. Adopting them changes the visual baselines.
+
+| Topic | TasmoFleet | Viewer |
+| --- | --- | --- |
+| Body line height | `--lh-body` 1.5 (0.59.1) | `--lh-body` 1.45 |
+| Space between buttons | `--gap-btn` 12 px (0.59.0) | 8 px in `.filter-actions`, `.pager-links` and `.toolbar-actions` |
+| Focus ring inside a control or a clipping container | 3 px wide, offset -3 px (0.59.0) | 2 px wide, offset -2 px |
 
 ## Intentional deviations
 
@@ -69,4 +80,4 @@ The bars of the daily chart use the text colours (`--warn`, `--bad`), not the ma
 
 **Reviews** compare the changed rules against `design-system.md` and `app.css` of the reference version, not only against the issue.
 
-**Raising the reference version:** go through TasmoFleet's CHANGELOG for UI changes since the previous version, align the viewer or add a deviation, and update the version above, the colour table in `tokens_test.go` and the type tokens in `typography_test.go`.
+**Raising the reference version:** go through TasmoFleet's CHANGELOG for UI changes since the previous version, align the viewer or add a deviation, and update the version above and in `responsive-web-gui.md` (section 1.2), the colour table in `tokens_test.go` and the type tokens in `typography_test.go`.

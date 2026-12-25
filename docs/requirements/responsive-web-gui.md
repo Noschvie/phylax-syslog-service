@@ -4,7 +4,7 @@
 **Date:** 25 December 2026
 **Status:** Approved – all decisions taken (section 9); D-7 to D-12 and D-13 to D-17 on 6 December 2026
 **Scope:** Desktop and iPad refinement of the existing viewer (`viewer/`)
-**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, design v2, reference commit `7431709` – section 1.2)
+**Basis:** [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), TasmoFleet design system (`docs/spec/design-system.md` in `hellwand/tasmofleet`, reference version 0.66.0 – section 1.2)
 
 ---
 
@@ -15,6 +15,7 @@ This is the current version. The file name carries no version number, so links s
 | Area | v0.6 | v0.7 | Issue |
 | --- | --- | --- | --- |
 | Device names (M-7) | from a JSON file (`DEVICES_FILE`); column hidden without loaded entries | from the Tasmota discovery via MQTT (`MQTT_BROKER`); column shown whenever `MQTT_BROKER` is set, also while no device is known, so that live rows always match the table header | #230 |
+| TasmoFleet reference (1.2) | commit `7431709` (6 December 2026) | version 0.66.0; brings the colours, text colours and phone type scale of 0.59 to 0.60, already in the viewer (#206), no change to the shell of S-1 to S-12 | #206 |
 
 ## 0.1 Changes from v0.5 (in v0.6)
 
@@ -67,16 +68,17 @@ This is an incremental refinement, not a redesign of the backend. The viewer sta
 
 ### 1.2 TasmoFleet Reference Version
 
-The shell follows TasmoFleet as of one pinned commit, not its moving `main`:
+The viewer follows one pinned TasmoFleet version, not its moving `main`:
 
 | Item | Value |
 | --- | --- |
 | Repository | `hellwand/tasmofleet` |
-| Commit | `7431709b5f6ed5a50d322b8dbaf16072b4e7607e` (6 December 2026) |
+| Version | 0.66.0, tag `v0.66.0`, commit `6e70bfe63f3a1f072570ef8e2397c7f77ebd55ac` (21 December 2026); until v0.6 of this document commit `7431709` |
 | Binding files | `docs/spec/design-system.md`, `internal/web/ui/shell.templ`, the shell and token blocks of `internal/web/static/app.css`; for contrast `docs/spec/design-references.md` (rows 26–50) and `e2e/support/contrast.ts` (v0.6) |
 
-- Requirements, reviews and visual comparisons refer to this commit.
-- A later TasmoFleet change is adopted only through a new version of this document that names the new commit and lists what changes in the viewer (D-10).
+- Requirements, reviews and visual comparisons refer to this version ("reference commit" in this document).
+- [tasmofleet-reference.md](../design/tasmofleet-reference.md) records the colour mapping, every intentional deviation and the open differences; both files name the same version.
+- A later TasmoFleet change is adopted only through a new version of this document that names the new version and lists what changes in the viewer (D-10).
 - Where the viewer deviates on purpose (D-8, the phone shell as S-6a), the deviation stands until such a version removes it.
 
 ## 2. Current State and Gaps
@@ -164,7 +166,7 @@ Priorities: **M** = must (release blocker), **S** = should, **C** = could.
 
 ### 4.1 App Shell and Navigation (TasmoFleet shell)
 
-Reference: TasmoFleet at commit `7431709` (section 1.2), `docs/spec/design-system.md` – "Where things live" (Shell), "Spacing, shape and layout", "Menus", "Page header, crumbs and tabs"; markup in `internal/web/ui/shell.templ`.
+Reference: TasmoFleet 0.66.0 (section 1.2), `docs/spec/design-system.md` – "Where things live" (Shell), "Spacing, shape and layout", "Menus", "Page header, crumbs and tabs"; markup in `internal/web/ui/shell.templ`.
 
 | ID | Prio | Requirement |
 | --- | --- | --- |
@@ -379,7 +381,7 @@ The refinement is complete when:
 
 ## 11. Notes for AI-assisted Implementation
 
-- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference commit (`git show 7431709:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
+- Read [viewer-design-v0.2.md](../design/viewer-design-v0.2.md), this document and TasmoFleet's `docs/spec/design-system.md` at the reference version (`git show v0.66.0:docs/spec/design-system.md`, sections named in 4.1) before changing code; do not read TasmoFleet's current `main` as the requirement.
 - Work one phase per branch; present the plan for a phase before making larger changes.
 - The shell follows TasmoFleet's `internal/web/ui/shell.templ` at the reference commit and the matching blocks of `internal/web/static/app.css` (`.tb-*`, `.ph`, `.dr`, `.usermenu`, `.seg`, `.skip`, `--header-h`); port what the viewer needs and leave out what it has no counterpart for (section 1.1). TasmoFleet's Go packages are not imported.
 - Keep changes inside `viewer/` and `docs/`.
