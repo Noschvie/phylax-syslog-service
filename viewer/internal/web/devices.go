@@ -12,7 +12,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 )
 
-// The device directory (DEVICES_FILE) travels in the request context like
+// The device directory (Tasmota discovery via MQTT) travels in the request context like
 // the base path, so that every message row, also the rows of the live
 // stream, can show the device name without new template parameters.
 
@@ -28,11 +28,13 @@ func withDevices(directory *devices.Directory, next http.Handler) http.Handler {
 	})
 }
 
-// devicesEnabled reports whether the device directory contains known devices;
-// without loaded entries, device columns have no useful content.
+// devicesEnabled reports whether device names are configured (MQTT_BROKER).
+// It must not depend on the number of devices: they can arrive after a page
+// was rendered, and the rows of its live stream would then have one column
+// more than the table header.
 func devicesEnabled(ctx context.Context) bool {
 	directory, _ := ctx.Value(devicesKey{}).(*devices.Directory)
-	return directory != nil && directory.Len() > 0
+	return directory != nil
 }
 
 // deviceOf returns the known device of a message.
@@ -48,7 +50,7 @@ func deviceName(ctx context.Context, message store.Message) string {
 }
 
 // messageMeta is the secondary line of a message row below 56.25rem (M-4):
-// device (with a device file), facility and tag, joined by " · ".
+// device (with MQTT_BROKER), facility and tag, joined by " · ".
 func messageMeta(ctx context.Context, message store.Message) string {
 	parts := make([]string, 0, 3)
 	if devicesEnabled(ctx) {
@@ -70,7 +72,7 @@ func hostDeviceName(ctx context.Context, hostname, sender string) string {
 }
 
 // deviceNote describes the known device of a message for the detail page:
-// address and firmware from the device file, e.g. "192.168.1.94 · firmware 16.0.0".
+// address and firmware from the discovery message, e.g. "192.168.1.94 · firmware 16.0.0".
 func deviceNote(ctx context.Context, message store.Message) string {
 	device, ok := deviceOf(ctx, message)
 	if !ok {

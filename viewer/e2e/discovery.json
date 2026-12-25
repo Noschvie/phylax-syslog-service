@@ -1,0 +1,15 @@
+{
+  "tasmota/discovery/AABBCCA1B2C3/config": {
+    "ip": "192.168.1.22",
+    "dn": "Garden Control",
+    "hn": "tasmota-A1B2C3",
+    "mac": "AABBCCA1B2C3",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCC0000AA/config": {
+    "ip": "192.168.1.30",
+    "dn": "Old Display",
+    "hn": "tasmota-0000AA-0001",
+    "mac": "AABBCC0000AA"
+  }
+}

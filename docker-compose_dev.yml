@@ -104,9 +104,13 @@ services:
       - SERVICE_API_TOKEN=${SERVICE_API_TOKEN:-}
       - HOST_QUIET_AFTER=${HOST_QUIET_AFTER:-24h}
       - BASE_PATH=${BASE_PATH:-}
-      # Optional device list (viewer/README.md, "Device names"); put the file
-      # into ./volumes/data, e.g. DEVICES_FILE=/var/lib/phylax/tasmota-devices.json
-      - DEVICES_FILE=${DEVICES_FILE:-}
+      # Optional device names from the Tasmota discovery via MQTT
+      # (viewer/README.md, "Device names"); empty MQTT_BROKER: off
+      - MQTT_BROKER=${MQTT_BROKER:-}
+      - MQTT_PORT=${MQTT_PORT:-}
+      - MQTT_USERNAME=${MQTT_USERNAME:-}
+      - MQTT_PASSWORD=${MQTT_PASSWORD:-}
+      - MQTT_CLIENT_ID=${MQTT_CLIENT_ID:-}
       # Keycloak sign-in (viewer/README.md); without OIDC_ISSUER_URL the
       # viewer runs without sign-in and shows "No sign-in" in the top bar.
       - OIDC_ISSUER_URL=${OIDC_ISSUER_URL:-}

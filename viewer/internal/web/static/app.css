@@ -827,7 +827,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 	.panel-grid, .panel-grid.overview-panels, .panel-grid.service-panels { grid-template-columns: 1fr; row-gap: 0; }
 }
 
-/* The device name (DEVICES_FILE) gives way first in the message tables on
+/* The device name (MQTT_BROKER) gives way first in the message tables on
    narrow screens; the hostname stays and the detail page shows the device.
    The hosts table keeps it: there it is a second way into a host (M-7). */
 @media (max-width: 56.25rem) {

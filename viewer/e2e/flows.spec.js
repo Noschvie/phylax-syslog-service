@@ -778,7 +778,7 @@ test('hosts: sort the list by clicking a column header', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-// M-7 (v0.6, #144): with a device file the device name is a second way into
+// M-7 (v0.6, #144): with device names (MQTT discovery) the device name is a second way into
 // a host. It sorts by its text, hosts without a name stay last, and it stays
 // visible on the iPad in portrait.
 test('hosts: the device name opens the messages of its host', async ({ page }) => {

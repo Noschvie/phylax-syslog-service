@@ -40,7 +40,7 @@ func TestMessageRowTimeSplitsDateAndClock(t *testing.T) {
 }
 
 // Facility and tag also form the secondary line below the message (M-4),
-// with the device first when a device file is loaded.
+// with the device first when device names are enabled.
 func TestMessageRowSecondaryLine(t *testing.T) {
 	row := renderMessageRow(t, contextWithDevices(nil), rowMessage, false)
 	assertContains(t, row, `<span class="msg-meta">local0 · tasmota</span>`)

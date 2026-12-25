@@ -17,6 +17,10 @@ execFileSync(paths.seed, ['prepare', paths.fixture, paths.database], { stdio: 'i
 // One build for both instances.
 go(['build', '-buildvcs=false', '-o', paths.viewerBinary, './cmd/phylax-syslog-viewer']);
 
+// MQTT broker with the Tasmota discovery messages of two fixture hosts (M-7).
+go(['build', '-buildvcs=false', '-o', paths.broker, './e2e/broker']);
+const brokerAddress = '127.0.0.1:4177';
+
 // Settings of the environment are overridden, so no real database or
 // Keycloak is used by accident.
 const common = {
@@ -32,8 +36,11 @@ const common = {
   SYSLOG_SERVICE_URL: 'http://127.0.0.1:4174/test/service',
   // delete routes of the test double (mock-oidc.js): enables deleting hosts
   SERVICE_API_TOKEN: 'e2e-service-token',
-  // device names of two fixture hosts (DEVICES_FILE, M-7)
-  DEVICES_FILE: path.join(__dirname, 'devices.json'),
+  // device names (e2e/broker with discovery.json)
+  MQTT_BROKER: `mqtt://${brokerAddress}`,
+  MQTT_USERNAME: '',
+  MQTT_PASSWORD: '',
+  MQTT_CLIENT_ID: '',
   BASE_PATH: '',
   TZ: 'UTC',
   NO_PROXY: '127.0.0.1,localhost',
@@ -51,19 +58,33 @@ const instances = [
   },
 ];
 
-const children = instances.map((env) => {
-  const child = spawn(paths.viewerBinary, [], { stdio: 'inherit', env: { ...common, ...env } });
+const children = [];
+
+// One process gone: stop the others, so Playwright notices.
+function start(command, args, options) {
+  const child = spawn(command, args, options);
+  children.push(child);
   child.on('error', (error) => {
     console.error(error);
     process.exitCode = 1;
   });
   child.on('exit', (code, signal) => {
     if (code || signal) process.exitCode = code ?? 1;
-    // One instance gone: stop the other one, so Playwright notices.
     for (const other of children) if (other !== child && other.exitCode === null) other.kill();
   });
   return child;
+}
+
+// The viewers start once the broker listens ("ready").
+const broker = start(paths.broker, [brokerAddress, path.join(__dirname, 'discovery.json')], {
+  stdio: ['ignore', 'pipe', 'inherit'],
 });
+broker.stdout.once('data', () => {
+  for (const env of instances) {
+    start(paths.viewerBinary, [], { stdio: 'inherit', env: { ...common, ...env } });
+  }
+});
+
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => children.forEach((child) => child.kill(signal)));
 }

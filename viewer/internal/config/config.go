@@ -5,7 +5,9 @@
 package config
 
 import (
+	"crypto/rand"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -35,12 +37,26 @@ type Config struct {
 	// viewer (BASE_PATH), e.g. "/syslog"; empty means the root. It always
 	// starts with a slash and never ends with one.
 	BasePath string
-	// DevicesFile is the JSON list of known devices (DEVICES_FILE) that adds
-	// a device name to the hostname of a message; empty disables it.
-	DevicesFile string
+	// MQTT is the broker with the Tasmota discovery messages that add a
+	// device name to the hostname of a message; disabled without broker.
+	MQTT MQTTConfig
 	// OIDC is the Keycloak sign-in; disabled when no issuer is configured.
 	OIDC OIDCConfig
 }
+
+// MQTTConfig is the read-only connection to the MQTT broker.
+type MQTTConfig struct {
+	// Broker is the address with scheme (mqtt or mqtts), host and port, from
+	// MQTT_BROKER and MQTT_PORT. Nil disables the device names.
+	Broker   *url.URL
+	Username string
+	Password string
+	// ClientID must be unique per broker; default with a random suffix.
+	ClientID string
+}
+
+// Enabled reports whether a broker is configured.
+func (c MQTTConfig) Enabled() bool { return c.Broker != nil }
 
 // OIDCConfig configures the sign-in with Keycloak. The variable names are
 // those of the PMSS API Tester (viewer design, section 6).
@@ -79,7 +95,6 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		HTTPAddr:        get("HTTP_ADDR", ":8090"),
 		DBPath:          get("DB_PATH", "/var/lib/phylax/syslog.db"),
 		ServiceURL:      strings.TrimRight(get("SYSLOG_SERVICE_URL", ""), "/"),
-		DevicesFile:     get("DEVICES_FILE", ""),
 		ServiceAPIToken: get("SERVICE_API_TOKEN", ""),
 	}
 
@@ -121,6 +136,12 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.OIDC = oidc
 
+	mqtt, err := loadMQTT(get)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.MQTT = mqtt
+
 	// The binary embeds the time zone database (time/tzdata), so every IANA
 	// name works in the distroless image. An unknown name is an error instead
 	// of a silent fallback to UTC.
@@ -132,6 +153,47 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	cfg.Location = location
 
 	return cfg, nil
+}
+
+// loadMQTT accepts a host name or address in MQTT_BROKER (with MQTT_PORT) or
+// a URL, mqtt://host[:port] or mqtts://host[:port].
+func loadMQTT(get func(name, fallback string) string) (MQTTConfig, error) {
+	broker := get("MQTT_BROKER", "")
+	if broker == "" {
+		return MQTTConfig{}, nil
+	}
+	if !strings.Contains(broker, "://") {
+		if strings.Count(broker, ":") > 1 && !strings.HasPrefix(broker, "[") {
+			broker = "[" + broker + "]" // IPv6 address
+		}
+		broker = "mqtt://" + broker
+	}
+	// The value is not repeated in the errors: it could contain a password.
+	u, err := url.Parse(broker)
+	if err != nil || (u.Scheme != "mqtt" && u.Scheme != "mqtts") || u.Hostname() == "" ||
+		strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return MQTTConfig{}, fmt.Errorf("MQTT_BROKER must be a host name or a URL like mqtt://host:1883 or mqtts://host:8883")
+	}
+	if u.User != nil {
+		return MQTTConfig{}, fmt.Errorf("MQTT_BROKER must not contain credentials, use MQTT_USERNAME and MQTT_PASSWORD")
+	}
+	port := u.Port()
+	if port == "" {
+		fallback := "1883"
+		if u.Scheme == "mqtts" {
+			fallback = "8883"
+		}
+		port = get("MQTT_PORT", fallback)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return MQTTConfig{}, fmt.Errorf("MQTT port must be between 1 and 65535, got %q", port)
+	}
+	return MQTTConfig{
+		Broker:   &url.URL{Scheme: u.Scheme, Host: net.JoinHostPort(u.Hostname(), port)},
+		Username: get("MQTT_USERNAME", ""),
+		Password: get("MQTT_PASSWORD", ""),
+		ClientID: get("MQTT_CLIENT_ID", "phylax-syslog-viewer-"+rand.Text()[:8]),
+	}, nil
 }
 
 func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConfig, error) {

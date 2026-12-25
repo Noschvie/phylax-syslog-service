@@ -15,7 +15,7 @@ import templruntime "github.com/a-h/templ/runtime"
 
 import "fmt"
 
-// HostsPage lists every host. With a device file the device name links to the
+// HostsPage lists every host. With MQTT_BROKER the device name links to the
 // same messages as the hostname; the filter stays on the hostname, the name is
 // a lookup only (M-7, D-15). A host without a device name shows a dash.
 func HostsPage(meta PageMeta, view HostsView) templ.Component {

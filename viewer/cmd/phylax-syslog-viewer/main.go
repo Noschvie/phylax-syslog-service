@@ -24,6 +24,7 @@ import (
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/config"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/devices"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/live"
+	"github.com/noschvie/phylax-syslog-service/viewer/internal/mqtt"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/service"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/store"
 	"github.com/noschvie/phylax-syslog-service/viewer/internal/web"
@@ -79,11 +80,25 @@ func run() error {
 		close(brokerDone)
 	}()
 
-	// Not fatal either: a missing or invalid device file only hides the
-	// device column; the file is read once, a change needs a restart.
-	deviceDirectory, err := devices.Load(cfg.DevicesFile)
-	if err != nil {
-		logger.Warn("device file not loaded, device column hidden", "error", err.Error())
+	// Device names from the Tasmota discovery messages (MQTT). Without a
+	// broker connection the viewer works too, only the names are missing.
+	var deviceDirectory *devices.Directory
+	mqttDone := make(chan struct{})
+	mqttBroker := ""
+	if cfg.MQTT.Enabled() {
+		mqttBroker = cfg.MQTT.Broker.String()
+		deviceDirectory = devices.NewDirectory(logger)
+		go func() {
+			defer close(mqttDone)
+			if err := mqtt.Run(ctx, cfg.MQTT, devices.DiscoveryFilter, deviceDirectory.HandleDiscovery, logger); err != nil {
+				logger.Error("MQTT client not started, no device names", "error", err.Error())
+			}
+		}()
+	} else {
+		close(mqttDone)
+	}
+	if os.Getenv("DEVICES_FILE") != "" {
+		logger.Warn("DEVICES_FILE is no longer supported: device names come from the Tasmota discovery via MQTT, set MQTT_BROKER")
 	}
 
 	handler := web.NewHandler(web.Dependencies{
@@ -120,7 +135,7 @@ func run() error {
 			"service", cfg.ServiceURL, "timeZone", cfg.Location.String(),
 			"livePollInterval", cfg.LivePollInterval.String(), "hostQuietAfter", cfg.HostQuietAfter.String(),
 			"signIn", cfg.OIDC.Enabled(), "oidcIssuer", cfg.OIDC.IssuerURL, "oidcClient", cfg.OIDC.ClientID,
-			"requiredRole", cfg.OIDC.RequiredRole, "devicesFile", cfg.DevicesFile, "devices", deviceDirectory.Len(),
+			"requiredRole", cfg.OIDC.RequiredRole, "mqttBroker", mqttBroker,
 			"hostDeletion", cfg.OIDC.Enabled() && cfg.ServiceURL != "" && cfg.ServiceAPIToken != "")
 		errs <- server.ListenAndServe()
 	}()
@@ -133,6 +148,7 @@ func run() error {
 	case <-ctx.Done():
 		logger.Info("shutting down")
 		<-brokerDone
+		<-mqttDone
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
