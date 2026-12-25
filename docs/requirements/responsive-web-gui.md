@@ -15,7 +15,7 @@ This is the current version. The file name carries no version number, so links s
 | Area | v0.6 | v0.7 | Issue |
 | --- | --- | --- | --- |
 | Device names (M-7) | from a JSON file (`DEVICES_FILE`); column hidden without loaded entries | from the Tasmota discovery via MQTT (`MQTT_BROKER`); column shown whenever `MQTT_BROKER` is set, also while no device is known, so that live rows always match the table header | #230 |
-| TasmoFleet reference (1.2) | commit `7431709` (6 December 2026) | version 0.66.0; brings the colours, text colours and phone type scale of 0.59 to 0.60, already in the viewer (#206), no change to the shell of S-1 to S-12 | #206 |
+| TasmoFleet reference (1.2) | commit `7431709` (6 December 2026) | version 0.66.0; brings the colours, text colours and phone type scale of 0.59 to 0.60, already in the viewer (#206), no change to the shell of S-1 to S-12. Line heights, button spacing and focus ring follow with #232 | #206, #232 |
 
 ## 0.1 Changes from v0.5 (in v0.6)
 
@@ -77,7 +77,7 @@ The viewer follows one pinned TasmoFleet version, not its moving `main`:
 | Binding files | `docs/spec/design-system.md`, `internal/web/ui/shell.templ`, the shell and token blocks of `internal/web/static/app.css`; for contrast `docs/spec/design-references.md` (rows 26–50) and `e2e/support/contrast.ts` (v0.6) |
 
 - Requirements, reviews and visual comparisons refer to this version ("reference commit" in this document).
-- [tasmofleet-reference.md](../design/tasmofleet-reference.md) records the colour mapping, every intentional deviation and the open differences; both files name the same version.
+- [tasmofleet-reference.md](../design/tasmofleet-reference.md) records the colour mapping, the decisions and every intentional deviation; both files name the same version.
 - A later TasmoFleet change is adopted only through a new version of this document that names the new version and lists what changes in the viewer (D-10).
 - Where the viewer deviates on purpose (D-8, the phone shell as S-6a), the deviation stands until such a version removes it.
 
