@@ -413,7 +413,7 @@ test('status bar and service page', async ({ page }) => {
   await expect(page.locator('.check-list')).toContainText('last run failed');
 
   // MQTT broker with the devices of discovery.json; one row of equal height (#236).
-  const mqtt = page.getByRole('article', { name: 'MQTT broker status' });
+  const mqtt = page.getByRole('article', { name: 'MQTT broker' });
   await expect(mqtt).toContainText('Connected');
   await expect(mqtt).toContainText('2 devices');
   const boxes = () =>
@@ -423,6 +423,17 @@ test('status bar and service page', async ({ page }) => {
         return { x: Math.round(x), y: Math.round(y), height: Math.round(height) };
       }),
     );
+  // Same header in all tiles (#238): title, state and details at the same height.
+  await expect(page.getByRole('article', { name: 'Health checks' })).toContainText('3 of 4 passed');
+  for (const part of ['.tile-title', '.card-value', '.tile-details']) {
+    const tops = await page
+      .locator(`.service-panels ${part}`)
+      .evaluateAll((parts) =>
+        parts.map((element) => Math.round(element.getBoundingClientRect().y)),
+      );
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  }
   const row = await boxes();
   expect(row).toHaveLength(3);
   expect(new Set(row.map((box) => box.y)).size).toBe(1);

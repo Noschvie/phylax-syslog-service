@@ -210,6 +210,42 @@ func (s ServiceState) IndicatorClass() string {
 	}
 }
 
+// ChecksLabel sums up the health checks: "6 of 7 passed".
+func (s ServiceState) ChecksLabel() string {
+	switch {
+	case !s.Configured:
+		return "Not configured"
+	case !s.Reachable:
+		return "Not available"
+	case len(s.Checks) == 0:
+		return "No checks"
+	}
+	passed := 0
+	for _, check := range s.Checks {
+		if check.Status == "ok" {
+			passed++
+		}
+	}
+	return fmt.Sprintf("%d of %d passed", passed, len(s.Checks))
+}
+
+// ChecksIndicator is the class of the worst health check.
+func (s ServiceState) ChecksIndicator() string {
+	if len(s.Checks) == 0 {
+		return "muted"
+	}
+	worst := ""
+	for _, check := range s.Checks {
+		switch class := indicatorClass(check.Status); class {
+		case "fail":
+			return class
+		case "degraded":
+			worst = class
+		}
+	}
+	return worst
+}
+
 // SymbolClass is the colour of the card symbol.
 func (s ServiceState) SymbolClass() string { return symbolClass(s.IndicatorClass()) }
 
@@ -321,9 +357,6 @@ func newMQTTState(state mqtt.State, deviceCount int, now time.Time, location *ti
 
 // Configured reports whether MQTT_BROKER is set.
 func (s MQTTState) Configured() bool { return s.Label != "" }
-
-// SymbolClass is the colour of the card symbol.
-func (s MQTTState) SymbolClass() string { return symbolClass(s.Indicator) }
 
 func indicatorClass(status string) string {
 	switch status {
