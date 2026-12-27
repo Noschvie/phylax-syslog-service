@@ -1,0 +1,58 @@
+{
+  "tasmota/discovery/AABBCC5C1A20/config": {
+    "ip": "192.168.1.41",
+    "dn": "Washing Machine",
+    "hn": "tasmota-5C1A20-6688",
+    "mac": "AABBCC5C1A20",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCC7E03B4/config": {
+    "ip": "192.168.1.42",
+    "dn": "Heat Pump Meter",
+    "hn": "tasmota-7E03B4-0948",
+    "mac": "AABBCC7E03B4",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCCA41F0C/config": {
+    "ip": "192.168.1.43",
+    "dn": "Office Air Quality",
+    "hn": "tasmota-A41F0C-7948",
+    "mac": "AABBCCA41F0C",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCC2B96D8/config": {
+    "ip": "192.168.1.44",
+    "dn": "Garden Pump",
+    "hn": "tasmota-2B96D8-5848",
+    "mac": "AABBCC2B96D8",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCCC80E51/config": {
+    "ip": "192.168.1.45",
+    "dn": "Living Room Lamp",
+    "hn": "tasmota-C80E51-3665",
+    "mac": "AABBCCC80E51",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCC19D7E2/config": {
+    "ip": "192.168.1.46",
+    "dn": "Bedroom Climate",
+    "hn": "tasmota-19D7E2-6114",
+    "mac": "AABBCC19D7E2",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCCF0427A/config": {
+    "ip": "192.168.1.47",
+    "dn": "Hallway Light",
+    "hn": "tasmota-F0427A-0634",
+    "mac": "AABBCCF0427A",
+    "sw": "16.0.0"
+  },
+  "tasmota/discovery/AABBCC63BB9E/config": {
+    "ip": "192.168.1.48",
+    "dn": "Garage Door",
+    "hn": "tasmota-63BB9E-7070",
+    "mac": "AABBCC63BB9E",
+    "sw": "16.0.0"
+  }
+}

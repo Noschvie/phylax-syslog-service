@@ -6,6 +6,8 @@
 //	seed prepare <fixture.db> <target.db>   copy the contract fixture and move
 //	                                        its times so the newest message is
 //	                                        one minute old
+//	seed demo <fixture.db> <target.db>      invented messages of 14 days for
+//	                                        the README screenshots (demo.go)
 //	seed insert <target.db> <host> <severity> <text>
 //	                                        add a message as the service would
 //
@@ -34,6 +36,8 @@ func run(args []string) error {
 	switch {
 	case len(args) == 3 && args[0] == "prepare":
 		return prepare(args[1], args[2])
+	case len(args) == 3 && args[0] == "demo":
+		return demo(args[1], args[2])
 	case (len(args) == 5 || len(args) == 6) && args[0] == "insert":
 		// insert <target> <host> <severity> <text> [tag]: tag defaults to e2e
 		severity, err := strconv.Atoi(args[3])
@@ -66,7 +70,7 @@ func run(args []string) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed insert <target> <host> <severity> <text> [tag] | seed burst <target> <host> <count> <seconds>")
+		return fmt.Errorf("usage: seed prepare <fixture> <target> | seed demo <fixture> <target> | seed insert <target> <host> <severity> <text> [tag] | seed burst <target> <host> <count> <seconds>")
 	}
 }
 
