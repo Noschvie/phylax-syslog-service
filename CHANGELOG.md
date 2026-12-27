@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+2026-12-27
+----------
+
 ### Added
 - **State of the MQTT broker on the service page** (#236): a third tile next to the syslog service and its health checks shows whether the viewer is connected, the number of discovered devices, the broker address and since when. It also warns when the connection works but no device is found (missing read access or `SetOption19`), which the log does not show. The three tiles have the same height and the same header (#238): title, state with one dot, details; the health checks are summed up as "7 of 7 passed" in the colour of the worst check. `/healthz` and the status bar do not depend on the broker.
 
