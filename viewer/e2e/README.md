@@ -14,6 +14,7 @@ Playwright tests as in the PMSS API Tester: the viewer runs against a **Keycloak
 | `start-app.js` | Prepares the database, builds the viewer once and starts it twice with sign-in, after the MQTT broker: at the root on `127.0.0.1:4173` and with `BASE_PATH=/syslog` on `127.0.0.1:4175` |
 | `base-path-proxy.js` | Reverse proxy on `127.0.0.1:4176` like a Nginx Proxy Manager location `/syslog/`: forwards `/syslog/…` unchanged to `4175`, answers everything else itself (404), streams the live view, and sends misleading `X-Forwarded-*` headers the viewer must ignore |
 | `broker/`, `discovery.json` | Go tool: MQTT broker on `127.0.0.1:4177` with the Tasmota discovery messages of `discovery.json` (topic → message) as retained messages, for the device names of two fixture hosts |
+| `readme/` | Screenshots of the main README, not a test, see [README screenshots](#readme-screenshots) |
 | `seed/` | Go tool: `prepare` copies the fixture and moves its times (the buckets of `message_stats_history`, which has no update trigger, by whole hours to the hour of the moved newest message), `insert` adds a message (optional sixth argument: its tag, default `e2e`; also kept in `host_tags`), `burst` many over some seconds |
 | `Dockerfile` | Pinned environment for the visual tests |
 
@@ -144,3 +145,16 @@ docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work phylax-vie
 ```
 
 On a difference the test fails and writes, per screenshot, the expected image, the actual image and a diff image (`*-expected.png`, `*-actual.png`, `*-diff.png`) and a trace to `viewer/e2e/test-results/`. If the change is intended, write new baselines as above; otherwise fix the layout. `test-results/` is not committed.
+
+## README screenshots
+
+The images in `docs/images/` show the viewer with invented data: ten hosts with 14 days of messages (`seed/demo.go`) and Tasmota device names (`readme/discovery.json`). Repeat them after visible UI changes, look at them and commit them:
+
+```bash
+npm run fixture:db          # in the repository root, once
+cd viewer/e2e
+npm ci && npx playwright install chromium
+npm run readme:screenshots
+```
+
+Never replace them by screenshots of a real installation: messages contain host names, addresses and user names.

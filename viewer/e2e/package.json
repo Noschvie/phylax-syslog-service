@@ -4,6 +4,7 @@
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "test:e2e": "playwright test --project=chromium --project=base-path",
+    "readme:screenshots": "playwright test --config=readme/playwright.config.js",
     "test:visual": "playwright test --project='visual-*'",
     "test:visual:update": "playwright test --project='visual-*' --update-snapshots"
   },
