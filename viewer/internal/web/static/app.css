@@ -673,10 +673,13 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / var(--lh-tight) var(--font-san
 
 /* Service page: syslog service, its health checks (wide) and the MQTT broker
    in one row of equal height. Below the component breakpoint the generic
-   .panel-grid rule stacks them in this order, each with its own height. */
+   .panel-grid rule stacks them in this order, each with its own height. All
+   have the same header, so the details start at the same height (#238). */
 .panel-grid.service-panels { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
 .service-panels > .status-card { margin-bottom: 17px; }
 .service-panels .card-note { overflow-wrap: anywhere; }
+.tile-title { margin: 0; color: var(--muted); font-size: var(--fs-meta); font-weight: 500; }
+.tile-details { margin-top: 8px; }
 
 .host-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
@@ -690,7 +693,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / var(--lh-tight) var(--font-san
 .host-errors { color: var(--bad); }
 .empty-hint { margin: 10px 0 0; color: var(--subtle); font-size: var(--fs-meta); }
 
-.check-list { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.check-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .check-list li { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-meta); }
 .check-list .check-name { min-width: 86px; color: var(--muted); font-family: var(--font-mono), monospace; }
 .check-list .check-message { color: var(--ink); overflow-wrap: anywhere; }

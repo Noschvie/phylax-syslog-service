@@ -162,6 +162,7 @@ func TestServicePageShowsHealthChecks(t *testing.T) {
 		"<title>Service",
 		`class="tb-group" href="/service" aria-current="page"`,
 		"Health checks", "Degraded", "Version 2026.12.01.3",
+		`<span class="status-indicator degraded"></span> 1 of 2 passed`,
 		"listening", "last run failed",
 		// refreshes itself while the page is open
 		`hx-get="/service" hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="30"`,
@@ -169,6 +170,26 @@ func TestServicePageShowsHealthChecks(t *testing.T) {
 	// checks are sorted by name
 	if strings.Index(body, "retention") > strings.Index(body, "udp") {
 		t.Error("checks are not sorted by name")
+	}
+}
+
+func TestHealthCheckSummary(t *testing.T) {
+	for _, tc := range []struct {
+		statuses         []string
+		label, indicator string
+	}{
+		{[]string{"ok", "ok"}, "2 of 2 passed", ""},
+		{[]string{"ok", "degraded", "ok"}, "2 of 3 passed", "degraded"},
+		{[]string{"fail", "degraded", "ok"}, "1 of 3 passed", "fail"},
+		{[]string{"degraded", "fail"}, "0 of 2 passed", "fail"},
+	} {
+		state := ServiceState{Configured: true, Reachable: true}
+		for _, status := range tc.statuses {
+			state.Checks = append(state.Checks, NamedCheck{Status: status})
+		}
+		if label, indicator := state.ChecksLabel(), state.ChecksIndicator(); label != tc.label || indicator != tc.indicator {
+			t.Errorf("%v: %q, %q; want %q, %q", tc.statuses, label, indicator, tc.label, tc.indicator)
+		}
 	}
 }
 
@@ -180,8 +201,8 @@ func TestServicePageStates(t *testing.T) {
 		want []string
 	}{
 		{"not configured", service.New(""), []string{"Not configured", "Set SYSLOG_SERVICE_URL to show the health checks"}},
-		{"no checks", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}), []string{"Healthy", "The service reports no health checks."}},
-		{"unreachable", service.New("http://127.0.0.1:1"), []string{"Unreachable", "The service did not answer:"}},
+		{"no checks", fakeService(t, http.StatusOK, service.Health{Status: "ok", Version: "x"}), []string{"Healthy", "No checks", "The service reports no health checks."}},
+		{"unreachable", service.New("http://127.0.0.1:1"), []string{"Unreachable", "Not available", "The service did not answer."}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

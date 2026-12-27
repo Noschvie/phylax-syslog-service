@@ -59,7 +59,7 @@ func TestServicePageMQTTStates(t *testing.T) {
 				deps.MQTT = func() mqtt.State { return *tc.state }
 			}
 			_, body := get(t, NewHandler(deps), "/service")
-			_, tile, ok := strings.Cut(body, `aria-label="MQTT broker status"`)
+			_, tile, ok := strings.Cut(body, `aria-label="MQTT broker"`)
 			if !ok {
 				t.Fatal("no MQTT tile")
 			}

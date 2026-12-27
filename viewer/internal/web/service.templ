@@ -8,20 +8,17 @@ templ ServicePage(meta PageMeta, view ServiceView) {
 		@pageHeading("", "Service", "Syslog service, its health checks and the MQTT broker.")
 		<div id="service-content" hx-get={ string(appURL(ctx, "/service")) } hx-trigger="refresh" hx-select="#service-content" hx-swap="outerHTML" hx-disinherit="hx-select hx-swap" data-refresh="30">
 			<div class="panel-grid service-panels">
-				<article class="status-card" aria-label="Service status">
-					<div class="card-topline"><span>Syslog service</span><span class={ "card-symbol", view.Service.SymbolClass() } aria-hidden="true">●</span></div>
-					<div class="card-value"><span class="inline-status"><span class={ "status-indicator", view.Service.IndicatorClass() }></span> { view.Service.Label() }</span></div>
+				@serviceTile("Syslog service", view.Service.IndicatorClass(), view.Service.Label()) {
 					<div class="card-note">{ view.Service.Note() }</div>
-				</article>
-				<section class="info-panel panel">
-					<div class="panel-heading"><div><div class="eyebrow">SYSLOG SERVICE</div><h2>Health checks</h2></div></div>
+				}
+				@serviceTile("Health checks", view.Service.ChecksIndicator(), view.Service.ChecksLabel()) {
 					switch  {
 						case !view.Service.Configured:
-							<p class="empty-hint">Set SYSLOG_SERVICE_URL to show the health checks of the service.</p>
+							<div class="card-note">Set SYSLOG_SERVICE_URL to show the health checks of the service.</div>
 						case !view.Service.Reachable:
-							<p class="empty-hint">The service did not answer: { view.Service.Error }</p>
+							<div class="card-note">The service did not answer.</div>
 						case len(view.Service.Checks) == 0:
-							<p class="empty-hint">The service reports no health checks.</p>
+							<div class="card-note">The service reports no health checks.</div>
 						default:
 							<ul class="check-list">
 								for _, check := range view.Service.Checks {
@@ -33,20 +30,30 @@ templ ServicePage(meta PageMeta, view ServiceView) {
 								}
 							</ul>
 					}
-				</section>
-				@mqttCard(view.MQTT)
+				}
+				@mqttTile(view.MQTT)
 			</div>
 		</div>
 	}
 }
 
-// mqttCard is the broker with the Tasmota device names (MQTT_BROKER). The
+// serviceTile is a tile of the service page. All have the same header: title,
+// then the state with its dot; the children are the details below (#238).
+templ serviceTile(title, indicator, label string) {
+	<article class="status-card" aria-label={ title }>
+		<h2 class="tile-title">{ title }</h2>
+		<div class="card-value"><span class="inline-status"><span class={ "status-indicator", indicator }></span> { label }</span></div>
+		<div class="tile-details">
+			{ children... }
+		</div>
+	</article>
+}
+
+// mqttTile is the broker with the Tasmota device names (MQTT_BROKER). The
 // connection belongs to the viewer, so it is not one of the health checks.
-templ mqttCard(state MQTTState) {
-	<article class="status-card" aria-label="MQTT broker status">
-		if state.Configured() {
-			<div class="card-topline"><span>MQTT broker</span><span class={ "card-symbol", state.SymbolClass() } aria-hidden="true">●</span></div>
-			<div class="card-value"><span class="inline-status"><span class={ "status-indicator", state.Indicator }></span> { state.Label }</span></div>
+templ mqttTile(state MQTTState) {
+	if state.Configured() {
+		@serviceTile("MQTT broker", state.Indicator, state.Label) {
 			for _, note := range state.Notes {
 				<div class="card-note">{ note }</div>
 			}
@@ -54,10 +61,10 @@ templ mqttCard(state MQTTState) {
 			if state.Since != "" {
 				<div class="card-note">{ state.Since }</div>
 			}
-		} else {
-			<div class="card-topline"><span>MQTT broker</span><span class="card-symbol blue" aria-hidden="true">●</span></div>
-			<div class="card-value"><span class="inline-status"><span class="status-indicator muted"></span> Not configured</span></div>
-			<div class="card-note">Set MQTT_BROKER to show the device names</div>
 		}
-	</article>
+	} else {
+		@serviceTile("MQTT broker", "muted", "Not configured") {
+			<div class="card-note">Set MQTT_BROKER to show the device names.</div>
+		}
+	}
 }
