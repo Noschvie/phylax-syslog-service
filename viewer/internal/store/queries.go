@@ -112,35 +112,46 @@ func MatchQuery(text string) string {
 
 // indexThreshold is the largest estimated number of matching messages for
 // which Messages reads the matches through an index and sorts them by id.
-// Above it the matches are dense enough that walking the table backwards by
-// id finds a page after a few rows.
+// Above it, sorting the matches takes too long; they are usually dense enough
+// that walking the table by id finds a page after a few rows (see walkRows).
 const indexThreshold = 20000
+
+// walkRows is the number of ids Messages walks at most to find a page before
+// it leaves the choice of the plan to SQLite.
+const walkRows = 20000
 
 // Messages returns one page of messages matching the filter, newest first.
 //
-// Without a selective filter the page comes from walking the table backwards
-// by id (newest first) until limit+1 rows match. That is fast while matches
-// are dense, but with few matches (errors only, a quiet host) the walk does
-// not stop at the start of the time range: SQLite does not know that id and
-// received_at grow together, so it reads the whole table. For a host or
-// severity filter Messages therefore estimates the number of matches from
+// For a host or severity filter Messages estimates the number of matches from
 // message_stats_hourly and, if it is small, reads them through the index of
-// that column instead (see messageIndex).
+// that column (see messageIndex). Otherwise it walks the table by id from the
+// start of the page, over at most walkRows ids. That finds the page after a
+// few rows while matches are dense; SQLite left alone would read all matches
+// of a chatty host through the index and sort them. The limit matters when
+// matches are rare at that point (a host that went silent, the last page of
+// the range, a rare tag): SQLite does not know that id and received_at grow
+// together, so the walk would read the rest of the table. If the walk does
+// not fill the page, SQLite chooses the plan.
 func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limit int, now time.Time) (Page, error) {
 	db, err := s.conn(ctx)
 	if err != nil {
 		return Page{}, err
 	}
-	query, args, order := messagesQuery(filter, cursor, limit, now, s.messageIndex(ctx, db, filter, now))
+	index := s.messageIndex(ctx, db, filter, now)
+	query, args, order := messagesQuery(filter, cursor, limit, now, index)
 	var messages []Message
 	if !s.tagOutOfRange(ctx, db, filter, now) {
-		rows, err := db.QueryContext(ctx, query, args...)
-		if err != nil {
-			return Page{}, err
+		if index == "" && walkable(filter, cursor, now) {
+			walk, walkArgs := walkQuery(filter, cursor, limit, now)
+			if messages, err = queryMessages(ctx, db, walk, walkArgs); err != nil {
+				return Page{}, err
+			}
 		}
-		messages, err = scanMessages(rows)
-		if err != nil {
-			return Page{}, err
+		// A full walk is the page: no row nearer to its start was left out.
+		if len(messages) <= limit {
+			if messages, err = queryMessages(ctx, db, query, args); err != nil {
+				return Page{}, err
+			}
 		}
 	}
 
@@ -163,11 +174,47 @@ func (s *Store) Messages(ctx context.Context, filter Filter, cursor Cursor, limi
 	return page, nil
 }
 
-// messagesQuery builds the query of Messages. index names the index that
-// selects the matches ("" for the backward walk by id); order is "DESC" or
-// "ASC" (paging towards newer messages).
-func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index string) (query string, args []any, order string) {
-	var where []string
+// queryMessages runs a query of messagesQuery or walkQuery.
+func queryMessages(ctx context.Context, db *sql.DB, query string, args []any) ([]Message, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return scanMessages(rows)
+}
+
+// walkable reports whether walking by id can find the page: not for a
+// full-text search, which has its own index, and not for the first page of a
+// range that ended in the past, where the walk would start after the range.
+func walkable(filter Filter, cursor Cursor, now time.Time) bool {
+	if MatchQuery(filter.Text) != "" {
+		return false
+	}
+	return cursor != (Cursor{}) || filter.Until.IsZero() || filter.Until.After(now)
+}
+
+// walkQuery is messagesQuery limited to the walkRows ids next to the start of
+// the page. NOT INDEXED leaves SQLite only the order by id.
+func walkQuery(filter Filter, cursor Cursor, limit int, now time.Time) (query string, args []any) {
+	where, args, order := messagesWhere(filter, cursor, now)
+	switch {
+	case cursor.After > 0:
+		where = append(where, "id <= ?")
+		args = append(args, cursor.After+walkRows)
+	case cursor.Before > 0:
+		where = append(where, "id >= ?")
+		args = append(args, cursor.Before-walkRows)
+	default:
+		where = append(where, "id > (SELECT max(id) FROM messages) - ?")
+		args = append(args, walkRows)
+	}
+	return selectMessages + " NOT INDEXED WHERE " + strings.Join(where, " AND ") +
+		" ORDER BY id " + order + " LIMIT ?", append(args, limit+1)
+}
+
+// messagesWhere returns the conditions of filter and cursor with their
+// arguments; order is "DESC" or "ASC" (paging towards newer messages).
+func messagesWhere(filter Filter, cursor Cursor, now time.Time) (where []string, args []any, order string) {
 	if lower := lowerBound(filter, now); lower > 0 {
 		where = append(where, "received_at >= ?")
 		args = append(args, lower)
@@ -211,7 +258,13 @@ func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index
 		where = append(where, "id < ?")
 		args = append(args, cursor.Before)
 	}
+	return where, args, order
+}
 
+// messagesQuery builds the query of Messages. index names the index that
+// selects the matches; with "" SQLite chooses the plan.
+func messagesQuery(filter Filter, cursor Cursor, limit int, now time.Time, index string) (query string, args []any, order string) {
+	where, args, order := messagesWhere(filter, cursor, now)
 	conditions := ""
 	if len(where) > 0 {
 		conditions = " WHERE " + strings.Join(where, " AND ")
@@ -274,7 +327,7 @@ func lowerBound(filter Filter, now time.Time) int64 {
 }
 
 // messageIndex returns the index Messages reads the matches through, or ""
-// for the backward walk by id. It chooses an index only for a host or
+// for the walk by id. It chooses an index only for a host or
 // severity filter without full-text search, and only if message_stats_hourly
 // counts at most indexThreshold matches in the time range. The count is an
 // estimate: it covers whole hours and ignores facility and tag.
@@ -306,7 +359,7 @@ func (s *Store) messageIndex(ctx context.Context, db *sql.DB, filter Filter, now
 	if err := db.QueryRowContext(ctx,
 		"SELECT coalesce(sum(count), 0) FROM message_stats_hourly WHERE "+strings.Join(where, " AND "),
 		args...).Scan(&estimate); err != nil {
-		// Without an estimate the backward walk is still correct, only slower.
+		// Without an estimate the page is still correct, only slower.
 		return ""
 	}
 	if estimate > indexThreshold {
