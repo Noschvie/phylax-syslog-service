@@ -131,6 +131,7 @@ Option for later, if space becomes tight: rebuild the index with `detail=none` (
 | `Store.Overview()` reads counts, chart, top hosts and total from `message_stats_hourly`; only the started hour at the start of the 24 h window is counted from `messages`; oldest and newest are single index lookups | `viewer/internal/store/queries.go` | `fix/overview-hourly-stats` |
 | Live view keeps 100 rows instead of 500 (`liveMaxRows`, `data-live-max`) | `viewer/internal/web/views.go`, `static/app.js` | `feature/viewer-live-max-rows` |
 | First live connection looks back over 200 instead of 1,000 messages (`liveBackfill`) | `viewer/internal/web/web.go` | `feature/viewer-live-max-rows` |
+| Message list walks by id over at most 20,000 ids (`walkRows`) before SQLite chooses the plan; for a host above `indexThreshold` SQLite had sorted all matches | `viewer/internal/store/queries.go` | `fix/viewer-message-list-dense-host` |
 
 Viewer and service must be updated together; the viewer accepts only the schema version of its own release.
 

@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Message list fast for hosts with many messages** (#246): with more than 20,000 messages of a host in the time range, SQLite read and sorted all of them to show one page. The viewer now walks back from the newest message over at most 20,000 rows and stops when the page is full; only if that is not enough it runs the previous query. In a test with 5 million messages, a page of a chatty host took 0.6 ms instead of 230 ms (24 h) and 2 ms instead of 1.8 s (7 days). The pages are the same as before, no schema change.
+
 2026-12-27
 ----------
 
